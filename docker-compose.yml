@@ -16,7 +16,7 @@ services:
       retries: 5
 
   api:
-    image: ${API_IMAGE:-ghcr.io/the-village/the-village-api:latest}
+    image: ${API_IMAGE:-ghcr.io/phongphat-ohm/the-village-api:latest}
     restart: unless-stopped
     env_file:
       - .env.docker
@@ -29,7 +29,7 @@ services:
       retries: 3
 
   web:
-    image: ${WEB_IMAGE:-ghcr.io/the-village/the-village-web:latest}
+    image: ${WEB_IMAGE:-ghcr.io/phongphat-ohm/the-village-web:latest}
     restart: unless-stopped
     depends_on:
       api:

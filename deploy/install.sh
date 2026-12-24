@@ -26,7 +26,7 @@ if ! command -v pnpm >/dev/null 2>&1; then
   corepack prepare pnpm@10 --activate
 fi
 
-REPO_URL="${VILLAGE_REPO_URL:-https://github.com/the-village/the-village.git}"
+REPO_URL="${VILLAGE_REPO_URL:-https://github.com/Phongphat-ohm/the-village.git}"
 TARGET_DIR="${VILLAGE_DIR:-$HOME/the-village}"
 
 if [ -d "$TARGET_DIR/.git" ]; then

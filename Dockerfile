@@ -12,7 +12,7 @@ RUN cargo build --release -p village-server --bin village-server && \
 
 # Stage 2: Minimal non-root runtime
 FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && \
+RUN apt-get update -o Acquire::Retries=5 && apt-get install -y -o Acquire::Retries=5 --no-install-recommends ca-certificates curl && \
     rm -rf /var/lib/apt/lists/* && \
     groupadd -r village && useradd -r -g village village
 

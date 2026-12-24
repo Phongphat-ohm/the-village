@@ -26,7 +26,7 @@ if (-not (Get-Command "pnpm" -ErrorAction SilentlyContinue)) {
   corepack prepare pnpm@10 --activate
 }
 
-$RepoUrl = if ($env:VILLAGE_REPO_URL) { $env:VILLAGE_REPO_URL } else { "https://github.com/the-village/the-village.git" }
+$RepoUrl = if ($env:VILLAGE_REPO_URL) { $env:VILLAGE_REPO_URL } else { "https://github.com/Phongphat-ohm/the-village.git" }
 $TargetDir = if ($env:VILLAGE_DIR) { $env:VILLAGE_DIR } else { Join-Path $HOME "the-village" }
 
 if (Test-Path (Join-Path $TargetDir ".git")) {
