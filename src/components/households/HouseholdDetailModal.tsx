@@ -1,14 +1,17 @@
-import { useEffect, useState } from "react";
-import { Users } from "lucide-react";
-import type { HouseholdDetailDto } from "../../types/models";
+import { useCallback, useEffect, useState } from "react";
+import { Printer, Users } from "lucide-react";
+import type { HouseholdDetailDto, PublicBranding } from "../../types/models";
 import { api } from "../../lib/api";
 import { extractErrorMessage, formatThaiDate } from "../../lib/format";
+import { buildHouseholdRecordPdfBytes } from "../../lib/pdfHouseholdRecord";
 import { swal } from "../../lib/swal";
+import { PdfDocumentModal } from "../certificates/PdfDocumentModal";
 import { PageLoader } from "../Loading";
 import { Modal } from "../Modal";
 
 interface HouseholdDetailModalProps {
   householdId: number | null;
+  branding?: PublicBranding | null;
   onClose: () => void;
 }
 
@@ -28,9 +31,19 @@ const HOUSE_TYPE_LABEL: Record<string, string> = {
   other: "อื่น ๆ",
 };
 
-export function HouseholdDetailModal({ householdId, onClose }: HouseholdDetailModalProps) {
+export function HouseholdDetailModal({
+  householdId,
+  branding = null,
+  onClose,
+}: HouseholdDetailModalProps) {
   const [detail, setDetail] = useState<HouseholdDetailDto | null>(null);
   const [loading, setLoading] = useState(false);
+  const [pdfOpen, setPdfOpen] = useState(false);
+
+  const generateHouseholdPdf = useCallback(async () => {
+    if (!detail) return new Uint8Array();
+    return buildHouseholdRecordPdfBytes(detail, branding, "", "ผู้ใหญ่บ้าน");
+  }, [detail, branding]);
 
   useEffect(() => {
     if (!householdId) {
@@ -60,13 +73,25 @@ export function HouseholdDetailModal({ householdId, onClose }: HouseholdDetailMo
       }
       maxWidth="2xl"
       footer={
-        <button
-          type="button"
-          onClick={onClose}
-          className="h-9 rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-        >
-          ปิดหน้าต่าง
-        </button>
+        <>
+          {detail && (
+            <button
+              type="button"
+              onClick={() => setPdfOpen(true)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-blue-700 px-4 text-xs font-semibold text-white hover:bg-blue-800"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              <span>พิมพ์ใบทะเบียนครัวเรือน (A4 PDF)</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-9 rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            ปิดหน้าต่าง
+          </button>
+        </>
       }
     >
       {loading || !detail ? (
@@ -157,6 +182,13 @@ export function HouseholdDetailModal({ householdId, onClose }: HouseholdDetailMo
           </div>
         </div>
       )}
+      <PdfDocumentModal
+        open={pdfOpen}
+        title={detail ? `ใบทะเบียนประวัติครัวเรือน บ้านเลขที่ ${detail.household.house_no}` : ""}
+        filename={detail ? `household_${detail.household.household_code}.pdf` : "household.pdf"}
+        generateBytes={generateHouseholdPdf}
+        onClose={() => setPdfOpen(false)}
+      />
     </Modal>
   );
 }

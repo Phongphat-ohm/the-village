@@ -220,6 +220,38 @@ export interface ResidentMovementInput {
   reason: string;
 }
 
+export interface IssueCertificateInput {
+  cert_type: "residency" | "household_record";
+  household_id: number;
+  resident_id?: number | null;
+  purpose: string;
+  issued_date?: string;
+}
+
+export interface ZoneStatDto {
+  zone_code: string;
+  zone_name: string;
+  households: number;
+  residents: number;
+}
+
+export interface LabelCountDto {
+  key: string;
+  label: string;
+  count: number;
+}
+
+export interface DemographicReportDto {
+  total_households: number;
+  total_active_residents: number;
+  male_count: number;
+  female_count: number;
+  other_gender_count: number;
+  by_zone: ZoneStatDto[];
+  by_age_band: LabelCountDto[];
+  by_vulnerability: LabelCountDto[];
+}
+
 export type AppTab =
   | "dashboard"
   | "households"

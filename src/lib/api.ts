@@ -78,6 +78,25 @@ const fallbackWebTransport: ApiTransport = {
     throw new Error("กรุณาเชื่อมต่อ Cloud Server");
   },
   listResidentMovements: async () => [],
+  listCertificates: async () => [],
+  issueCertificate: async () => {
+    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+  },
+  voidCertificate: async () => {
+    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+  },
+  getDemographicReport: async () => ({
+    total_households: 0,
+    total_active_residents: 0,
+    male_count: 0,
+    female_count: 0,
+    other_gender_count: 0,
+    by_zone: [],
+    by_age_band: [],
+    by_vulnerability: [],
+  }),
+  saveExportFile: async () => "",
+  openFileInOs: async () => {},
 };
 
 export const api: ApiTransport = isTauriRuntime() ? tauriTransport : fallbackWebTransport;

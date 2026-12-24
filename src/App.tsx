@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Menu } from "lucide-react";
 import type {
@@ -13,10 +13,11 @@ import { canAccessTab } from "./lib/permissions";
 import { isTauriRuntime, useCapabilities } from "./lib/transport/runtime";
 import { swal } from "./lib/swal";
 import { AppLogo } from "./components/AppLogo";
-import { Spinner } from "./components/Loading";
+import { PageLoader, Spinner } from "./components/Loading";
 import { Sidebar } from "./components/Sidebar";
 import { SyncStatusBar } from "./components/SyncStatusBar";
 import { TitleBar } from "./components/TitleBar";
+import { CertificatesPage } from "./pages/CertificatesPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { ForceChangePasswordPage } from "./pages/ForceChangePasswordPage";
 import { HouseholdsPage } from "./pages/HouseholdsPage";
@@ -25,6 +26,8 @@ import { MovementsPage } from "./pages/MovementsPage";
 import { ResidentsPage } from "./pages/ResidentsPage";
 import { SetupWizardPage } from "./pages/SetupWizardPage";
 import { ZonesPage } from "./pages/ZonesPage";
+
+const ReportsPage = lazy(() => import("./pages/ReportsPage"));
 
 const SHORTCUT_TABS: Record<string, AppTab> = {
   "1": "dashboard",
@@ -216,6 +219,12 @@ export default function App() {
             <ResidentsPage user={user} />
           ) : activeTab === "movements" ? (
             <MovementsPage />
+          ) : activeTab === "certificates" ? (
+            <CertificatesPage user={user} branding={branding} />
+          ) : activeTab === "reports" ? (
+            <Suspense fallback={<PageLoader label="กำลังโหลดรายงานสถิติ..." />}>
+              <ReportsPage user={user} />
+            </Suspense>
           ) : (
             <div className="mx-auto max-w-7xl">
               <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">

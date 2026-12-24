@@ -1,9 +1,12 @@
 import type {
+  CertificateDto,
   DashboardSummaryDto,
+  DemographicReportDto,
   HouseholdDetailDto,
   HouseholdDto,
   HouseholdInput,
   InitialSetupInput,
+  IssueCertificateInput,
   MovementDto,
   PublicBranding,
   PublicSyncStatus,
@@ -59,4 +62,11 @@ export interface ApiTransport {
     dateFrom?: string | null;
     dateTo?: string | null;
   }): Promise<MovementDto[]>;
+  // Phase 4: Certificates, Reports & Exports
+  listCertificates(status?: string | null): Promise<CertificateDto[]>;
+  issueCertificate(input: IssueCertificateInput): Promise<CertificateDto>;
+  voidCertificate(id: number, reason: string): Promise<void>;
+  getDemographicReport(): Promise<DemographicReportDto>;
+  saveExportFile(filename: string, bytes: Uint8Array): Promise<string>;
+  openFileInOs(path: string): Promise<void>;
 }

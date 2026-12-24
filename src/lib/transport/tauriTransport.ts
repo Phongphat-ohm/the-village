@@ -1,10 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  CertificateDto,
   DashboardSummaryDto,
+  DemographicReportDto,
   HouseholdDetailDto,
   HouseholdDto,
   HouseholdInput,
   InitialSetupInput,
+  IssueCertificateInput,
   MovementDto,
   PublicBranding,
   PublicSyncStatus,
@@ -70,4 +73,16 @@ export const tauriTransport: ApiTransport = {
       dateFrom: filter?.dateFrom ?? null,
       dateTo: filter?.dateTo ?? null,
     }),
+  listCertificates: (status = null) =>
+    invoke<CertificateDto[]>("list_certificates", { status }),
+  issueCertificate: (input: IssueCertificateInput) =>
+    invoke<CertificateDto>("issue_certificate", { input }),
+  voidCertificate: (id: number, reason: string) =>
+    invoke<void>("void_certificate", { id, reason }),
+  getDemographicReport: () =>
+    invoke<DemographicReportDto>("get_demographic_report"),
+  saveExportFile: (filename: string, bytes: Uint8Array) =>
+    invoke<string>("save_export_file", { filename, bytes: Array.from(bytes) }),
+  openFileInOs: (path: string) =>
+    invoke<void>("open_file_in_os", { path }),
 };

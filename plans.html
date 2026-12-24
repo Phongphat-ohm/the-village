@@ -228,9 +228,9 @@
         id: "P4",
         name: "Phase 4: Thai PDF Documents, Reports & Excel/CSV Exports",
         tasks: [
-          { id: "P4-01", title: "Certificates Registry & Void State Machine", layer: "Tauri IPC", desc: "สร้าง certificate_cmd.rs (CERT-256912-0001, issued -> voided พร้อม void_reason และ snapshot ผู้ลงนาม)", files: ["src-tauri/src/commands/certificate_cmd.rs", "src/pages/CertificatesPage.tsx", "src/components/certificates/IssueCertificateModal.tsx"], status: "pending" },
-          { id: "P4-02", title: "Lazy Thai PDF Engine, Canvas Rubber Stamp & Preview Modal", layer: "PDF/Reports", desc: "สร้าง thaiPdfFonts.ts, pdfHouseholdRecord.ts, pdfResidencyCert.ts, PdfDocumentModal.tsx (iframe preview, Ctrl+P/Ctrl+S, rubber stamp + slam animation)", files: ["src/lib/thaiPdfFonts.ts", "src/lib/pdfHouseholdRecord.ts", "src/lib/pdfResidencyCert.ts", "src/components/certificates/PdfDocumentModal.tsx"], status: "pending" },
-          { id: "P4-03", title: "Demographic Analytics (Recharts) & Batched Excel/CSV Export", layer: "PDF/Reports", desc: "สร้าง report_cmd.rs, ReportsPage.tsx (Recharts แยกคุ้ม/ช่วงอายุ/เพศ/กลุ่มเปราะบาง) และ exportExcel.ts (batched .xlsx/.csv + exports/ path safety)", files: ["src-tauri/src/commands/report_cmd.rs", "src/pages/ReportsPage.tsx", "src/lib/exportExcel.ts"], status: "pending" }
+          { id: "P4-01", title: "Certificates Registry & Void State Machine", layer: "Tauri IPC", desc: "สร้าง certificate_cmd.rs (CERT-256912-0001, issued -> voided พร้อม void_reason และ snapshot ผู้ลงนาม)", files: ["src-tauri/src/commands/certificate_cmd.rs", "src/pages/CertificatesPage.tsx", "src/components/certificates/IssueCertificateModal.tsx"], status: "done" },
+          { id: "P4-02", title: "Lazy Thai PDF Engine, Canvas Rubber Stamp & Preview Modal", layer: "PDF/Reports", desc: "สร้าง thaiPdfFonts.ts, pdfHouseholdRecord.ts, pdfResidencyCert.ts, PdfDocumentModal.tsx (iframe preview, Ctrl+P/Ctrl+S, rubber stamp + slam animation)", files: ["src/lib/thaiPdfFonts.ts", "src/lib/pdfHouseholdRecord.ts", "src/lib/pdfResidencyCert.ts", "src/components/certificates/PdfDocumentModal.tsx"], status: "done" },
+          { id: "P4-03", title: "Demographic Analytics (Recharts) & Batched Excel/CSV Export", layer: "PDF/Reports", desc: "สร้าง report_cmd.rs, ReportsPage.tsx (Recharts แยกคุ้ม/ช่วงอายุ/เพศ/กลุ่มเปราะบาง) และ exportExcel.ts (batched .xlsx/.csv + exports/ path safety)", files: ["src-tauri/src/commands/report_cmd.rs", "src/pages/ReportsPage.tsx", "src/lib/exportExcel.ts"], status: "done" }
         ]
       },
       {

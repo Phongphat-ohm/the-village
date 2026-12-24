@@ -57,6 +57,12 @@ pub fn run() {
             commands::resident_cmd::update_resident,
             commands::resident_cmd::record_resident_movement,
             commands::resident_cmd::list_resident_movements,
+            commands::certificate_cmd::list_certificates,
+            commands::certificate_cmd::issue_certificate,
+            commands::certificate_cmd::void_certificate,
+            commands::report_cmd::get_demographic_report,
+            commands::report_cmd::save_export_file,
+            commands::report_cmd::open_file_in_os,
         ])
         .run(tauri::generate_context!())
         .expect("error while running The Village desktop application");
