@@ -230,21 +230,6 @@ export async function buildWaterReceiptPdfBytes(
     ],
   };
 
-  return new Promise((resolve, reject) => {
-    try {
-      const pdfDoc = pdfMake.createPdf(docDef) as unknown as {
-        getBuffer?: (cb: (buf: Uint8Array) => void) => void;
-        getUint8Array?: () => Promise<Uint8Array>;
-      };
-      if (pdfDoc.getUint8Array) {
-        pdfDoc.getUint8Array().then(resolve).catch(reject);
-      } else if (pdfDoc.getBuffer) {
-        pdfDoc.getBuffer((buf) => resolve(buf));
-      } else {
-        reject(new Error("pdfMake buffer API not available"));
-      }
-    } catch (err) {
-      reject(err);
-    }
-  });
+  const buf = await pdfMake.createPdf(docDef).getBuffer();
+  return new Uint8Array(buf);
 }

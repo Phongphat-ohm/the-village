@@ -37,7 +37,7 @@ export async function buildWaterReadingSheetPdfBytes(opts: {
     .join(" ");
 
   const groups: Array<{ title: string; rows: WaterMeterDto[] }> = [];
-  if (opts.separateByZone) {
+  if (opts.separateByZone && active.length > 0) {
     const map = new Map<string, WaterMeterDto[]>();
     for (const m of active) {
       const key = `${m.zone_code} — ${m.zone_name}`;
@@ -207,21 +207,6 @@ export async function buildWaterReadingSheetPdfBytes(opts: {
     content,
   };
 
-  return new Promise((resolve, reject) => {
-    try {
-      const pdfDoc = pdfMake.createPdf(docDef) as unknown as {
-        getBuffer?: (cb: (buf: Uint8Array) => void) => void;
-        getUint8Array?: () => Promise<Uint8Array>;
-      };
-      if (pdfDoc.getUint8Array) {
-        pdfDoc.getUint8Array().then(resolve).catch(reject);
-      } else if (pdfDoc.getBuffer) {
-        pdfDoc.getBuffer((buf) => resolve(buf));
-      } else {
-        reject(new Error("pdfMake buffer API not available"));
-      }
-    } catch (err) {
-      reject(err);
-    }
-  });
+  const buf = await pdfMake.createPdf(docDef).getBuffer();
+  return new Uint8Array(buf);
 }
