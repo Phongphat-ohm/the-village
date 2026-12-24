@@ -581,6 +581,7 @@ export type AppTab =
   | "movements"
   | "certificates"
   | "water_meters"
+  | "water_rates"
   | "water_bills"
   | "reports"
   | "zones"

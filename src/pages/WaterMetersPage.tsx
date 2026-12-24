@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeftRight, Droplets, Pencil, Plus, Power, Settings2 } from "lucide-react";
+import { ArrowLeftRight, Droplets, Pencil, Plus, Power } from "lucide-react";
 import { DataTable, type ColumnDef } from "../components/DataTable";
 import { WaterMeterFormModal } from "../components/water/WaterMeterFormModal";
 import { WaterMeterReplaceModal } from "../components/water/WaterMeterReplaceModal";
-import { WaterRatePlanModal } from "../components/water/WaterRatePlanModal";
 import { api } from "../lib/api";
 import { extractErrorMessage, formatCurrency, formatThaiDate } from "../lib/format";
 import { hasPermission } from "../lib/permissions";
@@ -24,7 +23,7 @@ interface Props {
 }
 
 export function WaterMetersPage({ user }: Props) {
-  const [tab, setTab] = useState<"meters" | "rates" | "sizes" | "replacements">("meters");
+  const [tab, setTab] = useState<"meters" | "replacements">("meters");
   const [loading, setLoading] = useState(true);
   const [meters, setMeters] = useState<WaterMeterDto[]>([]);
   const [households, setHouseholds] = useState<HouseholdDto[]>([]);
@@ -37,16 +36,9 @@ export function WaterMetersPage({ user }: Props) {
   const [meterModalOpen, setMeterModalOpen] = useState(false);
   const [editingMeter, setEditingMeter] = useState<WaterMeterDto | null>(null);
   const [replaceTarget, setReplaceTarget] = useState<WaterMeterDto | null>(null);
-  const [rateModalOpen, setRateModalOpen] = useState(false);
-  const [editingRate, setEditingRate] = useState<WaterRatePlanDto | null>(null);
-
-  const [sizeCode, setSizeCode] = useState("");
-  const [sizeLabel, setSizeLabel] = useState("");
-  const [sizeFee, setSizeFee] = useState("10");
 
   const readOnly = useCapabilities().readOnlyMode;
   const canManageMeters = !readOnly && hasPermission(user, "water.meters.manage");
-  const canManageRates = !readOnly && hasPermission(user, "water.rates.manage");
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -90,27 +82,6 @@ export function WaterMetersPage({ user }: Props) {
       void loadAll();
     } catch (err) {
       await swal.alertError("อัปเดตสถานะไม่สำเร็จ", extractErrorMessage(err));
-    }
-  }
-
-  async function handleAddSize() {
-    if (!sizeCode.trim() || !sizeLabel.trim()) {
-      swal.toastError("กรุณากรอกรหัสและชื่อขนาดมิเตอร์");
-      return;
-    }
-    try {
-      await api.saveWaterMeterSize({
-        code: sizeCode.trim(),
-        label: sizeLabel.trim(),
-        monthly_fee: Number(sizeFee || "0"),
-      });
-      setSizeCode("");
-      setSizeLabel("");
-      setSizeFee("10");
-      swal.toastSuccess("บันทึกขนาดมิเตอร์เรียบร้อยแล้ว");
-      void loadAll();
-    } catch (err) {
-      await swal.alertError("บันทึกขนาดมิเตอร์ไม่สำเร็จ", extractErrorMessage(err));
     }
   }
 
@@ -250,47 +221,31 @@ export function WaterMetersPage({ user }: Props) {
         <div>
           <h2 className="flex items-center gap-2 text-xl font-bold text-slate-900">
             <Droplets className="h-5 w-5 text-blue-700" />
-            ทะเบียนมิเตอร์และอัตราค่าน้ำประปา
+            ทะเบียนมิเตอร์น้ำประปา
           </h2>
           <p className="text-sm text-slate-500">
-            ลงทะเบียนมิเตอร์ (รองรับหลายมิเตอร์ต่อบ้าน), กำหนดขนาดท่อ และชุดอัตราค่าน้ำแบบตายตัว/ขั้นบันได
+            ลงทะเบียนและดูแลมิเตอร์ประจำบ้าน (รองรับหลายมิเตอร์ต่อบ้าน) พร้อมประวัติการเปลี่ยนมิเตอร์
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {canManageRates && tab === "rates" && (
-            <button
-              type="button"
-              onClick={() => {
-                setEditingRate(null);
-                setRateModalOpen(true);
-              }}
-              className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800"
-            >
-              <Plus className="h-4 w-4" /> เพิ่มชุดอัตราค่าน้ำ
-            </button>
-          )}
-          {canManageMeters && tab === "meters" && (
-            <button
-              type="button"
-              onClick={() => {
-                setEditingMeter(null);
-                setMeterModalOpen(true);
-              }}
-              className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800"
-            >
-              <Plus className="h-4 w-4" /> ลงทะเบียนมิเตอร์ใหม่
-            </button>
-          )}
-        </div>
+        {canManageMeters && tab === "meters" && (
+          <button
+            type="button"
+            onClick={() => {
+              setEditingMeter(null);
+              setMeterModalOpen(true);
+            }}
+            className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800"
+          >
+            <Plus className="h-4 w-4" /> ลงทะเบียนมิเตอร์ใหม่
+          </button>
+        )}
       </div>
 
       <div className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
         {(
           [
-            ["meters", `ทะเบียนมิเตอร์ (${meters.length})`],
-            ["rates", `ชุดอัตราค่าน้ำ (${ratePlans.length})`],
-            ["sizes", `ขนาดมิเตอร์ (${sizes.length})`],
-            ["replacements", `ประวัติเปลี่ยนมิเตอร์ (${replacements.length})`],
+            ["meters", `มิเตอร์ที่ลงทะเบียน (${meters.length})`],
+            ["replacements", `ประวัติการเปลี่ยนมิเตอร์ (${replacements.length})`],
           ] as const
         ).map(([k, label]) => (
           <button
@@ -333,150 +288,26 @@ export function WaterMetersPage({ user }: Props) {
         />
       )}
 
-      {tab === "rates" && (
-        <DataTable<WaterRatePlanDto>
-          data={ratePlans}
-          rowKey={(r) => r.id}
-          loading={loading}
-          emptyText="ยังไม่มีชุดอัตราค่าน้ำ"
-          columns={[
-            {
-              key: "code",
-              header: "รหัส",
-              sortValue: (r) => r.code,
-              searchValue: (r) => `${r.code} ${r.name}`,
-              render: (r) => <span className="font-mono-num font-bold text-blue-800">{r.code}</span>,
-            },
-            {
-              key: "name",
-              header: "ชื่อชุดอัตรา",
-              sortValue: (r) => r.name,
-              render: (r) => (
-                <div>
-                  <div className="font-semibold text-slate-900">{r.name}</div>
-                  <div className="text-xs text-slate-500">{r.description || "-"}</div>
-                </div>
-              ),
-            },
-            {
-              key: "mode",
-              header: "รูปแบบ",
-              render: (r) => (
-                <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-800">
-                  {r.pricing_mode === "tiered"
-                    ? "ขั้นบันได"
-                    : r.pricing_mode === "fixed_monthly"
-                      ? "เหมาจ่ายรายเดือน"
-                      : "อัตราคงที่ต่อหน่วย"}
-                </span>
-              ),
-            },
-            {
-              key: "min",
-              header: "ขั้นต่ำ (บาท)",
-              align: "right",
-              render: (r) => <span className="font-mono-num">{formatCurrency(r.min_charge)}</span>,
-            },
-            {
-              key: "act",
-              header: "จัดการ",
-              align: "right",
-              render: (r) =>
-                canManageRates ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingRate(r);
-                      setRateModalOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                  >
-                    <Settings2 className="h-3.5 w-3.5" /> แก้ไข
-                  </button>
-                ) : null,
-            },
-          ]}
-        />
-      )}
-
-      {tab === "sizes" && (
-        <div className="space-y-4">
-          {canManageRates && (
-            <div className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-4">
-              <input
-                type="text"
-                value={sizeCode}
-                onChange={(e) => setSizeCode(e.target.value.toUpperCase())}
-                placeholder="รหัส เช่น M-3IN"
-                className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono-num uppercase"
-              />
-              <input
-                type="text"
-                value={sizeLabel}
-                onChange={(e) => setSizeLabel(e.target.value)}
-                placeholder="ชื่อขนาด เช่น 3 นิ้ว"
-                className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-              />
-              <input
-                type="number"
-                min={0}
-                step="0.01"
-                value={sizeFee}
-                onChange={(e) => setSizeFee(e.target.value)}
-                placeholder="ค่ารักษา/เดือน"
-                className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono-num"
-              />
-              <button
-                type="button"
-                onClick={handleAddSize}
-                className="rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800"
-              >
-                เพิ่มขนาดมิเตอร์
-              </button>
-            </div>
-          )}
-          <DataTable<WaterMeterSizeDto>
-            data={sizes}
-            rowKey={(r) => r.id}
-            loading={loading}
-            emptyText="ยังไม่มีข้อมูลขนาดมิเตอร์"
-            columns={[
-              {
-                key: "code",
-                header: "รหัส",
-                sortValue: (r) => r.code,
-                render: (r) => <span className="font-mono-num font-semibold">{r.code}</span>,
-              },
-              { key: "label", header: "ขนาดมิเตอร์", sortValue: (r) => r.label, render: (r) => r.label },
-              {
-                key: "fee",
-                header: "ค่ารักษามิเตอร์/เดือน (บาท)",
-                align: "right",
-                sortValue: (r) => r.monthly_fee,
-                render: (r) => <span className="font-mono-num font-semibold">{formatCurrency(r.monthly_fee)}</span>,
-              },
-            ]}
-          />
-        </div>
-      )}
-
       {tab === "replacements" && (
         <DataTable<WaterMeterReplacementDto>
           data={replacements}
           rowKey={(r) => r.id}
           loading={loading}
           emptyText="ยังไม่มีประวัติการเปลี่ยนมิเตอร์"
+          searchPlaceholder="ค้นหารหัสมิเตอร์, บ้านเลขที่, เหตุผล..."
           columns={[
             {
               key: "date",
               header: "วันที่เปลี่ยน",
               sortValue: (r) => r.replaced_date,
-              render: (r) => <span className="font-mono-num">{formatThaiDate(r.replaced_date)}</span>,
+              render: (r) => (
+                <span className="font-mono-num">{formatThaiDate(r.replaced_date)}</span>
+              ),
             },
             {
               key: "meter",
               header: "รหัสมิเตอร์ / บ้าน",
-              searchValue: (r) => `${r.meter_code} ${r.house_no}`,
+              searchValue: (r) => `${r.meter_code} ${r.house_no} ${r.reason}`,
               render: (r) => (
                 <span className="font-mono-num font-semibold">
                   {r.meter_code} (บ้าน {r.house_no})
@@ -511,12 +342,6 @@ export function WaterMetersPage({ user }: Props) {
         open={!!replaceTarget}
         onClose={() => setReplaceTarget(null)}
         meter={replaceTarget}
-        onSaved={loadAll}
-      />
-      <WaterRatePlanModal
-        open={rateModalOpen}
-        onClose={() => setRateModalOpen(false)}
-        editing={editingRate}
         onSaved={loadAll}
       />
     </div>
