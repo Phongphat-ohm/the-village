@@ -71,8 +71,9 @@ pub async fn apply_event_to_pg(
             sqlx::query(
                 "INSERT INTO village_settings (
                     tenant_id, village_name, moo_no, subdistrict, district, province,
-                    postal_code, phone, head_name, head_title, cert_prefix, version, updated_at
-                 ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1,$12)
+                    postal_code, phone, head_name, head_title, cert_prefix,
+                    promptpay_id, promptpay_account_name, version, updated_at
+                 ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,1,$14)
                  ON CONFLICT (tenant_id) DO UPDATE SET
                     village_name = EXCLUDED.village_name,
                     moo_no = EXCLUDED.moo_no,
@@ -84,6 +85,8 @@ pub async fn apply_event_to_pg(
                     head_name = EXCLUDED.head_name,
                     head_title = EXCLUDED.head_title,
                     cert_prefix = EXCLUDED.cert_prefix,
+                    promptpay_id = EXCLUDED.promptpay_id,
+                    promptpay_account_name = EXCLUDED.promptpay_account_name,
                     version = village_settings.version + 1,
                     updated_at = EXCLUDED.updated_at",
             )
@@ -98,6 +101,8 @@ pub async fn apply_event_to_pg(
             .bind(str_field(p, "head_name"))
             .bind(str_field(p, "head_title"))
             .bind(str_field(p, "cert_prefix"))
+            .bind(str_field(p, "promptpay_id"))
+            .bind(str_field(p, "promptpay_account_name"))
             .bind(incoming_ts)
             .execute(&mut **tx)
             .await?;

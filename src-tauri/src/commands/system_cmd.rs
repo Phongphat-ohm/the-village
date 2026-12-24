@@ -62,7 +62,7 @@ pub fn get_settings(state: State<'_, AppState>) -> AppResult<VillageSettings> {
     let _ = require_authenticated(&state, &conn, false)?;
 
     conn.query_row(
-        "SELECT village_name, moo_no, subdistrict, district, province, postal_code, phone, head_name, head_title, cert_prefix
+        "SELECT village_name, moo_no, subdistrict, district, province, postal_code, phone, head_name, head_title, cert_prefix, promptpay_id, promptpay_account_name
          FROM village_settings WHERE id = 1",
         [],
         |r| {
@@ -77,6 +77,8 @@ pub fn get_settings(state: State<'_, AppState>) -> AppResult<VillageSettings> {
                 head_name: r.get(7)?,
                 head_title: r.get(8)?,
                 cert_prefix: r.get(9)?,
+                promptpay_id: r.get(10)?,
+                promptpay_account_name: r.get(11)?,
             })
         },
     )
@@ -94,6 +96,11 @@ pub fn update_settings(
     } else {
         normalize_upper_code(&input.cert_prefix, "คำนำหน้าเลขหนังสือรับรอง")?
     };
+    let promptpay_id = input.promptpay_id.trim().to_string();
+    if !promptpay_id.is_empty() {
+        village_core::promptpay::validate_promptpay_id(&promptpay_id)?;
+    }
+    let promptpay_account_name = input.promptpay_account_name.trim().to_string();
 
     let mut conn = state
         .conn
@@ -112,7 +119,8 @@ pub fn update_settings(
                 "UPDATE village_settings
                  SET village_name = ?1, moo_no = ?2, subdistrict = ?3, district = ?4,
                      province = ?5, postal_code = ?6, phone = ?7, head_name = ?8,
-                     head_title = ?9, cert_prefix = ?10, version = version + 1, updated_at = ?11
+                     head_title = ?9, cert_prefix = ?10, promptpay_id = ?11,
+                     promptpay_account_name = ?12, version = version + 1, updated_at = ?13
                  WHERE id = 1",
                 params![
                     village_name,
@@ -125,6 +133,8 @@ pub fn update_settings(
                     input.head_name.trim(),
                     input.head_title.trim(),
                     cert_prefix,
+                    promptpay_id,
+                    promptpay_account_name,
                     now
                 ],
             )?;
@@ -154,6 +164,8 @@ pub fn update_settings(
         head_name: input.head_name.trim().to_string(),
         head_title: input.head_title.trim().to_string(),
         cert_prefix,
+        promptpay_id,
+        promptpay_account_name,
     })
 }
 

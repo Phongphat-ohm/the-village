@@ -61,7 +61,8 @@ pub fn apply_remote_event(
                 "UPDATE village_settings
                  SET village_name = ?1, moo_no = ?2, subdistrict = ?3, district = ?4,
                      province = ?5, postal_code = ?6, phone = ?7, head_name = ?8,
-                     head_title = ?9, cert_prefix = ?10, origin_device_id = ?11, updated_at = ?12
+                     head_title = ?9, cert_prefix = ?10, promptpay_id = ?11,
+                     promptpay_account_name = ?12, origin_device_id = ?13, updated_at = ?14
                  WHERE id = 1",
                 params![
                     s(p, "village_name"),
@@ -74,6 +75,8 @@ pub fn apply_remote_event(
                     s(p, "head_name"),
                     s(p, "head_title"),
                     s(p, "cert_prefix"),
+                    s(p, "promptpay_id"),
+                    s(p, "promptpay_account_name"),
                     ev.origin_device_id,
                     incoming_ts
                 ],

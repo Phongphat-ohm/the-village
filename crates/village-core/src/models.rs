@@ -14,6 +14,10 @@ pub struct PublicBranding {
     pub subdistrict: String,
     pub district: String,
     pub province: String,
+    #[serde(default)]
+    pub promptpay_id: String,
+    #[serde(default)]
+    pub promptpay_account_name: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -39,6 +43,10 @@ pub struct VillageSettings {
     pub head_name: String,
     pub head_title: String,
     pub cert_prefix: String,
+    #[serde(default)]
+    pub promptpay_id: String,
+    #[serde(default)]
+    pub promptpay_account_name: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

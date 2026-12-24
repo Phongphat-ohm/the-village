@@ -43,6 +43,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         auth_rate_limit_max: 60,
         auth_rate_limit_window_secs: 60,
         web_write_enabled: false,
+        public_base_url: None,
         log_format: "pretty".into(),
     };
 

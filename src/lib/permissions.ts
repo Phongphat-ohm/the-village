@@ -6,6 +6,7 @@ export const TAB_PERMISSION_MAP: Record<AppTab, string[]> = {
   residents: ["residents.view"],
   movements: ["movements.view"],
   certificates: ["certificates.view"],
+  water_scan: ["water.view", "water.readings.create", "water.bills.pay"],
   water_meters: ["water.view"],
   water_rates: ["water.view", "water.rates.manage"],
   water_bills: ["water.view"],

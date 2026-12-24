@@ -1,8 +1,10 @@
 pub mod auth;
 pub mod crypto;
 pub mod demographics;
+pub mod domain_guard;
 pub mod error;
 pub mod models;
+pub mod promptpay;
 pub mod sync_rules;
 pub mod validation;
 pub mod water;

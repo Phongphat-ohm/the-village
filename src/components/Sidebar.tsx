@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   LogOut,
   MapPin,
+  QrCode,
   Settings,
   Shield,
   SlidersHorizontal,
@@ -50,6 +51,7 @@ const NAV_GROUPS: NavGroup[] = [
     id: "water",
     label: "ประปาหมู่บ้าน",
     items: [
+      { tab: "water_scan", label: "สแกนจด/รับค่าน้ำ", shortcut: "Alt+S", Icon: QrCode },
       { tab: "water_bills", label: "จดมิเตอร์และบิลค่าน้ำ", shortcut: "Alt+W", Icon: ClipboardList },
       { tab: "water_meters", label: "ทะเบียนมิเตอร์น้ำ", shortcut: "Alt+M", Icon: Droplets },
       { tab: "water_rates", label: "อัตราค่าน้ำและขนาด", shortcut: "Alt+R", Icon: SlidersHorizontal },

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeftRight, Droplets, Pencil, Plus, Power } from "lucide-react";
+import { ArrowLeftRight, Droplets, Pencil, Plus, Power, QrCode } from "lucide-react";
 import { DataTable, type ColumnDef } from "../components/DataTable";
 import { WaterMeterFormModal } from "../components/water/WaterMeterFormModal";
+import { WaterMeterQrModal } from "../components/water/WaterMeterQrModal";
 import { WaterMeterReplaceModal } from "../components/water/WaterMeterReplaceModal";
 import { api } from "../lib/api";
 import { extractErrorMessage, formatCurrency, formatThaiDate } from "../lib/format";
@@ -10,6 +11,7 @@ import { swal } from "../lib/swal";
 import { useCapabilities } from "../lib/transport/runtime";
 import type {
   HouseholdDto,
+  PublicBranding,
   SessionUser,
   WaterMeterDto,
   WaterMeterReplacementDto,
@@ -20,9 +22,10 @@ import type {
 
 interface Props {
   user: SessionUser;
+  branding?: PublicBranding | null;
 }
 
-export function WaterMetersPage({ user }: Props) {
+export function WaterMetersPage({ user, branding = null }: Props) {
   const [tab, setTab] = useState<"meters" | "replacements">("meters");
   const [loading, setLoading] = useState(true);
   const [meters, setMeters] = useState<WaterMeterDto[]>([]);
@@ -34,6 +37,7 @@ export function WaterMetersPage({ user }: Props) {
   const [zoneFilter, setZoneFilter] = useState("all");
 
   const [meterModalOpen, setMeterModalOpen] = useState(false);
+  const [qrModalOpen, setQrModalOpen] = useState(false);
   const [editingMeter, setEditingMeter] = useState<WaterMeterDto | null>(null);
   const [replaceTarget, setReplaceTarget] = useState<WaterMeterDto | null>(null);
 
@@ -227,17 +231,28 @@ export function WaterMetersPage({ user }: Props) {
             ลงทะเบียนและดูแลมิเตอร์ประจำบ้าน (รองรับหลายมิเตอร์ต่อบ้าน) พร้อมประวัติการเปลี่ยนมิเตอร์
           </p>
         </div>
-        {canManageMeters && tab === "meters" && (
-          <button
-            type="button"
-            onClick={() => {
-              setEditingMeter(null);
-              setMeterModalOpen(true);
-            }}
-            className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800"
-          >
-            <Plus className="h-4 w-4" /> ลงทะเบียนมิเตอร์ใหม่
-          </button>
+        {tab === "meters" && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setQrModalOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <QrCode className="h-4 w-4 text-blue-700" /> พิมพ์สติกเกอร์ QR มิเตอร์
+            </button>
+            {canManageMeters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingMeter(null);
+                  setMeterModalOpen(true);
+                }}
+                className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800"
+              >
+                <Plus className="h-4 w-4" /> ลงทะเบียนมิเตอร์ใหม่
+              </button>
+            )}
+          </div>
         )}
       </div>
 
@@ -343,6 +358,13 @@ export function WaterMetersPage({ user }: Props) {
         onClose={() => setReplaceTarget(null)}
         meter={replaceTarget}
         onSaved={loadAll}
+      />
+      <WaterMeterQrModal
+        open={qrModalOpen}
+        onClose={() => setQrModalOpen(false)}
+        meters={meters}
+        zones={zones}
+        branding={branding}
       />
     </div>
   );

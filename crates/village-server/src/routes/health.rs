@@ -18,6 +18,9 @@ pub struct WebConfigResponse {
     pub is_initialized: bool,
     pub village_name: String,
     pub read_only_mode: bool,
+    pub public_base_url: Option<String>,
+    pub water_scan_enabled: bool,
+    pub promptpay_configured: bool,
     pub version: &'static str,
 }
 
@@ -54,17 +57,25 @@ pub async fn web_config(State(state): State<ServerState>) -> ApiResult<Json<WebC
     .fetch_one(&state.pool)
     .await?;
 
-    let village_name: String = sqlx::query_scalar(
-        "SELECT village_name FROM village_settings ORDER BY updated_at DESC LIMIT 1",
+    let row: Option<(String, String)> = sqlx::query_as(
+        "SELECT village_name, promptpay_id FROM village_settings ORDER BY updated_at DESC LIMIT 1",
     )
     .fetch_optional(&state.pool)
-    .await?
-    .unwrap_or_else(|| "The Village".into());
+    .await?;
+
+    let (village_name, promptpay_id) = row
+        .unwrap_or_else(|| ("The Village".into(), String::new()));
+
+    let water_scan_enabled =
+        state.config.web_write_enabled && state.config.public_base_url.is_some();
 
     Ok(Json(WebConfigResponse {
         is_initialized: admin_count > 0,
         village_name,
         read_only_mode: !state.config.web_write_enabled,
+        public_base_url: state.config.public_base_url.clone(),
+        water_scan_enabled,
+        promptpay_configured: !promptpay_id.trim().is_empty(),
         version: env!("CARGO_PKG_VERSION"),
     }))
 }

@@ -502,7 +502,7 @@ pub async fn get_settings(
     ctx: AuthContext,
 ) -> ApiResult<Json<Value>> {
     let row = sqlx::query(
-        "SELECT village_name, moo_no, subdistrict, district, province, postal_code, phone, head_name, head_title, cert_prefix
+        "SELECT village_name, moo_no, subdistrict, district, province, postal_code, phone, head_name, head_title, cert_prefix, promptpay_id, promptpay_account_name
          FROM village_settings WHERE tenant_id = $1",
     )
     .bind(ctx.tenant_id)
@@ -521,12 +521,15 @@ pub async fn get_settings(
             "head_name": r.get::<String, _>("head_name"),
             "head_title": r.get::<String, _>("head_title"),
             "cert_prefix": r.get::<String, _>("cert_prefix"),
+            "promptpay_id": r.get::<String, _>("promptpay_id"),
+            "promptpay_account_name": r.get::<String, _>("promptpay_account_name"),
         })))
     } else {
         Ok(Json(json!({
             "village_name": "The Village",
             "moo_no": "", "subdistrict": "", "district": "", "province": "",
-            "postal_code": "", "phone": "", "head_name": "", "head_title": "ผู้ใหญ่บ้าน", "cert_prefix": "CERT"
+            "postal_code": "", "phone": "", "head_name": "", "head_title": "ผู้ใหญ่บ้าน", "cert_prefix": "CERT",
+            "promptpay_id": "", "promptpay_account_name": ""
         })))
     }
 }

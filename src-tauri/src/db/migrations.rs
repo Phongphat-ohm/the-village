@@ -372,7 +372,31 @@ pub fn run_migrations(conn: &Connection) -> AppResult<()> {
     )?;
 
     ensure_pii_columns(conn)?;
+    ensure_promptpay_columns(conn)?;
     ensure_default_rows(conn)?;
+    Ok(())
+}
+
+/// Additive migration for existing databases: adds PromptPay QR receiver settings columns.
+fn ensure_promptpay_columns(conn: &Connection) -> AppResult<()> {
+    let mut stmt = conn.prepare("PRAGMA table_info(village_settings)")?;
+    let cols: Vec<String> = stmt
+        .query_map([], |r| r.get::<_, String>(1))?
+        .filter_map(Result::ok)
+        .collect();
+
+    if !cols.iter().any(|c| c == "promptpay_id") {
+        conn.execute(
+            "ALTER TABLE village_settings ADD COLUMN promptpay_id TEXT NOT NULL DEFAULT ''",
+            [],
+        )?;
+    }
+    if !cols.iter().any(|c| c == "promptpay_account_name") {
+        conn.execute(
+            "ALTER TABLE village_settings ADD COLUMN promptpay_account_name TEXT NOT NULL DEFAULT ''",
+            [],
+        )?;
+    }
     Ok(())
 }
 

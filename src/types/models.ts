@@ -23,6 +23,8 @@ export interface PublicBranding {
   subdistrict: string;
   district: string;
   province: string;
+  promptpay_id?: string;
+  promptpay_account_name?: string;
 }
 
 export interface PublicSyncStatus {
@@ -46,6 +48,8 @@ export interface VillageSettings {
   head_name: string;
   head_title: string;
   cert_prefix: string;
+  promptpay_id?: string;
+  promptpay_account_name?: string;
 }
 
 export interface InitialSetupInput {
@@ -574,12 +578,60 @@ export interface WaterMonthlyReportDto {
   by_zone: WaterZoneSummaryDto[];
 }
 
+export interface WaterScanServerConfig {
+  public_base_url: string | null;
+  water_scan_enabled: boolean;
+  promptpay_configured: boolean;
+}
+
+export interface WaterScanMeterLookup {
+  kind: "meter";
+  meter: WaterMeterDto;
+  rate_plan: {
+    pricing_mode: "flat_per_unit" | "fixed_monthly" | "tiered" | string;
+    flat_rate_per_unit: number;
+    fixed_monthly_amount: number;
+    min_charge: number;
+    tiers: WaterTierRule[];
+  };
+  unpaid_bill: WaterBillDto | null;
+  promptpay_payload: string | null;
+  promptpay_account_name: string;
+}
+
+export interface WaterScanBillLookup {
+  kind: "bill";
+  bill: WaterBillDto;
+  promptpay_payload: string | null;
+  promptpay_account_name: string;
+}
+
+export type WaterScanLookupResult = WaterScanMeterLookup | WaterScanBillLookup;
+
+export interface WaterScanRecordInput {
+  meter_code: string;
+  billing_period: string;
+  curr_reading: number;
+  reading_date?: string;
+  is_rollover?: boolean;
+  dial_max?: number;
+  note?: string;
+}
+
+export interface WaterScanPayInput {
+  bill_no: string;
+  payment_method: "cash" | "transfer";
+  payment_ref?: string;
+  paid_date?: string;
+}
+
 export type AppTab =
   | "dashboard"
   | "households"
   | "residents"
   | "movements"
   | "certificates"
+  | "water_scan"
   | "water_meters"
   | "water_rates"
   | "water_bills"

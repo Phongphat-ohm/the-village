@@ -86,9 +86,23 @@ export function createHttpTransport(fallback: ApiTransport): ApiTransport {
         is_initialized: boolean;
         village_name: string;
         read_only_mode: boolean;
+        public_base_url?: string | null;
+        water_scan_enabled?: boolean;
+        promptpay_configured?: boolean;
         version: string;
       }>("/api/v1/web/config");
       setWebWriteEnabled(!cfg.read_only_mode);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("the-village:web-config", {
+            detail: {
+              public_base_url: cfg.public_base_url ?? null,
+              water_scan_enabled: Boolean(cfg.water_scan_enabled),
+              promptpay_configured: Boolean(cfg.promptpay_configured),
+            },
+          })
+        );
+      }
       return {
         is_initialized: cfg.is_initialized,
         village_name: cfg.village_name,

@@ -14,6 +14,7 @@ import {
 } from "./pdfEngine";
 import { buildExactQrNode } from "./pdfQr";
 import { renderRubberStampDataUrlAsync } from "./pdfStamp";
+import { buildPromptPayEmvPayload } from "./promptpay";
 
 /**
  * Generates a crisp A5 Landscape (210×148 mm) Water Bill Notice (`unpaid`)
@@ -22,7 +23,8 @@ import { renderRubberStampDataUrlAsync } from "./pdfStamp";
  */
 export async function buildWaterReceiptPdfBytes(
   bill: WaterBillDto,
-  branding: PublicBranding | null
+  branding: PublicBranding | null,
+  publicBaseUrl?: string | null
 ): Promise<Uint8Array> {
   const pdfMake = await createPdfMakeInstance();
   const village = formatVillageHeader(branding);
@@ -52,7 +54,17 @@ export async function buildWaterReceiptPdfBytes(
       ? "ใบแจ้งหนี้ / ใบเสร็จค่าน้ำ (ยกเลิก)"
       : "ใบแจ้งหนี้ค่าน้ำประปา";
 
-  const [stampDataUrl, qrNode] = await Promise.all([
+  const cleanBase = publicBaseUrl?.trim().replace(/\/$/, "") || "";
+  const billQrPayload = cleanBase
+    ? `${cleanBase}/scan?b=${encodeURIComponent(bill.bill_no)}`
+    : `WATER|${bill.bill_no}|${bill.meter_code}|${bill.billing_period}|${bill.total_amount.toFixed(2)}|${bill.status}`;
+
+  const promptPayPayload =
+    !isPaid && !isVoided
+      ? buildPromptPayEmvPayload(branding?.promptpay_id, bill.total_amount)
+      : null;
+
+  const [stampDataUrl, qrNode, promptPayQrNode] = await Promise.all([
     isPaid || isVoided
       ? renderRubberStampDataUrlAsync({
           labelTh: isVoided ? "ยกเลิกเอกสาร" : "ชำระเงินแล้ว",
@@ -67,14 +79,16 @@ export async function buildWaterReceiptPdfBytes(
           color: isVoided ? "#dc2626" : "#059669",
         })
       : Promise.resolve(null),
-    buildExactQrNode(
-      `WATER|${bill.bill_no}|${bill.meter_code}|${bill.billing_period}|${bill.total_amount.toFixed(2)}|${bill.status}`,
-      56,
-      {
-        foreground: isVoided ? PDF_COLORS.danger : PDF_COLORS.ink,
-        borderColor: PDF_COLORS.border,
-      }
-    ),
+    buildExactQrNode(billQrPayload, 56, {
+      foreground: isVoided ? PDF_COLORS.danger : PDF_COLORS.ink,
+      borderColor: PDF_COLORS.border,
+    }),
+    promptPayPayload
+      ? buildExactQrNode(promptPayPayload, 56, {
+          foreground: PDF_COLORS.primary,
+          borderColor: PDF_COLORS.primaryBorder,
+        })
+      : Promise.resolve(null),
   ]);
 
   const breakdownRows: TableCell[][] = [
@@ -295,9 +309,27 @@ export async function buildWaterReceiptPdfBytes(
             width: 72,
             stack: [
               qrNode,
-              { text: bill.bill_no, fontSize: 6.5, color: PDF_COLORS.subtle, alignment: "center", margin: [0, 3, 12, 0] },
+              { text: cleanBase ? "สแกนรับชำระ" : bill.bill_no, fontSize: 6.5, color: PDF_COLORS.subtle, alignment: "center", margin: [0, 3, 12, 0] },
             ],
           },
+          ...(promptPayQrNode
+            ? [
+                {
+                  width: 76,
+                  stack: [
+                    promptPayQrNode,
+                    {
+                      text: "PromptPay โอนจ่าย",
+                      fontSize: 6.5,
+                      bold: true,
+                      color: PDF_COLORS.primary,
+                      alignment: "center" as const,
+                      margin: [0, 3, 12, 0] as [number, number, number, number],
+                    },
+                  ],
+                },
+              ]
+            : []),
           {
             width: "*",
             stack: [

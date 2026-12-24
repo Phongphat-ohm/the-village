@@ -37,6 +37,7 @@ async fn multi_station_push_pull_and_web_view_sync_simulation() {
         auth_rate_limit_max: 100,
         auth_rate_limit_window_secs: 60,
         web_write_enabled: false,
+        public_base_url: None,
         log_format: "pretty".into(),
     };
     let app = build_router(ServerState::new(pool, cfg));

@@ -16,6 +16,7 @@ pub struct ServerConfig {
     pub auth_rate_limit_max: usize,
     pub auth_rate_limit_window_secs: u64,
     pub web_write_enabled: bool,
+    pub public_base_url: Option<String>,
     pub log_format: String,
 }
 
@@ -114,6 +115,15 @@ impl ServerConfig {
             .map(|v| v.to_lowercase() == "true" || v == "1")
             .unwrap_or(false);
 
+        let public_base_url = match env::var("PUBLIC_BASE_URL") {
+            Ok(raw) if !raw.trim().is_empty() => {
+                let validated = village_core::domain_guard::validate_public_https_domain(&raw)
+                    .map_err(|e| format!("PUBLIC_BASE_URL ไม่ถูกต้อง: {e}"))?;
+                Some(validated)
+            }
+            _ => None,
+        };
+
         let log_format = env::var("LOG_FORMAT").unwrap_or_else(|_| "pretty".to_string());
 
         Ok(Self {
@@ -131,6 +141,7 @@ impl ServerConfig {
             auth_rate_limit_max,
             auth_rate_limit_window_secs,
             web_write_enabled,
+            public_base_url,
             log_format,
         })
     }

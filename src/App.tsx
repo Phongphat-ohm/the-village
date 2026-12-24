@@ -34,6 +34,7 @@ import { WaterRatesPage } from "./pages/WaterRatesPage";
 import { ZonesPage } from "./pages/ZonesPage";
 
 const ReportsPage = lazy(() => import("./pages/ReportsPage"));
+const WaterScanPage = lazy(() => import("./pages/WaterScanPage"));
 
 const SHORTCUT_TABS: Record<string, AppTab> = {
   "1": "dashboard",
@@ -53,6 +54,7 @@ const TAB_LABELS: Record<AppTab, string> = {
   residents: "ทะเบียนประชากร",
   movements: "ประวัติย้ายเข้า-ย้ายออก",
   certificates: "หนังสือรับรอง",
+  water_scan: "สแกนจด/รับชำระค่าน้ำ",
   water_meters: "ทะเบียนมิเตอร์น้ำประปา",
   water_rates: "อัตราค่าน้ำและขนาดมิเตอร์",
   water_bills: "จดมิเตอร์และบิลค่าน้ำประปา",
@@ -245,8 +247,12 @@ export default function App() {
             <MovementsPage />
           ) : activeTab === "certificates" ? (
             <CertificatesPage user={user} branding={branding} />
+          ) : activeTab === "water_scan" ? (
+            <Suspense fallback={<PageLoader label="กำลังโหลดระบบสแกนค่าน้ำ..." />}>
+              <WaterScanPage user={user} branding={branding} onNavigate={setActiveTab} />
+            </Suspense>
           ) : activeTab === "water_meters" ? (
-            <WaterMetersPage user={user} />
+            <WaterMetersPage user={user} branding={branding} />
           ) : activeTab === "water_rates" ? (
             <WaterRatesPage user={user} />
           ) : activeTab === "water_bills" ? (

@@ -409,6 +409,34 @@ export function SettingsPage({ user, onSettingsUpdated }: SettingsPageProps) {
                     className="font-mono-num h-10 w-full rounded-xl border border-slate-300 px-3 text-sm focus:border-blue-600 focus:outline-none"
                   />
                 </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    รหัสพร้อมเพย์ (PromptPay ID) รับค่าน้ำ
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.promptpay_id ?? ""}
+                    onChange={(e) =>
+                      setSettings({ ...settings, promptpay_id: e.target.value })
+                    }
+                    placeholder="เบอร์ 10 หลัก / เลข 13 หลัก / e-Wallet 15 หลัก"
+                    className="font-mono-num h-10 w-full rounded-xl border border-slate-300 px-3 text-sm focus:border-blue-600 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    ชื่อบัญชีพร้อมเพย์ (แสดงใต้ QR)
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.promptpay_account_name ?? ""}
+                    onChange={(e) =>
+                      setSettings({ ...settings, promptpay_account_name: e.target.value })
+                    }
+                    placeholder="เช่น กองทุนประปาหมู่บ้านบ้านตัวอย่าง"
+                    className="h-10 w-full rounded-xl border border-slate-300 px-3 text-sm focus:border-blue-600 focus:outline-none"
+                  />
+                </div>
               </div>
               {caps.canWrite && (
                 <div className="flex justify-end pt-2">

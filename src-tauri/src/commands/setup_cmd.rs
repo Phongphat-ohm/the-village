@@ -63,7 +63,7 @@ pub fn get_public_branding(state: State<'_, AppState>) -> AppResult<PublicBrandi
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
 
     let row = conn.query_row(
-        "SELECT village_name, moo_no, subdistrict, district, province FROM village_settings WHERE id = 1",
+        "SELECT village_name, moo_no, subdistrict, district, province, promptpay_id, promptpay_account_name FROM village_settings WHERE id = 1",
         [],
         |r| {
             Ok(PublicBranding {
@@ -72,6 +72,8 @@ pub fn get_public_branding(state: State<'_, AppState>) -> AppResult<PublicBrandi
                 subdistrict: r.get(2)?,
                 district: r.get(3)?,
                 province: r.get(4)?,
+                promptpay_id: r.get(5)?,
+                promptpay_account_name: r.get(6)?,
             })
         },
     )?;

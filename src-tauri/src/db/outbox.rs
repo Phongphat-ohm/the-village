@@ -179,7 +179,7 @@ pub fn enqueue_settings(tx: &Transaction<'_>) -> AppResult<()> {
         return Ok(());
     }
     let (uuid, payload): (String, String) = tx.query_row(
-        "SELECT uuid, village_name, moo_no, subdistrict, district, province, postal_code, phone, head_name, head_title, cert_prefix, updated_at
+        "SELECT uuid, village_name, moo_no, subdistrict, district, province, postal_code, phone, head_name, head_title, cert_prefix, promptpay_id, promptpay_account_name, updated_at
          FROM village_settings WHERE id = 1",
         [],
         |r| {
@@ -195,7 +195,9 @@ pub fn enqueue_settings(tx: &Transaction<'_>) -> AppResult<()> {
                 "head_name": r.get::<_, String>(8)?,
                 "head_title": r.get::<_, String>(9)?,
                 "cert_prefix": r.get::<_, String>(10)?,
-                "updated_at": r.get::<_, String>(11)?,
+                "promptpay_id": r.get::<_, String>(11)?,
+                "promptpay_account_name": r.get::<_, String>(12)?,
+                "updated_at": r.get::<_, String>(13)?,
             });
             Ok((uuid, val.to_string()))
         },
