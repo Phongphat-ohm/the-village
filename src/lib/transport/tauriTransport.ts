@@ -140,9 +140,13 @@ export const tauriTransport: ApiTransport = {
   listWaterMeterSizes: () => invoke<WaterMeterSizeDto[]>("list_water_meter_sizes"),
   saveWaterMeterSize: (input: WaterMeterSizeInput) =>
     invoke<WaterMeterSizeDto>("save_water_meter_size", { input }),
+  deleteWaterMeterSize: (id: number) =>
+    invoke<void>("delete_water_meter_size", { id }),
   listWaterRatePlans: () => invoke<WaterRatePlanDto[]>("list_water_rate_plans"),
   saveWaterRatePlan: (id: number | null, input: WaterRatePlanInput) =>
     invoke<WaterRatePlanDto>("save_water_rate_plan", { id, input }),
+  deleteWaterRatePlan: (id: number) =>
+    invoke<void>("delete_water_rate_plan", { id }),
   listWaterMeters: (filter) =>
     invoke<WaterMeterDto[]>("list_water_meters", {
       zoneId: filter?.zoneId ?? null,

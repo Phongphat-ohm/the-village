@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Plus, Ruler, Settings2, SlidersHorizontal } from "lucide-react";
+import { Plus, Ruler, Settings2, SlidersHorizontal, Trash2 } from "lucide-react";
 import { DataTable } from "../components/DataTable";
 import { WaterRatePlanModal } from "../components/water/WaterRatePlanModal";
 import { api } from "../lib/api";
@@ -71,6 +71,40 @@ export function WaterRatesPage({ user }: Props) {
       await swal.alertError("บันทึกขนาดมิเตอร์ไม่สำเร็จ", extractErrorMessage(err));
     } finally {
       setSavingSize(false);
+    }
+  }
+
+  async function handleDeleteRatePlan(r: WaterRatePlanDto) {
+    const ok = await swal.confirm({
+      title: `ลบชุดอัตรา "${r.name}"?`,
+      text: `รหัส ${r.code} — ระบบจะตรวจสอบก่อนว่าไม่มีมิเตอร์อ้างอิงอยู่ และบันทึกการลบลง Audit Log`,
+      confirmText: "ยืนยันลบ",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.deleteWaterRatePlan(r.id);
+      swal.toastSuccess(`ลบชุดอัตรา ${r.code} เรียบร้อยแล้ว`);
+      void loadAll();
+    } catch (err) {
+      await swal.alertError("ไม่สามารถลบชุดอัตราค่าน้ำได้", extractErrorMessage(err));
+    }
+  }
+
+  async function handleDeleteSize(s: WaterMeterSizeDto) {
+    const ok = await swal.confirm({
+      title: `ลบขนาดมิเตอร์ "${s.label}"?`,
+      text: `รหัส ${s.code} — ระบบจะตรวจสอบก่อนว่าไม่มีมิเตอร์อ้างอิงอยู่ และบันทึกการลบลง Audit Log`,
+      confirmText: "ยืนยันลบ",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.deleteWaterMeterSize(s.id);
+      swal.toastSuccess(`ลบขนาดมิเตอร์ ${s.code} เรียบร้อยแล้ว`);
+      void loadAll();
+    } catch (err) {
+      await swal.alertError("ไม่สามารถลบขนาดมิเตอร์ได้", extractErrorMessage(err));
     }
   }
 
@@ -180,16 +214,26 @@ export function WaterRatesPage({ user }: Props) {
               align: "right",
               render: (r) =>
                 canManageRates ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingRate(r);
-                      setRateModalOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                  >
-                    <Settings2 className="h-3.5 w-3.5" /> แก้ไข
-                  </button>
+                  <div className="flex justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingRate(r);
+                        setRateModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      <Settings2 className="h-3.5 w-3.5" /> แก้ไข
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteRatePlan(r)}
+                      title="ลบชุดอัตราค่าน้ำ"
+                      className="rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-700 hover:bg-red-100"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 ) : (
                   <span className="text-xs text-slate-400">อ่านอย่างเดียว</span>
                 ),
@@ -270,6 +314,25 @@ export function WaterRatesPage({ user }: Props) {
                 </span>
               ),
             },
+            ...(canManageRates
+              ? [
+                  {
+                    key: "act",
+                    header: "จัดการ",
+                    align: "right" as const,
+                    render: (r: WaterMeterSizeDto) => (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSize(r)}
+                        title="ลบขนาดมิเตอร์"
+                        className="rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-700 hover:bg-red-100"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    ),
+                  },
+                ]
+              : []),
           ]}
         />
       </section>

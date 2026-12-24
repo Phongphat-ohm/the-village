@@ -169,8 +169,14 @@ const fallbackWebTransport: ApiTransport = {
   saveWaterMeterSize: async () => {
     throw new Error("ใช้งานได้เฉพาะบน Desktop App");
   },
+  deleteWaterMeterSize: async () => {
+    throw new Error("ใช้งานได้เฉพาะบน Desktop App");
+  },
   listWaterRatePlans: async () => [],
   saveWaterRatePlan: async () => {
+    throw new Error("ใช้งานได้เฉพาะบน Desktop App");
+  },
+  deleteWaterRatePlan: async () => {
     throw new Error("ใช้งานได้เฉพาะบน Desktop App");
   },
   listWaterMeters: async () => [],

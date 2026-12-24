@@ -396,6 +396,13 @@ pub fn apply_remote_event(
             Ok(true)
         }
         "water_meter_sizes" => {
+            if ev.operation == "delete" {
+                tx.execute(
+                    "DELETE FROM water_meter_sizes WHERE uuid = ?1",
+                    params![ev.entity_uuid],
+                )?;
+                return Ok(true);
+            }
             let is_active = if p.get("is_active").and_then(|b| b.as_bool()).unwrap_or(true) {
                 1
             } else {
@@ -425,6 +432,13 @@ pub fn apply_remote_event(
             Ok(true)
         }
         "water_rate_plans" => {
+            if ev.operation == "delete" {
+                tx.execute(
+                    "DELETE FROM water_rate_plans WHERE uuid = ?1",
+                    params![ev.entity_uuid],
+                )?;
+                return Ok(true);
+            }
             let is_active = if p.get("is_active").and_then(|b| b.as_bool()).unwrap_or(true) {
                 1
             } else {

@@ -426,13 +426,27 @@ pub fn save_water_meter_size(
         "save_water_meter_size",
         &user.username,
         |tx| {
-            let sid = if let Some(id) = input.id {
+            let (sid, action, before_json) = if let Some(id) = input.id {
+                let before: Option<String> = tx
+                    .query_row(
+                        "SELECT code, label, monthly_fee FROM water_meter_sizes WHERE id = ?1",
+                        params![id],
+                        |r| {
+                            Ok(serde_json::json!({
+                                "code": r.get::<_, String>(0)?,
+                                "label": r.get::<_, String>(1)?,
+                                "monthly_fee": r.get::<_, f64>(2)?,
+                            })
+                            .to_string())
+                        },
+                    )
+                    .ok();
                 tx.execute(
                     "UPDATE water_meter_sizes SET code = ?1, label = ?2, monthly_fee = ?3, version = version + 1, updated_at = ?4 WHERE id = ?5",
                     params![code, label, fee, now, id],
                 )?;
                 outbox::enqueue_water_meter_size(tx, id, "update")?;
-                id
+                (id, "update_water_meter_size", before)
             } else {
                 tx.execute(
                     "INSERT INTO water_meter_sizes (uuid, code, label, monthly_fee, is_active, created_at, updated_at)
@@ -441,15 +455,15 @@ pub fn save_water_meter_size(
                 )?;
                 let id = tx.last_insert_rowid();
                 outbox::enqueue_water_meter_size(tx, id, "create")?;
-                id
+                (id, "create_water_meter_size", None)
             };
             write_audit_log(
                 tx,
                 &user.username,
-                "save_water_meter_size",
+                action,
                 "water_meter_size",
                 &sid.to_string(),
-                None,
+                before_json.as_deref(),
                 Some(&serde_json::json!({ "code": code, "label": label, "monthly_fee": fee }).to_string()),
             )?;
             Ok(sid)
@@ -473,6 +487,70 @@ pub fn save_water_meter_size(
         },
     )
     .map_err(Into::into)
+}
+
+#[tauri::command]
+pub fn delete_water_meter_size(state: State<'_, AppState>, id: i64) -> AppResult<()> {
+    let mut conn = state
+        .conn
+        .lock()
+        .map_err(|_| AppError::Database("db lock poisoned".into()))?;
+    let user = require_permission(&state, &conn, "water.rates.manage")?;
+
+    with_transaction(
+        &mut conn,
+        &state.paths.logs_dir,
+        "delete_water_meter_size",
+        &user.username,
+        |tx| {
+            let (uuid, code, label, monthly_fee): (String, String, String, f64) = tx
+                .query_row(
+                    "SELECT uuid, code, label, monthly_fee FROM water_meter_sizes WHERE id = ?1",
+                    params![id],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                )
+                .map_err(|_| AppError::NotFound("ไม่พบขนาดมิเตอร์ที่ต้องการลบ".into()))?;
+
+            let used_count: i64 = tx.query_row(
+                "SELECT COUNT(*) FROM water_meters WHERE meter_size_id = ?1",
+                params![id],
+                |r| r.get(0),
+            )?;
+            if used_count > 0 {
+                return Err(AppError::Validation(format!(
+                    "ไม่สามารถลบขนาดมิเตอร์ {label} ได้ เนื่องจากมีมิเตอร์ใช้งานอยู่ {used_count} ตัว (กรุณาเปลี่ยนขนาดมิเตอร์ก่อน)"
+                )));
+            }
+
+            let before_json = serde_json::json!({
+                "code": code,
+                "label": label,
+                "monthly_fee": monthly_fee,
+            })
+            .to_string();
+
+            tx.execute("DELETE FROM water_meter_sizes WHERE id = ?1", params![id])?;
+            write_audit_log(
+                tx,
+                &user.username,
+                "delete_water_meter_size",
+                "water_meter_size",
+                &id.to_string(),
+                Some(&before_json),
+                None,
+            )?;
+            outbox::enqueue_event(
+                tx,
+                "water_meter_sizes",
+                &uuid,
+                "delete",
+                &serde_json::json!({ "code": code, "deleted_at": Utc::now().to_rfc3339() }).to_string(),
+            )?;
+            Ok(())
+        },
+    )?;
+    state.sync_notify.notify_one();
+    Ok(())
 }
 
 #[tauri::command]
@@ -541,7 +619,27 @@ pub fn save_water_rate_plan(
         "save_water_rate_plan",
         &user.username,
         |tx| {
-            let pid = if let Some(pid) = id {
+            let (pid, action, before_json) = if let Some(pid) = id {
+                let before: Option<String> = tx
+                    .query_row(
+                        "SELECT code, name, pricing_mode, flat_rate_per_unit, fixed_monthly_amount, min_charge, tiers_json, description
+                         FROM water_rate_plans WHERE id = ?1",
+                        params![pid],
+                        |r| {
+                            Ok(serde_json::json!({
+                                "code": r.get::<_, String>(0)?,
+                                "name": r.get::<_, String>(1)?,
+                                "pricing_mode": r.get::<_, String>(2)?,
+                                "flat_rate_per_unit": r.get::<_, f64>(3)?,
+                                "fixed_monthly_amount": r.get::<_, f64>(4)?,
+                                "min_charge": r.get::<_, f64>(5)?,
+                                "tiers_json": r.get::<_, String>(6)?,
+                                "description": r.get::<_, String>(7)?,
+                            })
+                            .to_string())
+                        },
+                    )
+                    .ok();
                 tx.execute(
                     "UPDATE water_rate_plans
                      SET code = ?1, name = ?2, pricing_mode = ?3, flat_rate_per_unit = ?4,
@@ -562,7 +660,7 @@ pub fn save_water_rate_plan(
                     ],
                 )?;
                 outbox::enqueue_water_rate_plan(tx, pid, "update")?;
-                pid
+                (pid, "update_water_rate_plan", before)
             } else {
                 tx.execute(
                     "INSERT INTO water_rate_plans (
@@ -584,16 +682,27 @@ pub fn save_water_rate_plan(
                 )?;
                 let pid = tx.last_insert_rowid();
                 outbox::enqueue_water_rate_plan(tx, pid, "create")?;
-                pid
+                (pid, "create_water_rate_plan", None)
             };
+            let after_json = serde_json::json!({
+                "code": code,
+                "name": name,
+                "pricing_mode": input.pricing_mode,
+                "flat_rate_per_unit": round2(input.flat_rate_per_unit),
+                "fixed_monthly_amount": round2(input.fixed_monthly_amount),
+                "min_charge": round2(input.min_charge),
+                "tiers": input.tiers,
+                "description": description,
+            })
+            .to_string();
             write_audit_log(
                 tx,
                 &user.username,
-                "save_water_rate_plan",
+                action,
                 "water_rate_plan",
                 &pid.to_string(),
-                None,
-                Some(&serde_json::json!({ "code": code, "name": name, "pricing_mode": input.pricing_mode }).to_string()),
+                before_json.as_deref(),
+                Some(&after_json),
             )?;
             Ok(pid)
         },
@@ -625,6 +734,79 @@ pub fn save_water_rate_plan(
         },
     )
     .map_err(Into::into)
+}
+
+#[tauri::command]
+pub fn delete_water_rate_plan(state: State<'_, AppState>, id: i64) -> AppResult<()> {
+    let mut conn = state
+        .conn
+        .lock()
+        .map_err(|_| AppError::Database("db lock poisoned".into()))?;
+    let user = require_permission(&state, &conn, "water.rates.manage")?;
+
+    with_transaction(
+        &mut conn,
+        &state.paths.logs_dir,
+        "delete_water_rate_plan",
+        &user.username,
+        |tx| {
+            let (uuid, code, name, pricing_mode, flat_rate, fixed_amt, min_charge, tiers_json, description): (
+                String, String, String, String, f64, f64, f64, String, String
+            ) = tx
+                .query_row(
+                    "SELECT uuid, code, name, pricing_mode, flat_rate_per_unit, fixed_monthly_amount,
+                            min_charge, tiers_json, description
+                     FROM water_rate_plans WHERE id = ?1",
+                    params![id],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?)),
+                )
+                .map_err(|_| AppError::NotFound("ไม่พบชุดอัตราค่าน้ำที่ต้องการลบ".into()))?;
+
+            let used_count: i64 = tx.query_row(
+                "SELECT COUNT(*) FROM water_meters WHERE rate_plan_id = ?1",
+                params![id],
+                |r| r.get(0),
+            )?;
+            if used_count > 0 {
+                return Err(AppError::Validation(format!(
+                    "ไม่สามารถลบชุดอัตรา \"{name}\" ได้ เนื่องจากมีมิเตอร์ใช้งานอยู่ {used_count} ตัว (กรุณาเปลี่ยนอัตราของมิเตอร์เหล่านั้นก่อน)"
+                )));
+            }
+
+            let before_json = serde_json::json!({
+                "code": code,
+                "name": name,
+                "pricing_mode": pricing_mode,
+                "flat_rate_per_unit": flat_rate,
+                "fixed_monthly_amount": fixed_amt,
+                "min_charge": min_charge,
+                "tiers_json": tiers_json,
+                "description": description,
+            })
+            .to_string();
+
+            tx.execute("DELETE FROM water_rate_plans WHERE id = ?1", params![id])?;
+            write_audit_log(
+                tx,
+                &user.username,
+                "delete_water_rate_plan",
+                "water_rate_plan",
+                &id.to_string(),
+                Some(&before_json),
+                None,
+            )?;
+            outbox::enqueue_event(
+                tx,
+                "water_rate_plans",
+                &uuid,
+                "delete",
+                &serde_json::json!({ "code": code, "deleted_at": Utc::now().to_rfc3339() }).to_string(),
+            )?;
+            Ok(())
+        },
+    )?;
+    state.sync_notify.notify_one();
+    Ok(())
 }
 
 #[tauri::command]

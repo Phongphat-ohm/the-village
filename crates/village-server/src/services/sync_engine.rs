@@ -443,6 +443,14 @@ pub async fn apply_event_to_pg(
         }
         "water_meter_sizes" => {
             let uuid = parse_uuid(&ev.entity_uuid)?;
+            if ev.operation == "delete" {
+                sqlx::query("DELETE FROM water_meter_sizes WHERE uuid = $1 AND tenant_id = $2")
+                    .bind(uuid)
+                    .bind(tenant_id)
+                    .execute(&mut **tx)
+                    .await?;
+                return Ok(true);
+            }
             sqlx::query(
                 "INSERT INTO water_meter_sizes (uuid, tenant_id, origin_device_id, version, code, label, monthly_fee, is_active, created_at, updated_at)
                  VALUES ($1,$2,$3,1,$4,$5,$6,$7,$8,$9)
@@ -470,6 +478,14 @@ pub async fn apply_event_to_pg(
         }
         "water_rate_plans" => {
             let uuid = parse_uuid(&ev.entity_uuid)?;
+            if ev.operation == "delete" {
+                sqlx::query("DELETE FROM water_rate_plans WHERE uuid = $1 AND tenant_id = $2")
+                    .bind(uuid)
+                    .bind(tenant_id)
+                    .execute(&mut **tx)
+                    .await?;
+                return Ok(true);
+            }
             let tiers = p.get("tiers_json").cloned().unwrap_or_else(|| serde_json::json!([]));
             sqlx::query(
                 "INSERT INTO water_rate_plans (

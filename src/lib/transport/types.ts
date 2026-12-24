@@ -123,8 +123,10 @@ export interface ApiTransport {
   // Phase 8: Village Waterworks
   listWaterMeterSizes(): Promise<WaterMeterSizeDto[]>;
   saveWaterMeterSize(input: WaterMeterSizeInput): Promise<WaterMeterSizeDto>;
+  deleteWaterMeterSize(id: number): Promise<void>;
   listWaterRatePlans(): Promise<WaterRatePlanDto[]>;
   saveWaterRatePlan(id: number | null, input: WaterRatePlanInput): Promise<WaterRatePlanDto>;
+  deleteWaterRatePlan(id: number): Promise<void>;
   listWaterMeters(filter?: { zoneId?: number | null; status?: string | null }): Promise<WaterMeterDto[]>;
   createWaterMeter(input: WaterMeterInput): Promise<WaterMeterDto>;
   updateWaterMeter(id: number, input: WaterMeterInput): Promise<WaterMeterDto>;
