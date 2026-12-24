@@ -5,6 +5,8 @@ import {
   Building2,
   CalendarDays,
   ChevronDown,
+  ClipboardList,
+  Droplets,
   FileBadge,
   LayoutDashboard,
   LogOut,
@@ -41,6 +43,14 @@ const NAV_GROUPS: NavGroup[] = [
       { tab: "households", label: "ทะเบียนบ้านเลขที่", shortcut: "Alt+2", Icon: Building2 },
       { tab: "residents", label: "ทะเบียนประชากร", shortcut: "Alt+3", Icon: Users },
       { tab: "movements", label: "ประวัติย้ายเข้า-ออก", shortcut: "Alt+4", Icon: ArrowLeftRight },
+    ],
+  },
+  {
+    id: "water",
+    label: "ประปาหมู่บ้าน",
+    items: [
+      { tab: "water_bills", label: "จดมิเตอร์และบิลค่าน้ำ", shortcut: "Alt+W", Icon: ClipboardList },
+      { tab: "water_meters", label: "ทะเบียนมิเตอร์/อัตรา", shortcut: "Alt+M", Icon: Droplets },
     ],
   },
   {
@@ -84,6 +94,7 @@ export function Sidebar({
   const caps = useCapabilities();
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     registry: true,
+    water: true,
     documents: true,
     system: true,
   });

@@ -1,4 +1,4 @@
-import type { HouseholdDto, ResidentDto } from "../types/models";
+import type { HouseholdDto, ResidentDto, WaterBillDto } from "../types/models";
 import { api } from "./api";
 import { formatThaiDate, todayIsoDate } from "./format";
 import { isTauriRuntime } from "./transport/runtime";
@@ -90,4 +90,41 @@ export async function exportResidents(
     สถานะ: STATUS_LABEL[r.status] ?? r.status,
   }));
   return saveWorkbookOrCsv(rows, "ทะเบียนประชากร", filenamePrefix, format);
+}
+
+export async function exportWaterBills(
+  bills: WaterBillDto[],
+  billingPeriod: string,
+  format: "xlsx" | "csv",
+  filenamePrefix = `water_bills_${billingPeriod}`
+) {
+  const BILL_STATUS: Record<string, string> = {
+    unpaid: "รอชำระ",
+    paid: "ชำระแล้ว",
+    voided: "ยกเลิก",
+  };
+  const PAY_METHOD: Record<string, string> = {
+    cash: "เงินสด",
+    transfer: "โอนเงิน",
+  };
+  const rows = bills.map((b) => ({
+    เลขที่บิล: b.bill_no,
+    รอบบิล: b.billing_period,
+    รหัสมิเตอร์: b.meter_code,
+    บ้านเลขที่: b.house_no_snapshot,
+    คุ้ม: b.zone_name_snapshot,
+    เจ้าบ้าน: b.owner_name_snapshot,
+    ขนาดมิเตอร์: b.meter_size_snapshot,
+    เลขครั้งก่อน: b.prev_reading,
+    เลขครั้งนี้: b.curr_reading,
+    หน่วยที่ใช้: b.units_used,
+    ค่าน้ำ: b.water_charge,
+    ค่ารักษามิเตอร์: b.maintenance_fee,
+    รวมสุทธิ: b.total_amount,
+    สถานะ: BILL_STATUS[b.status] ?? b.status,
+    วิธีชำระ: b.payment_method ? (PAY_METHOD[b.payment_method] ?? b.payment_method) : "-",
+    วันที่ชำระ: b.paid_date ? formatThaiDate(b.paid_date) : "-",
+    ผู้รับเงิน: b.paid_by ?? "-",
+  }));
+  return saveWorkbookOrCsv(rows, "บิลค่าน้ำประปา", filenamePrefix, format);
 }

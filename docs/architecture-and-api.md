@@ -7,7 +7,8 @@
   - `crypto.rs`: `PiiCipher` (`AES-256-GCM` + `HMAC-SHA256` blind index) และ `redact_pii` สำหรับปิดบังเลขบัตร 13 หลัก/โทเค็น/รหัสผ่านก่อนลง Log
   - `validation.rs`: ตรวจ Thai National ID 13-digit Mod-11 checksum, PDPA masking (`x-xxxx-xxxxx-12-3`), string/enum/date validation
   - `demographics.rs`: คำนวณอายุ, ช่วงวัย (0–5, 6–14, 15–59, 60+), สรุปสถิติตามคุ้ม/เพศ/กลุ่มเปราะบาง
-  - `sync_rules.rs`: State machines (`certificates`: `issued -> voided`) และ Hybrid Conflict Policy (`AppendOnly` / `StateMachine` / `LastWriteWins`)
+  - `water.rs`: เครื่องคำนวณค่าน้ำประปา (คงที่ต่อหน่วย / เหมาจ่ายรายเดือน / ขั้นบันได Progressive + ขั้นต่ำ + ครบรอบมิเตอร์ + ปัดเศษ 2 ตำแหน่ง)
+  - `sync_rules.rs`: State machines (`certificates`: `issued -> voided`, `water_bills`: `unpaid -> paid -> voided`) และ Hybrid Conflict Policy (`AppendOnly` / `StateMachine` / `LastWriteWins`)
   - `models.rs` & `error.rs`: Shared DTOs และ `CoreError` ข้อความภาษาไทย
 - **`src-tauri`**: Tauri v2 Desktop Backend
   - SQLite WAL (`rusqlite` bundled + backup), Dev `.dev` vs Release data dir isolation, `with_transaction` (`IMMEDIATE`), Dual Error Log (`logs/error.log` + `error_logs`), Daily Auto Backup thread
@@ -30,6 +31,7 @@
 | **ประวัติย้ายเข้า-ออก** | `movements.view` |
 | **หนังสือรับรอง** | `certificates.view`, `certificates.issue`, `certificates.void` |
 | **รายงานและส่งออก** | `reports.view`, `reports.export` |
+| **ระบบประปาหมู่บ้าน** | `water.view`, `water.meters.manage`, `water.rates.manage`, `water.readings.create`, `water.bills.pay`, `water.bills.void`, `water.reports.export` |
 | **ตั้งค่าและระบบ** | `settings.general`, `settings.users`, `settings.roles`, `settings.audit`, `settings.backup`, `settings.sync`, `settings.reset` |
 
 ## 3. Tauri IPC Commands & Cloud REST API Inventory
@@ -48,3 +50,4 @@
 | **Dashboard & Reports** | `get_dashboard_summary`, `get_demographic_report`, `save_export_file`, `open_file_in_os` | `GET /api/v1/reports/dashboard`, `GET /api/v1/reports/demographics` |
 | **System & Backup** | `get_settings`, `update_settings`, `list_audit_logs`, `list_error_logs`, `create_backup`, `list_backups`, `restore_backup`, `reset_system` | `GET/PUT /api/v1/settings`, `GET /api/v1/audit-logs` |
 | **Cloud Sync** | `get_public_sync_status`, `get_sync_config`, `configure_online_sync`, `trigger_sync_now`, `list_sync_conflicts`, `resolve_sync_conflict`, `resync_from_cloud` | `POST /api/v1/sync/push`, `GET /api/v1/sync/pull`, `GET /api/v1/sync/stream`, `/api/v1/conflicts/*`, `/api/v1/migration/*` |
+| **Waterworks (Phase 8)** | `list_water_meter_sizes`, `save_water_meter_size`, `list_water_rate_plans`, `save_water_rate_plan`, `list_water_meters`, `create_water_meter`, `update_water_meter`, `toggle_water_meter_status`, `replace_water_meter`, `list_water_meter_replacements`, `list_water_bills`, `create_water_bill`, `bulk_create_water_bills`, `pay_water_bill`, `void_water_bill`, `get_water_monthly_report` | `GET /api/v1/water/sizes`, `/rates`, `/meters`, `/bills`, `/reports/monthly` |

@@ -10,6 +10,11 @@ import type {
   SessionUser,
   SetupStatus,
   VillageSettings,
+  WaterBillDto,
+  WaterMeterDto,
+  WaterMeterSizeDto,
+  WaterMonthlyReportDto,
+  WaterRatePlanDto,
   ZoneDto,
 } from "../../types/models";
 import { setWebWriteEnabled } from "./runtime";
@@ -189,5 +194,11 @@ export function createHttpTransport(fallback: ApiTransport): ApiTransport {
     listCertificates: () => apiFetch<CertificateDto[]>("/api/v1/certificates"),
     getDemographicReport: () => apiFetch<DemographicReportDto>("/api/v1/reports/demographics"),
     getSettings: () => apiFetch<VillageSettings>("/api/v1/settings"),
+    listWaterMeterSizes: () => apiFetch<WaterMeterSizeDto[]>("/api/v1/water/sizes"),
+    listWaterRatePlans: () => apiFetch<WaterRatePlanDto[]>("/api/v1/water/rates"),
+    listWaterMeters: () => apiFetch<WaterMeterDto[]>("/api/v1/water/meters"),
+    listWaterBills: () => apiFetch<WaterBillDto[]>("/api/v1/water/bills"),
+    getWaterMonthlyReport: (period: string) =>
+      apiFetch<WaterMonthlyReportDto>(`/api/v1/water/reports/monthly?period=${encodeURIComponent(period)}`),
   };
 }

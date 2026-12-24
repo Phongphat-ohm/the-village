@@ -92,6 +92,22 @@ pub fn run() {
             commands::sync_cmd::trigger_sync_now,
             commands::sync_cmd::list_sync_conflicts,
             commands::sync_cmd::resolve_sync_conflict,
+            commands::water_cmd::list_water_meter_sizes,
+            commands::water_cmd::save_water_meter_size,
+            commands::water_cmd::list_water_rate_plans,
+            commands::water_cmd::save_water_rate_plan,
+            commands::water_cmd::list_water_meters,
+            commands::water_cmd::create_water_meter,
+            commands::water_cmd::update_water_meter,
+            commands::water_cmd::toggle_water_meter_status,
+            commands::water_cmd::replace_water_meter,
+            commands::water_cmd::list_water_meter_replacements,
+            commands::water_cmd::list_water_bills,
+            commands::water_cmd::create_water_bill,
+            commands::water_cmd::bulk_create_water_bills,
+            commands::water_cmd::pay_water_bill,
+            commands::water_cmd::void_water_bill,
+            commands::water_cmd::get_water_monthly_report,
         ])
         .run(tauri::generate_context!())
         .expect("error while running The Village desktop application");

@@ -249,6 +249,125 @@ pub fn run_migrations(conn: &Connection) -> AppResult<()> {
             resolved_at TEXT,
             resolved_by TEXT
         );
+
+        -- Phase 8: Village Waterworks Tables
+        CREATE TABLE IF NOT EXISTS water_meter_sizes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            tenant_id TEXT NOT NULL DEFAULT 'local',
+            origin_device_id TEXT NOT NULL DEFAULT 'LOCAL',
+            version INTEGER NOT NULL DEFAULT 1,
+            code TEXT NOT NULL UNIQUE,
+            label TEXT NOT NULL,
+            monthly_fee REAL NOT NULL DEFAULT 0,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS water_rate_plans (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            tenant_id TEXT NOT NULL DEFAULT 'local',
+            origin_device_id TEXT NOT NULL DEFAULT 'LOCAL',
+            version INTEGER NOT NULL DEFAULT 1,
+            code TEXT NOT NULL UNIQUE,
+            name TEXT NOT NULL,
+            pricing_mode TEXT NOT NULL CHECK (pricing_mode IN ('flat_per_unit', 'fixed_monthly', 'tiered')),
+            flat_rate_per_unit REAL NOT NULL DEFAULT 0,
+            fixed_monthly_amount REAL NOT NULL DEFAULT 0,
+            min_charge REAL NOT NULL DEFAULT 0,
+            tiers_json TEXT NOT NULL DEFAULT '[]',
+            description TEXT NOT NULL DEFAULT '',
+            is_active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS water_meters (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            tenant_id TEXT NOT NULL DEFAULT 'local',
+            origin_device_id TEXT NOT NULL DEFAULT 'LOCAL',
+            version INTEGER NOT NULL DEFAULT 1,
+            meter_code TEXT NOT NULL UNIQUE,
+            serial_no TEXT NOT NULL DEFAULT '',
+            household_id INTEGER NOT NULL REFERENCES households(id),
+            meter_size_id INTEGER NOT NULL REFERENCES water_meter_sizes(id),
+            rate_plan_id INTEGER NOT NULL REFERENCES water_rate_plans(id),
+            last_reading INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive', 'suspended')),
+            installed_date TEXT,
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_water_meters_household ON water_meters(household_id);
+        CREATE INDEX IF NOT EXISTS idx_water_meters_status ON water_meters(status);
+
+        CREATE TABLE IF NOT EXISTS water_meter_replacements (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            tenant_id TEXT NOT NULL DEFAULT 'local',
+            origin_device_id TEXT NOT NULL DEFAULT 'LOCAL',
+            meter_id INTEGER NOT NULL REFERENCES water_meters(id),
+            meter_code_snapshot TEXT NOT NULL,
+            house_no_snapshot TEXT NOT NULL,
+            old_serial_no TEXT NOT NULL DEFAULT '',
+            old_final_reading INTEGER NOT NULL DEFAULT 0,
+            new_serial_no TEXT NOT NULL DEFAULT '',
+            new_initial_reading INTEGER NOT NULL DEFAULT 0,
+            replaced_date TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            recorded_by TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_water_replacements_meter ON water_meter_replacements(meter_id);
+
+        CREATE TABLE IF NOT EXISTS water_bills (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            tenant_id TEXT NOT NULL DEFAULT 'local',
+            origin_device_id TEXT NOT NULL DEFAULT 'LOCAL',
+            version INTEGER NOT NULL DEFAULT 1,
+            bill_no TEXT NOT NULL UNIQUE,
+            meter_id INTEGER NOT NULL REFERENCES water_meters(id),
+            household_id INTEGER NOT NULL REFERENCES households(id),
+            house_no_snapshot TEXT NOT NULL,
+            zone_name_snapshot TEXT NOT NULL,
+            owner_name_snapshot TEXT NOT NULL,
+            meter_code_snapshot TEXT NOT NULL,
+            meter_size_snapshot TEXT NOT NULL,
+            rate_plan_name_snapshot TEXT NOT NULL,
+            billing_period TEXT NOT NULL,
+            reading_date TEXT NOT NULL,
+            prev_reading INTEGER NOT NULL,
+            curr_reading INTEGER NOT NULL,
+            is_rollover INTEGER NOT NULL DEFAULT 0,
+            units_used INTEGER NOT NULL,
+            water_charge REAL NOT NULL,
+            maintenance_fee REAL NOT NULL,
+            total_amount REAL NOT NULL,
+            tier_breakdown_json TEXT NOT NULL DEFAULT '[]',
+            status TEXT NOT NULL DEFAULT 'unpaid' CHECK (status IN ('unpaid', 'paid', 'voided')),
+            payment_method TEXT,
+            payment_ref TEXT,
+            paid_date TEXT,
+            paid_by TEXT,
+            void_reason TEXT,
+            voided_at TEXT,
+            voided_by TEXT,
+            note TEXT NOT NULL DEFAULT '',
+            created_by TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_water_bills_period ON water_bills(billing_period);
+        CREATE INDEX IF NOT EXISTS idx_water_bills_meter ON water_bills(meter_id);
+        CREATE INDEX IF NOT EXISTS idx_water_bills_status ON water_bills(status);
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_water_bills_unique_active_period
+            ON water_bills(meter_id, billing_period)
+            WHERE status <> 'voided';
         "#,
     )?;
 
@@ -413,6 +532,76 @@ fn ensure_default_rows(conn: &Connection) -> AppResult<()> {
                     "INSERT OR IGNORE INTO role_permissions (role_id, permission_key) VALUES (?1, ?2)",
                     params![role_id, perm],
                 )?;
+            }
+        }
+    }
+
+    ensure_water_defaults(conn, &now)?;
+    Ok(())
+}
+
+fn ensure_water_defaults(conn: &Connection, now: &str) -> AppResult<()> {
+    let sizes_count: i64 =
+        conn.query_row("SELECT COUNT(*) FROM water_meter_sizes", [], |r| r.get(0))?;
+    if sizes_count == 0 {
+        let default_sizes: &[(&str, &str, f64)] = &[
+            ("M-HALF", "1/2 นิ้ว (4 หุน)", 10.0),
+            ("M-3Q", "3/4 นิ้ว (6 หุน)", 15.0),
+            ("M-1IN", "1 นิ้ว", 25.0),
+            ("M-1_5IN", "1.5 นิ้ว", 40.0),
+            ("M-2IN", "2 นิ้ว", 60.0),
+        ];
+        for (code, label, fee) in default_sizes {
+            conn.execute(
+                "INSERT OR IGNORE INTO water_meter_sizes (uuid, code, label, monthly_fee, is_active, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, 1, ?5, ?5)",
+                params![Uuid::now_v7().to_string(), code, label, fee, now],
+            )?;
+        }
+    }
+
+    let rates_count: i64 =
+        conn.query_row("SELECT COUNT(*) FROM water_rate_plans", [], |r| r.get(0))?;
+    if rates_count == 0 {
+        let tiered_json = serde_json::json!([
+            { "from_unit": 0, "to_unit": 10, "rate_per_unit": 5.0 },
+            { "from_unit": 11, "to_unit": 30, "rate_per_unit": 7.0 },
+            { "from_unit": 31, "to_unit": null, "rate_per_unit": 10.0 }
+        ])
+        .to_string();
+        conn.execute(
+            "INSERT OR IGNORE INTO water_rate_plans (
+                uuid, code, name, pricing_mode, flat_rate_per_unit, fixed_monthly_amount,
+                min_charge, tiers_json, description, is_active, created_at, updated_at
+             ) VALUES (?1, 'RATE-TIER', 'อัตราขั้นบันได (ครัวเรือนทั่วไป)', 'tiered', 0, 0, 20.0, ?2, '0-10 หน่วย 5 บาท, 11-30 หน่วย 7 บาท, 31+ หน่วย 10 บาท (ขั้นต่ำ 20 บาท)', 1, ?3, ?3)",
+            params![Uuid::now_v7().to_string(), tiered_json, now],
+        )?;
+        conn.execute(
+            "INSERT OR IGNORE INTO water_rate_plans (
+                uuid, code, name, pricing_mode, flat_rate_per_unit, fixed_monthly_amount,
+                min_charge, tiers_json, description, is_active, created_at, updated_at
+             ) VALUES (?1, 'RATE-FLAT', 'อัตราคงที่ (5 บาท/หน่วย)', 'flat_per_unit', 5.0, 0, 0, '[]', 'คิดค่าน้ำคงที่ 5.00 บาทต่อหน่วยทุกหน่วย', 1, ?2, ?2)",
+            params![Uuid::now_v7().to_string(), now],
+        )?;
+    }
+
+    // Grant new water.* default permissions to existing system roles without overwriting custom revokes
+    for (role_code, perms) in [
+        ("village_head", default_village_head_permissions()),
+        ("registrar", default_registrar_permissions()),
+    ] {
+        if let Ok(role_id) = conn.query_row(
+            "SELECT id FROM roles WHERE code = ?1 AND is_system = 1",
+            params![role_code],
+            |r| r.get::<_, i64>(0),
+        ) {
+            for perm in perms {
+                if perm.starts_with("water.") {
+                    conn.execute(
+                        "INSERT OR IGNORE INTO role_permissions (role_id, permission_key) VALUES (?1, ?2)",
+                        params![role_id, perm],
+                    )?;
+                }
             }
         }
     }

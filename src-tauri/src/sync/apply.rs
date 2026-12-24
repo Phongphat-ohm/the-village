@@ -395,6 +395,206 @@ pub fn apply_remote_event(
             )?;
             Ok(true)
         }
+        "water_meter_sizes" => {
+            let is_active = if p.get("is_active").and_then(|b| b.as_bool()).unwrap_or(true) {
+                1
+            } else {
+                0
+            };
+            tx.execute(
+                "INSERT INTO water_meter_sizes (uuid, origin_device_id, code, label, monthly_fee, is_active, created_at, updated_at)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8)
+                 ON CONFLICT(uuid) DO UPDATE SET
+                    origin_device_id = excluded.origin_device_id,
+                    code = excluded.code,
+                    label = excluded.label,
+                    monthly_fee = excluded.monthly_fee,
+                    is_active = excluded.is_active,
+                    updated_at = excluded.updated_at",
+                params![
+                    ev.entity_uuid,
+                    ev.origin_device_id,
+                    s(p, "code"),
+                    s(p, "label"),
+                    p.get("monthly_fee").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                    is_active,
+                    created_ts,
+                    incoming_ts
+                ],
+            )?;
+            Ok(true)
+        }
+        "water_rate_plans" => {
+            let is_active = if p.get("is_active").and_then(|b| b.as_bool()).unwrap_or(true) {
+                1
+            } else {
+                0
+            };
+            let tiers = p
+                .get("tiers_json")
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "[]".into());
+            tx.execute(
+                "INSERT INTO water_rate_plans (
+                    uuid, origin_device_id, code, name, pricing_mode, flat_rate_per_unit,
+                    fixed_monthly_amount, min_charge, tiers_json, description, is_active, created_at, updated_at
+                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
+                 ON CONFLICT(uuid) DO UPDATE SET
+                    origin_device_id = excluded.origin_device_id,
+                    code = excluded.code,
+                    name = excluded.name,
+                    pricing_mode = excluded.pricing_mode,
+                    flat_rate_per_unit = excluded.flat_rate_per_unit,
+                    fixed_monthly_amount = excluded.fixed_monthly_amount,
+                    min_charge = excluded.min_charge,
+                    tiers_json = excluded.tiers_json,
+                    description = excluded.description,
+                    is_active = excluded.is_active,
+                    updated_at = excluded.updated_at",
+                params![
+                    ev.entity_uuid,
+                    ev.origin_device_id,
+                    s(p, "code"),
+                    s(p, "name"),
+                    s(p, "pricing_mode"),
+                    p.get("flat_rate_per_unit").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                    p.get("fixed_monthly_amount").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                    p.get("min_charge").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                    tiers,
+                    s(p, "description"),
+                    is_active,
+                    created_ts,
+                    incoming_ts
+                ],
+            )?;
+            Ok(true)
+        }
+        "water_meters" => {
+            let Some(hh_id): Option<i64> = tx
+                .query_row("SELECT id FROM households WHERE uuid = ?1", params![s(p, "household_uuid")], |r| r.get(0))
+                .ok()
+            else {
+                return Ok(false);
+            };
+            let Some(sz_id): Option<i64> = tx
+                .query_row("SELECT id FROM water_meter_sizes WHERE uuid = ?1", params![s(p, "meter_size_uuid")], |r| r.get(0))
+                .ok()
+            else {
+                return Ok(false);
+            };
+            let Some(rp_id): Option<i64> = tx
+                .query_row("SELECT id FROM water_rate_plans WHERE uuid = ?1", params![s(p, "rate_plan_uuid")], |r| r.get(0))
+                .ok()
+            else {
+                return Ok(false);
+            };
+            tx.execute(
+                "INSERT INTO water_meters (
+                    uuid, origin_device_id, meter_code, serial_no, household_id, meter_size_id,
+                    rate_plan_id, last_reading, status, installed_date, note, created_at, updated_at
+                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
+                 ON CONFLICT(uuid) DO UPDATE SET
+                    origin_device_id = excluded.origin_device_id,
+                    serial_no = excluded.serial_no,
+                    household_id = excluded.household_id,
+                    meter_size_id = excluded.meter_size_id,
+                    rate_plan_id = excluded.rate_plan_id,
+                    last_reading = excluded.last_reading,
+                    status = excluded.status,
+                    note = excluded.note,
+                    updated_at = excluded.updated_at",
+                params![
+                    ev.entity_uuid,
+                    ev.origin_device_id,
+                    s(p, "meter_code"),
+                    s(p, "serial_no"),
+                    hh_id,
+                    sz_id,
+                    rp_id,
+                    p.get("last_reading").and_then(|v| v.as_i64()).unwrap_or(0),
+                    s(p, "status"),
+                    opt_s(p, "installed_date"),
+                    s(p, "note"),
+                    created_ts,
+                    incoming_ts
+                ],
+            )?;
+            Ok(true)
+        }
+        "water_bills" => {
+            let Some(meter_id): Option<i64> = tx
+                .query_row("SELECT id FROM water_meters WHERE uuid = ?1", params![s(p, "meter_uuid")], |r| r.get(0))
+                .ok()
+            else {
+                return Ok(false);
+            };
+            let Some(hh_id): Option<i64> = tx
+                .query_row("SELECT id FROM households WHERE uuid = ?1", params![s(p, "household_uuid")], |r| r.get(0))
+                .ok()
+            else {
+                return Ok(false);
+            };
+            let bd = p
+                .get("tier_breakdown_json")
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "[]".into());
+            tx.execute(
+                "INSERT INTO water_bills (
+                    uuid, origin_device_id, bill_no, meter_id, household_id, house_no_snapshot,
+                    zone_name_snapshot, owner_name_snapshot, meter_code_snapshot, meter_size_snapshot,
+                    rate_plan_name_snapshot, billing_period, reading_date, prev_reading, curr_reading,
+                    is_rollover, units_used, water_charge, maintenance_fee, total_amount,
+                    tier_breakdown_json, status, payment_method, payment_ref, paid_date, paid_by,
+                    void_reason, voided_at, voided_by, note, created_by, created_at, updated_at
+                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29,?30,?31,?32,?33)
+                 ON CONFLICT(uuid) DO UPDATE SET
+                    status = excluded.status,
+                    payment_method = excluded.payment_method,
+                    payment_ref = excluded.payment_ref,
+                    paid_date = excluded.paid_date,
+                    paid_by = excluded.paid_by,
+                    void_reason = excluded.void_reason,
+                    voided_at = excluded.voided_at,
+                    voided_by = excluded.voided_by,
+                    updated_at = excluded.updated_at",
+                params![
+                    ev.entity_uuid,
+                    ev.origin_device_id,
+                    s(p, "bill_no"),
+                    meter_id,
+                    hh_id,
+                    s(p, "house_no_snapshot"),
+                    s(p, "zone_name_snapshot"),
+                    s(p, "owner_name_snapshot"),
+                    s(p, "meter_code_snapshot"),
+                    s(p, "meter_size_snapshot"),
+                    s(p, "rate_plan_name_snapshot"),
+                    s(p, "billing_period"),
+                    s(p, "reading_date"),
+                    p.get("prev_reading").and_then(|v| v.as_i64()).unwrap_or(0),
+                    p.get("curr_reading").and_then(|v| v.as_i64()).unwrap_or(0),
+                    if p.get("is_rollover").and_then(|b| b.as_bool()).unwrap_or(false) { 1 } else { 0 },
+                    p.get("units_used").and_then(|v| v.as_i64()).unwrap_or(0),
+                    p.get("water_charge").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                    p.get("maintenance_fee").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                    p.get("total_amount").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                    bd,
+                    s(p, "status"),
+                    opt_s(p, "payment_method"),
+                    opt_s(p, "payment_ref"),
+                    opt_s(p, "paid_date"),
+                    opt_s(p, "paid_by"),
+                    opt_s(p, "void_reason"),
+                    opt_s(p, "voided_at"),
+                    opt_s(p, "voided_by"),
+                    s(p, "note"),
+                    s(p, "created_by"),
+                    created_ts,
+                    incoming_ts
+                ],
+            )?;
+            Ok(true)
+        }
         _ => Ok(false),
     }
 }

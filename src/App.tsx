@@ -28,6 +28,8 @@ import { MovementsPage } from "./pages/MovementsPage";
 import { ResidentsPage } from "./pages/ResidentsPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { SetupWizardPage } from "./pages/SetupWizardPage";
+import { WaterBillsPage } from "./pages/WaterBillsPage";
+import { WaterMetersPage } from "./pages/WaterMetersPage";
 import { ZonesPage } from "./pages/ZonesPage";
 
 const ReportsPage = lazy(() => import("./pages/ReportsPage"));
@@ -50,6 +52,8 @@ const TAB_LABELS: Record<AppTab, string> = {
   residents: "ทะเบียนประชากร",
   movements: "ประวัติย้ายเข้า-ย้ายออก",
   certificates: "หนังสือรับรอง",
+  water_meters: "ทะเบียนมิเตอร์และอัตราค่าน้ำ",
+  water_bills: "จดมิเตอร์และบิลค่าน้ำประปา",
   reports: "รายงานและส่งออก",
   zones: "ข้อมูลคุ้ม / โซน",
   access: "ผู้ใช้และสิทธิ์ (RBAC)",
@@ -239,6 +243,10 @@ export default function App() {
             <MovementsPage />
           ) : activeTab === "certificates" ? (
             <CertificatesPage user={user} branding={branding} />
+          ) : activeTab === "water_meters" ? (
+            <WaterMetersPage user={user} />
+          ) : activeTab === "water_bills" ? (
+            <WaterBillsPage user={user} branding={branding} />
           ) : activeTab === "reports" ? (
             <Suspense fallback={<PageLoader label="กำลังโหลดรายงานสถิติ..." />}>
               <ReportsPage user={user} />

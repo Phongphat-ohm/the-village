@@ -441,6 +441,212 @@ pub async fn apply_event_to_pg(
             .await?;
             Ok(res.rows_affected() > 0)
         }
+        "water_meter_sizes" => {
+            let uuid = parse_uuid(&ev.entity_uuid)?;
+            sqlx::query(
+                "INSERT INTO water_meter_sizes (uuid, tenant_id, origin_device_id, version, code, label, monthly_fee, is_active, created_at, updated_at)
+                 VALUES ($1,$2,$3,1,$4,$5,$6,$7,$8,$9)
+                 ON CONFLICT (uuid) DO UPDATE SET
+                    origin_device_id = EXCLUDED.origin_device_id,
+                    version = water_meter_sizes.version + 1,
+                    code = EXCLUDED.code,
+                    label = EXCLUDED.label,
+                    monthly_fee = EXCLUDED.monthly_fee,
+                    is_active = EXCLUDED.is_active,
+                    updated_at = EXCLUDED.updated_at",
+            )
+            .bind(uuid)
+            .bind(tenant_id)
+            .bind(origin_device_id)
+            .bind(str_field(p, "code"))
+            .bind(str_field(p, "label"))
+            .bind(p.get("monthly_fee").and_then(|v| v.as_f64()).unwrap_or(0.0))
+            .bind(p.get("is_active").and_then(|v| v.as_bool()).unwrap_or(true))
+            .bind(parse_ts(p, "created_at"))
+            .bind(parse_ts(p, "updated_at"))
+            .execute(&mut **tx)
+            .await?;
+            Ok(true)
+        }
+        "water_rate_plans" => {
+            let uuid = parse_uuid(&ev.entity_uuid)?;
+            let tiers = p.get("tiers_json").cloned().unwrap_or_else(|| serde_json::json!([]));
+            sqlx::query(
+                "INSERT INTO water_rate_plans (
+                    uuid, tenant_id, origin_device_id, version, code, name, pricing_mode,
+                    flat_rate_per_unit, fixed_monthly_amount, min_charge, tiers_json,
+                    description, is_active, created_at, updated_at
+                 ) VALUES ($1,$2,$3,1,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+                 ON CONFLICT (uuid) DO UPDATE SET
+                    origin_device_id = EXCLUDED.origin_device_id,
+                    version = water_rate_plans.version + 1,
+                    code = EXCLUDED.code,
+                    name = EXCLUDED.name,
+                    pricing_mode = EXCLUDED.pricing_mode,
+                    flat_rate_per_unit = EXCLUDED.flat_rate_per_unit,
+                    fixed_monthly_amount = EXCLUDED.fixed_monthly_amount,
+                    min_charge = EXCLUDED.min_charge,
+                    tiers_json = EXCLUDED.tiers_json,
+                    description = EXCLUDED.description,
+                    is_active = EXCLUDED.is_active,
+                    updated_at = EXCLUDED.updated_at",
+            )
+            .bind(uuid)
+            .bind(tenant_id)
+            .bind(origin_device_id)
+            .bind(str_field(p, "code"))
+            .bind(str_field(p, "name"))
+            .bind(str_field(p, "pricing_mode"))
+            .bind(p.get("flat_rate_per_unit").and_then(|v| v.as_f64()).unwrap_or(0.0))
+            .bind(p.get("fixed_monthly_amount").and_then(|v| v.as_f64()).unwrap_or(0.0))
+            .bind(p.get("min_charge").and_then(|v| v.as_f64()).unwrap_or(0.0))
+            .bind(tiers)
+            .bind(str_field(p, "description"))
+            .bind(p.get("is_active").and_then(|v| v.as_bool()).unwrap_or(true))
+            .bind(parse_ts(p, "created_at"))
+            .bind(parse_ts(p, "updated_at"))
+            .execute(&mut **tx)
+            .await?;
+            Ok(true)
+        }
+        "water_meters" => {
+            let uuid = parse_uuid(&ev.entity_uuid)?;
+            let hh_uuid = parse_uuid(str_field(p, "household_uuid"))?;
+            let sz_uuid = parse_uuid(str_field(p, "meter_size_uuid"))?;
+            let rp_uuid = parse_uuid(str_field(p, "rate_plan_uuid"))?;
+            sqlx::query(
+                "INSERT INTO water_meters (
+                    uuid, tenant_id, origin_device_id, version, meter_code, serial_no,
+                    household_uuid, meter_size_uuid, rate_plan_uuid, last_reading, status,
+                    installed_date, note, created_at, updated_at
+                 ) VALUES ($1,$2,$3,1,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+                 ON CONFLICT (uuid) DO UPDATE SET
+                    origin_device_id = EXCLUDED.origin_device_id,
+                    version = water_meters.version + 1,
+                    serial_no = EXCLUDED.serial_no,
+                    household_uuid = EXCLUDED.household_uuid,
+                    meter_size_uuid = EXCLUDED.meter_size_uuid,
+                    rate_plan_uuid = EXCLUDED.rate_plan_uuid,
+                    last_reading = EXCLUDED.last_reading,
+                    status = EXCLUDED.status,
+                    note = EXCLUDED.note,
+                    updated_at = EXCLUDED.updated_at",
+            )
+            .bind(uuid)
+            .bind(tenant_id)
+            .bind(origin_device_id)
+            .bind(str_field(p, "meter_code"))
+            .bind(str_field(p, "serial_no"))
+            .bind(hh_uuid)
+            .bind(sz_uuid)
+            .bind(rp_uuid)
+            .bind(p.get("last_reading").and_then(|v| v.as_i64()).unwrap_or(0))
+            .bind(str_field(p, "status"))
+            .bind(opt_str_field(p, "installed_date"))
+            .bind(str_field(p, "note"))
+            .bind(parse_ts(p, "created_at"))
+            .bind(parse_ts(p, "updated_at"))
+            .execute(&mut **tx)
+            .await?;
+            Ok(true)
+        }
+        "water_meter_replacements" => {
+            let uuid = parse_uuid(&ev.entity_uuid)?;
+            let meter_uuid = parse_uuid(str_field(p, "meter_uuid"))?;
+            let res = sqlx::query(
+                "INSERT INTO water_meter_replacements (
+                    uuid, tenant_id, origin_device_id, meter_uuid, meter_code_snapshot,
+                    house_no_snapshot, old_serial_no, old_final_reading, new_serial_no,
+                    new_initial_reading, replaced_date, reason, recorded_by, created_at
+                 ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+                 ON CONFLICT (uuid) DO NOTHING",
+            )
+            .bind(uuid)
+            .bind(tenant_id)
+            .bind(origin_device_id)
+            .bind(meter_uuid)
+            .bind(str_field(p, "meter_code_snapshot"))
+            .bind(str_field(p, "house_no_snapshot"))
+            .bind(str_field(p, "old_serial_no"))
+            .bind(p.get("old_final_reading").and_then(|v| v.as_i64()).unwrap_or(0))
+            .bind(str_field(p, "new_serial_no"))
+            .bind(p.get("new_initial_reading").and_then(|v| v.as_i64()).unwrap_or(0))
+            .bind(str_field(p, "replaced_date"))
+            .bind(str_field(p, "reason"))
+            .bind(str_field(p, "recorded_by"))
+            .bind(parse_ts(p, "created_at"))
+            .execute(&mut **tx)
+            .await?;
+            Ok(res.rows_affected() > 0)
+        }
+        "water_bills" => {
+            let uuid = parse_uuid(&ev.entity_uuid)?;
+            let meter_uuid = parse_uuid(str_field(p, "meter_uuid"))?;
+            let hh_uuid = parse_uuid(str_field(p, "household_uuid"))?;
+            let bd = p
+                .get("tier_breakdown_json")
+                .cloned()
+                .unwrap_or_else(|| serde_json::json!([]));
+            sqlx::query(
+                "INSERT INTO water_bills (
+                    uuid, tenant_id, origin_device_id, version, bill_no, meter_uuid, household_uuid,
+                    house_no_snapshot, zone_name_snapshot, owner_name_snapshot, meter_code_snapshot,
+                    meter_size_snapshot, rate_plan_name_snapshot, billing_period, reading_date,
+                    prev_reading, curr_reading, is_rollover, units_used, water_charge,
+                    maintenance_fee, total_amount, tier_breakdown_json, status, payment_method,
+                    payment_ref, paid_date, paid_by, void_reason, voided_at, voided_by, note,
+                    created_by, created_at, updated_at
+                 ) VALUES ($1,$2,$3,1,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34)
+                 ON CONFLICT (uuid) DO UPDATE SET
+                    status = EXCLUDED.status,
+                    payment_method = EXCLUDED.payment_method,
+                    payment_ref = EXCLUDED.payment_ref,
+                    paid_date = EXCLUDED.paid_date,
+                    paid_by = EXCLUDED.paid_by,
+                    void_reason = EXCLUDED.void_reason,
+                    voided_at = EXCLUDED.voided_at,
+                    voided_by = EXCLUDED.voided_by,
+                    version = water_bills.version + 1,
+                    updated_at = EXCLUDED.updated_at",
+            )
+            .bind(uuid)
+            .bind(tenant_id)
+            .bind(origin_device_id)
+            .bind(str_field(p, "bill_no"))
+            .bind(meter_uuid)
+            .bind(hh_uuid)
+            .bind(str_field(p, "house_no_snapshot"))
+            .bind(str_field(p, "zone_name_snapshot"))
+            .bind(str_field(p, "owner_name_snapshot"))
+            .bind(str_field(p, "meter_code_snapshot"))
+            .bind(str_field(p, "meter_size_snapshot"))
+            .bind(str_field(p, "rate_plan_name_snapshot"))
+            .bind(str_field(p, "billing_period"))
+            .bind(str_field(p, "reading_date"))
+            .bind(p.get("prev_reading").and_then(|v| v.as_i64()).unwrap_or(0))
+            .bind(p.get("curr_reading").and_then(|v| v.as_i64()).unwrap_or(0))
+            .bind(p.get("is_rollover").and_then(|v| v.as_bool()).unwrap_or(false))
+            .bind(p.get("units_used").and_then(|v| v.as_i64()).unwrap_or(0))
+            .bind(p.get("water_charge").and_then(|v| v.as_f64()).unwrap_or(0.0))
+            .bind(p.get("maintenance_fee").and_then(|v| v.as_f64()).unwrap_or(0.0))
+            .bind(p.get("total_amount").and_then(|v| v.as_f64()).unwrap_or(0.0))
+            .bind(bd)
+            .bind(str_field(p, "status"))
+            .bind(opt_str_field(p, "payment_method"))
+            .bind(opt_str_field(p, "payment_ref"))
+            .bind(opt_str_field(p, "paid_date"))
+            .bind(opt_str_field(p, "paid_by"))
+            .bind(opt_str_field(p, "void_reason"))
+            .bind(opt_str_field(p, "voided_at").and_then(|s| DateTime::parse_from_rfc3339(&s).ok()).map(|d| d.with_timezone(&Utc)))
+            .bind(opt_str_field(p, "voided_by"))
+            .bind(str_field(p, "note"))
+            .bind(str_field(p, "created_by"))
+            .bind(parse_ts(p, "created_at"))
+            .bind(parse_ts(p, "updated_at"))
+            .execute(&mut **tx)
+            .await?;
+            Ok(true)
+        }
         _ => Ok(true),
     }
 }

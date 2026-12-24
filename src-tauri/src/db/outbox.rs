@@ -304,5 +304,239 @@ pub fn enqueue_all_local_snapshot(tx: &Transaction<'_>) -> AppResult<usize> {
         count += 1;
     }
 
+    // Waterworks entities in strict FK order
+    let wsize_ids: Vec<i64> = {
+        let mut stmt = tx.prepare("SELECT id FROM water_meter_sizes ORDER BY id ASC")?;
+        let rows: Vec<i64> = stmt.query_map([], |r| r.get(0))?.filter_map(Result::ok).collect();
+        rows
+    };
+    for id in wsize_ids {
+        enqueue_water_meter_size(tx, id, "upsert")?;
+        count += 1;
+    }
+
+    let wrate_ids: Vec<i64> = {
+        let mut stmt = tx.prepare("SELECT id FROM water_rate_plans ORDER BY id ASC")?;
+        let rows: Vec<i64> = stmt.query_map([], |r| r.get(0))?.filter_map(Result::ok).collect();
+        rows
+    };
+    for id in wrate_ids {
+        enqueue_water_rate_plan(tx, id, "upsert")?;
+        count += 1;
+    }
+
+    let wmeter_ids: Vec<i64> = {
+        let mut stmt = tx.prepare("SELECT id FROM water_meters ORDER BY id ASC")?;
+        let rows: Vec<i64> = stmt.query_map([], |r| r.get(0))?.filter_map(Result::ok).collect();
+        rows
+    };
+    for id in wmeter_ids {
+        enqueue_water_meter(tx, id, "upsert")?;
+        count += 1;
+    }
+
+    let wrep_ids: Vec<i64> = {
+        let mut stmt = tx.prepare("SELECT id FROM water_meter_replacements ORDER BY id ASC")?;
+        let rows: Vec<i64> = stmt.query_map([], |r| r.get(0))?.filter_map(Result::ok).collect();
+        rows
+    };
+    for id in wrep_ids {
+        enqueue_water_meter_replacement(tx, id)?;
+        count += 1;
+    }
+
+    let wbill_ids: Vec<i64> = {
+        let mut stmt = tx.prepare("SELECT id FROM water_bills ORDER BY id ASC")?;
+        let rows: Vec<i64> = stmt.query_map([], |r| r.get(0))?.filter_map(Result::ok).collect();
+        rows
+    };
+    for id in wbill_ids {
+        enqueue_water_bill(tx, id, "upsert")?;
+        count += 1;
+    }
+
     Ok(count)
+}
+
+pub fn enqueue_water_meter_size(tx: &Transaction<'_>, id: i64, op: &str) -> AppResult<()> {
+    if !is_online(tx) {
+        return Ok(());
+    }
+    let (uuid, payload): (String, String) = tx.query_row(
+        "SELECT uuid, code, label, monthly_fee, is_active, created_at, updated_at
+         FROM water_meter_sizes WHERE id = ?1",
+        params![id],
+        |r| {
+            let uuid: String = r.get(0)?;
+            let val = json!({
+                "code": r.get::<_, String>(1)?,
+                "label": r.get::<_, String>(2)?,
+                "monthly_fee": r.get::<_, f64>(3)?,
+                "is_active": r.get::<_, i64>(4)? != 0,
+                "created_at": r.get::<_, String>(5)?,
+                "updated_at": r.get::<_, String>(6)?,
+            });
+            Ok((uuid, val.to_string()))
+        },
+    )?;
+    enqueue_event(tx, "water_meter_sizes", &uuid, op, &payload)
+}
+
+pub fn enqueue_water_rate_plan(tx: &Transaction<'_>, id: i64, op: &str) -> AppResult<()> {
+    if !is_online(tx) {
+        return Ok(());
+    }
+    let (uuid, payload): (String, String) = tx.query_row(
+        "SELECT uuid, code, name, pricing_mode, flat_rate_per_unit, fixed_monthly_amount,
+                min_charge, tiers_json, description, is_active, created_at, updated_at
+         FROM water_rate_plans WHERE id = ?1",
+        params![id],
+        |r| {
+            let uuid: String = r.get(0)?;
+            let tiers_raw: String = r.get(7)?;
+            let tiers: serde_json::Value = serde_json::from_str(&tiers_raw).unwrap_or_else(|_| json!([]));
+            let val = json!({
+                "code": r.get::<_, String>(1)?,
+                "name": r.get::<_, String>(2)?,
+                "pricing_mode": r.get::<_, String>(3)?,
+                "flat_rate_per_unit": r.get::<_, f64>(4)?,
+                "fixed_monthly_amount": r.get::<_, f64>(5)?,
+                "min_charge": r.get::<_, f64>(6)?,
+                "tiers_json": tiers,
+                "description": r.get::<_, String>(8)?,
+                "is_active": r.get::<_, i64>(9)? != 0,
+                "created_at": r.get::<_, String>(10)?,
+                "updated_at": r.get::<_, String>(11)?,
+            });
+            Ok((uuid, val.to_string()))
+        },
+    )?;
+    enqueue_event(tx, "water_rate_plans", &uuid, op, &payload)
+}
+
+pub fn enqueue_water_meter(tx: &Transaction<'_>, id: i64, op: &str) -> AppResult<()> {
+    if !is_online(tx) {
+        return Ok(());
+    }
+    let (uuid, payload): (String, String) = tx.query_row(
+        "SELECT m.uuid, m.meter_code, m.serial_no, h.uuid, s.uuid, p.uuid,
+                m.last_reading, m.status, m.installed_date, m.note, m.created_at, m.updated_at
+         FROM water_meters m
+         JOIN households h ON h.id = m.household_id
+         JOIN water_meter_sizes s ON s.id = m.meter_size_id
+         JOIN water_rate_plans p ON p.id = m.rate_plan_id
+         WHERE m.id = ?1",
+        params![id],
+        |r| {
+            let uuid: String = r.get(0)?;
+            let val = json!({
+                "meter_code": r.get::<_, String>(1)?,
+                "serial_no": r.get::<_, String>(2)?,
+                "household_uuid": r.get::<_, String>(3)?,
+                "meter_size_uuid": r.get::<_, String>(4)?,
+                "rate_plan_uuid": r.get::<_, String>(5)?,
+                "last_reading": r.get::<_, i64>(6)?,
+                "status": r.get::<_, String>(7)?,
+                "installed_date": r.get::<_, Option<String>>(8)?,
+                "note": r.get::<_, String>(9)?,
+                "created_at": r.get::<_, String>(10)?,
+                "updated_at": r.get::<_, String>(11)?,
+            });
+            Ok((uuid, val.to_string()))
+        },
+    )?;
+    enqueue_event(tx, "water_meters", &uuid, op, &payload)
+}
+
+pub fn enqueue_water_meter_replacement(tx: &Transaction<'_>, id: i64) -> AppResult<()> {
+    if !is_online(tx) {
+        return Ok(());
+    }
+    let (uuid, payload): (String, String) = tx.query_row(
+        "SELECT r.uuid, m.uuid, r.meter_code_snapshot, r.house_no_snapshot, r.old_serial_no,
+                r.old_final_reading, r.new_serial_no, r.new_initial_reading, r.replaced_date,
+                r.reason, r.recorded_by, r.created_at
+         FROM water_meter_replacements r
+         JOIN water_meters m ON m.id = r.meter_id
+         WHERE r.id = ?1",
+        params![id],
+        |r| {
+            let uuid: String = r.get(0)?;
+            let val = json!({
+                "meter_uuid": r.get::<_, String>(1)?,
+                "meter_code_snapshot": r.get::<_, String>(2)?,
+                "house_no_snapshot": r.get::<_, String>(3)?,
+                "old_serial_no": r.get::<_, String>(4)?,
+                "old_final_reading": r.get::<_, i64>(5)?,
+                "new_serial_no": r.get::<_, String>(6)?,
+                "new_initial_reading": r.get::<_, i64>(7)?,
+                "replaced_date": r.get::<_, String>(8)?,
+                "reason": r.get::<_, String>(9)?,
+                "recorded_by": r.get::<_, String>(10)?,
+                "created_at": r.get::<_, String>(11)?,
+            });
+            Ok((uuid, val.to_string()))
+        },
+    )?;
+    enqueue_event(tx, "water_meter_replacements", &uuid, "create", &payload)
+}
+
+pub fn enqueue_water_bill(tx: &Transaction<'_>, id: i64, op: &str) -> AppResult<()> {
+    if !is_online(tx) {
+        return Ok(());
+    }
+    let (uuid, payload): (String, String) = tx.query_row(
+        "SELECT b.uuid, b.bill_no, m.uuid, h.uuid, b.house_no_snapshot, b.zone_name_snapshot,
+                b.owner_name_snapshot, b.meter_code_snapshot, b.meter_size_snapshot,
+                b.rate_plan_name_snapshot, b.billing_period, b.reading_date, b.prev_reading,
+                b.curr_reading, b.is_rollover, b.units_used, b.water_charge, b.maintenance_fee,
+                b.total_amount, b.tier_breakdown_json, b.status, b.payment_method, b.payment_ref,
+                b.paid_date, b.paid_by, b.void_reason, b.voided_at, b.voided_by, b.note,
+                b.created_by, b.created_at, b.updated_at
+         FROM water_bills b
+         JOIN water_meters m ON m.id = b.meter_id
+         JOIN households h ON h.id = b.household_id
+         WHERE b.id = ?1",
+        params![id],
+        |r| {
+            let uuid: String = r.get(0)?;
+            let bd_raw: String = r.get(19)?;
+            let bd: serde_json::Value = serde_json::from_str(&bd_raw).unwrap_or_else(|_| json!([]));
+            let val = json!({
+                "bill_no": r.get::<_, String>(1)?,
+                "meter_uuid": r.get::<_, String>(2)?,
+                "household_uuid": r.get::<_, String>(3)?,
+                "house_no_snapshot": r.get::<_, String>(4)?,
+                "zone_name_snapshot": r.get::<_, String>(5)?,
+                "owner_name_snapshot": r.get::<_, String>(6)?,
+                "meter_code_snapshot": r.get::<_, String>(7)?,
+                "meter_size_snapshot": r.get::<_, String>(8)?,
+                "rate_plan_name_snapshot": r.get::<_, String>(9)?,
+                "billing_period": r.get::<_, String>(10)?,
+                "reading_date": r.get::<_, String>(11)?,
+                "prev_reading": r.get::<_, i64>(12)?,
+                "curr_reading": r.get::<_, i64>(13)?,
+                "is_rollover": r.get::<_, i64>(14)? != 0,
+                "units_used": r.get::<_, i64>(15)?,
+                "water_charge": r.get::<_, f64>(16)?,
+                "maintenance_fee": r.get::<_, f64>(17)?,
+                "total_amount": r.get::<_, f64>(18)?,
+                "tier_breakdown_json": bd,
+                "status": r.get::<_, String>(20)?,
+                "payment_method": r.get::<_, Option<String>>(21)?,
+                "payment_ref": r.get::<_, Option<String>>(22)?,
+                "paid_date": r.get::<_, Option<String>>(23)?,
+                "paid_by": r.get::<_, Option<String>>(24)?,
+                "void_reason": r.get::<_, Option<String>>(25)?,
+                "voided_at": r.get::<_, Option<String>>(26)?,
+                "voided_by": r.get::<_, Option<String>>(27)?,
+                "note": r.get::<_, String>(28)?,
+                "created_by": r.get::<_, String>(29)?,
+                "created_at": r.get::<_, String>(30)?,
+                "updated_at": r.get::<_, String>(31)?,
+            });
+            Ok((uuid, val.to_string()))
+        },
+    )?;
+    enqueue_event(tx, "water_bills", &uuid, op, &payload)
 }

@@ -165,6 +165,54 @@ const fallbackWebTransport: ApiTransport = {
   triggerSyncNow: async () => {},
   listSyncConflicts: async () => [],
   resolveSyncConflict: async () => {},
+  listWaterMeterSizes: async () => [],
+  saveWaterMeterSize: async () => {
+    throw new Error("ใช้งานได้เฉพาะบน Desktop App");
+  },
+  listWaterRatePlans: async () => [],
+  saveWaterRatePlan: async () => {
+    throw new Error("ใช้งานได้เฉพาะบน Desktop App");
+  },
+  listWaterMeters: async () => [],
+  createWaterMeter: async () => {
+    throw new Error("ใช้งานได้เฉพาะบน Desktop App");
+  },
+  updateWaterMeter: async () => {
+    throw new Error("ใช้งานได้เฉพาะบน Desktop App");
+  },
+  toggleWaterMeterStatus: async () => {
+    throw new Error("ใช้งานได้เฉพาะบน Desktop App");
+  },
+  replaceWaterMeter: async () => {
+    throw new Error("ใช้งานได้เฉพาะบน Desktop App");
+  },
+  listWaterMeterReplacements: async () => [],
+  listWaterBills: async () => [],
+  createWaterBill: async () => {
+    throw new Error("ใช้งานได้เฉพาะบน Desktop App");
+  },
+  bulkCreateWaterBills: async () => {
+    throw new Error("ใช้งานได้เฉพาะบน Desktop App");
+  },
+  payWaterBill: async () => {
+    throw new Error("ใช้งานได้เฉพาะบน Desktop App");
+  },
+  voidWaterBill: async () => {
+    throw new Error("ใช้งานได้เฉพาะบน Desktop App");
+  },
+  getWaterMonthlyReport: async (period: string) => ({
+    billing_period: period,
+    active_meters: 0,
+    billed_meters: 0,
+    paid_bills: 0,
+    unpaid_bills: 0,
+    voided_bills: 0,
+    total_units: 0,
+    total_billed: 0,
+    total_paid: 0,
+    total_unpaid: 0,
+    by_zone: [],
+  }),
 };
 
 export const api: ApiTransport = isTauriRuntime()

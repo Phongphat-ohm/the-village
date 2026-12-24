@@ -30,6 +30,18 @@ import type {
   UpdateUserInput,
   UserRecordDto,
   VillageSettings,
+  CreateWaterBillInput,
+  PayWaterBillInput,
+  ReplaceWaterMeterInput,
+  WaterBillDto,
+  WaterMeterDto,
+  WaterMeterInput,
+  WaterMeterReplacementDto,
+  WaterMeterSizeDto,
+  WaterMeterSizeInput,
+  WaterMonthlyReportDto,
+  WaterRatePlanDto,
+  WaterRatePlanInput,
   ZoneDto,
   ZoneInput,
 } from "../../types/models";
@@ -125,4 +137,40 @@ export const tauriTransport: ApiTransport = {
   listSyncConflicts: () => invoke<SyncConflictDto[]>("list_sync_conflicts"),
   resolveSyncConflict: (id: number, resolution: "resolved_local" | "resolved_remote") =>
     invoke<void>("resolve_sync_conflict", { id, resolution }),
+  listWaterMeterSizes: () => invoke<WaterMeterSizeDto[]>("list_water_meter_sizes"),
+  saveWaterMeterSize: (input: WaterMeterSizeInput) =>
+    invoke<WaterMeterSizeDto>("save_water_meter_size", { input }),
+  listWaterRatePlans: () => invoke<WaterRatePlanDto[]>("list_water_rate_plans"),
+  saveWaterRatePlan: (id: number | null, input: WaterRatePlanInput) =>
+    invoke<WaterRatePlanDto>("save_water_rate_plan", { id, input }),
+  listWaterMeters: (filter) =>
+    invoke<WaterMeterDto[]>("list_water_meters", {
+      zoneId: filter?.zoneId ?? null,
+      status: filter?.status ?? null,
+    }),
+  createWaterMeter: (input: WaterMeterInput) =>
+    invoke<WaterMeterDto>("create_water_meter", { input }),
+  updateWaterMeter: (id: number, input: WaterMeterInput) =>
+    invoke<WaterMeterDto>("update_water_meter", { id, input }),
+  toggleWaterMeterStatus: (id: number, status: "active" | "inactive" | "suspended") =>
+    invoke<WaterMeterDto>("toggle_water_meter_status", { id, status }),
+  replaceWaterMeter: (input: ReplaceWaterMeterInput) =>
+    invoke<WaterMeterDto>("replace_water_meter", { input }),
+  listWaterMeterReplacements: () =>
+    invoke<WaterMeterReplacementDto[]>("list_water_meter_replacements"),
+  listWaterBills: (filter) =>
+    invoke<WaterBillDto[]>("list_water_bills", {
+      billingPeriod: filter?.billingPeriod ?? null,
+      status: filter?.status ?? null,
+    }),
+  createWaterBill: (input: CreateWaterBillInput) =>
+    invoke<WaterBillDto>("create_water_bill", { input }),
+  bulkCreateWaterBills: (inputs: CreateWaterBillInput[]) =>
+    invoke<WaterBillDto[]>("bulk_create_water_bills", { inputs }),
+  payWaterBill: (input: PayWaterBillInput) =>
+    invoke<WaterBillDto>("pay_water_bill", { input }),
+  voidWaterBill: (billId: number, reason: string) =>
+    invoke<WaterBillDto>("void_water_bill", { billId, reason }),
+  getWaterMonthlyReport: (billingPeriod: string) =>
+    invoke<WaterMonthlyReportDto>("get_water_monthly_report", { billingPeriod }),
 };

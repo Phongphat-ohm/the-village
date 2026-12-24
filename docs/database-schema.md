@@ -73,8 +73,16 @@
 - `device_config`, `sync_outbox`, `sync_conflicts` (Desktop SQLite)
 - `tenants`, `devices`, `refresh_tokens`, `sync_events` (Cloud PostgreSQL)
 
-## 3. แนวทางต่อยอดในอนาคต (Future Migration Readiness)
+## 3. ระบบประปาหมู่บ้าน (Phase 8: Waterworks Tables)
+
+- **`water_meter_sizes`**: ขนาดมิเตอร์และค่ารักษามิเตอร์/เดือน (`1/2"`, `3/4"`, `1"`, `1.5"`, `2"` + เพิ่มเองได้)
+- **`water_rate_plans`**: ชุดอัตราค่าน้ำ (`flat_per_unit` / `fixed_monthly` / `tiered` + `min_charge` + `tiers_json`)
+- **`water_meters`**: ทะเบียนมิเตอร์ประปา (`MTR-0001` / `MTR-S1-0001`, 1 บ้านผูกได้หลายมิเตอร์, `last_reading`, `status`)
+- **`water_meter_replacements`**: ประวัติการเปลี่ยนมิเตอร์แบบ **Append-Only** (`old_final_reading` → `new_initial_reading`, `reason`)
+- **`water_bills`**: ใบแจ้งหนี้/ใบเสร็จรับเงินค่าน้ำ (`WB-256912-0001` / `WB-S1-256912-0001`, เก็บ snapshot บ้าน/เจ้าบ้าน/มิเตอร์/อัตรา + `tier_breakdown_json`, สถานะ `unpaid -> paid -> voided`, partial unique index ป้องกันออกบิลซ้ำรอบเดียวกัน)
+- **PostgreSQL Cloud Migration**: `crates/village-server/migrations/0004_waterworks.sql`
+
+## 4. แนวทางต่อยอดในอนาคต (Future Migration Readiness)
 
 ตาราง `households` (มี `uuid`, `household_code`, `house_no`) และ `residents` (มี `uuid`, `resident_code`, `national_id`) ถูกออกแบบให้พร้อมเป็น Foreign Key หลักสำหรับโมดูลในอนาคตผ่าน Additive Migrations โดยไม่ต้องแก้ไขตารางเดิม:
-- **ระบบประปาหมู่บ้าน (Future)**: เพิ่มตาราง `water_meters (household_id FK)` → `water_readings` → `water_bills`
 - **ระบบกองทุนหมู่บ้าน (Future)**: เพิ่มตาราง `fund_types` → `fund_members (resident_id FK)` → `fund_loans` → `fund_ledger (AppendOnly)`

@@ -29,6 +29,18 @@ import type {
   UpdateUserInput,
   UserRecordDto,
   VillageSettings,
+  CreateWaterBillInput,
+  PayWaterBillInput,
+  ReplaceWaterMeterInput,
+  WaterBillDto,
+  WaterMeterDto,
+  WaterMeterInput,
+  WaterMeterReplacementDto,
+  WaterMeterSizeDto,
+  WaterMeterSizeInput,
+  WaterMonthlyReportDto,
+  WaterRatePlanDto,
+  WaterRatePlanInput,
   ZoneDto,
   ZoneInput,
 } from "../../types/models";
@@ -108,4 +120,21 @@ export interface ApiTransport {
   triggerSyncNow(): Promise<void>;
   listSyncConflicts(): Promise<SyncConflictDto[]>;
   resolveSyncConflict(id: number, resolution: "resolved_local" | "resolved_remote"): Promise<void>;
+  // Phase 8: Village Waterworks
+  listWaterMeterSizes(): Promise<WaterMeterSizeDto[]>;
+  saveWaterMeterSize(input: WaterMeterSizeInput): Promise<WaterMeterSizeDto>;
+  listWaterRatePlans(): Promise<WaterRatePlanDto[]>;
+  saveWaterRatePlan(id: number | null, input: WaterRatePlanInput): Promise<WaterRatePlanDto>;
+  listWaterMeters(filter?: { zoneId?: number | null; status?: string | null }): Promise<WaterMeterDto[]>;
+  createWaterMeter(input: WaterMeterInput): Promise<WaterMeterDto>;
+  updateWaterMeter(id: number, input: WaterMeterInput): Promise<WaterMeterDto>;
+  toggleWaterMeterStatus(id: number, status: "active" | "inactive" | "suspended"): Promise<WaterMeterDto>;
+  replaceWaterMeter(input: ReplaceWaterMeterInput): Promise<WaterMeterDto>;
+  listWaterMeterReplacements(): Promise<WaterMeterReplacementDto[]>;
+  listWaterBills(filter?: { billingPeriod?: string | null; status?: string | null }): Promise<WaterBillDto[]>;
+  createWaterBill(input: CreateWaterBillInput): Promise<WaterBillDto>;
+  bulkCreateWaterBills(inputs: CreateWaterBillInput[]): Promise<WaterBillDto[]>;
+  payWaterBill(input: PayWaterBillInput): Promise<WaterBillDto>;
+  voidWaterBill(billId: number, reason: string): Promise<WaterBillDto>;
+  getWaterMonthlyReport(billingPeriod: string): Promise<WaterMonthlyReportDto>;
 }

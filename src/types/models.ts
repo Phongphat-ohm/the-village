@@ -376,12 +376,212 @@ export interface ConnectOnlineSyncInput {
   password: string;
 }
 
+export interface WaterTierRule {
+  from_unit: number;
+  to_unit: number | null;
+  rate_per_unit: number;
+}
+
+export interface WaterTierBreakdown {
+  label: string;
+  units: number;
+  rate_per_unit: number;
+  amount: number;
+}
+
+export interface WaterMeterSizeDto {
+  id: number;
+  uuid: string;
+  code: string;
+  label: string;
+  monthly_fee: number;
+  is_active: boolean;
+  updated_at: string;
+}
+
+export interface WaterMeterSizeInput {
+  id?: number | null;
+  code: string;
+  label: string;
+  monthly_fee: number;
+}
+
+export type WaterPricingMode = "flat_per_unit" | "fixed_monthly" | "tiered";
+
+export interface WaterRatePlanDto {
+  id: number;
+  uuid: string;
+  code: string;
+  name: string;
+  pricing_mode: WaterPricingMode;
+  flat_rate_per_unit: number;
+  fixed_monthly_amount: number;
+  min_charge: number;
+  tiers: WaterTierRule[];
+  description: string;
+  is_active: boolean;
+  updated_at: string;
+}
+
+export interface WaterRatePlanInput {
+  code: string;
+  name: string;
+  pricing_mode: WaterPricingMode;
+  flat_rate_per_unit: number;
+  fixed_monthly_amount: number;
+  min_charge: number;
+  tiers: WaterTierRule[];
+  description?: string;
+}
+
+export interface WaterMeterDto {
+  id: number;
+  uuid: string;
+  meter_code: string;
+  serial_no: string;
+  household_id: number;
+  household_code: string;
+  house_no: string;
+  zone_id: number;
+  zone_code: string;
+  zone_name: string;
+  head_full_name: string | null;
+  meter_size_id: number;
+  meter_size_code: string;
+  meter_size_label: string;
+  meter_monthly_fee: number;
+  rate_plan_id: number;
+  rate_plan_code: string;
+  rate_plan_name: string;
+  pricing_mode: WaterPricingMode;
+  last_reading: number;
+  status: "active" | "inactive" | "suspended";
+  installed_date: string | null;
+  note: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WaterMeterInput {
+  household_id: number;
+  meter_size_id: number;
+  rate_plan_id: number;
+  serial_no?: string;
+  initial_reading?: number;
+  installed_date?: string;
+  note?: string;
+}
+
+export interface ReplaceWaterMeterInput {
+  meter_id: number;
+  old_final_reading: number;
+  new_serial_no?: string;
+  new_initial_reading: number;
+  replaced_date: string;
+  reason: string;
+}
+
+export interface WaterMeterReplacementDto {
+  id: number;
+  uuid: string;
+  meter_id: number;
+  meter_code: string;
+  house_no: string;
+  old_serial_no: string;
+  old_final_reading: number;
+  new_serial_no: string;
+  new_initial_reading: number;
+  replaced_date: string;
+  reason: string;
+  recorded_by: string;
+  created_at: string;
+}
+
+export interface WaterBillDto {
+  id: number;
+  uuid: string;
+  bill_no: string;
+  meter_id: number;
+  meter_code: string;
+  household_id: number;
+  house_no_snapshot: string;
+  zone_name_snapshot: string;
+  owner_name_snapshot: string;
+  meter_size_snapshot: string;
+  rate_plan_name_snapshot: string;
+  billing_period: string;
+  reading_date: string;
+  prev_reading: number;
+  curr_reading: number;
+  is_rollover: boolean;
+  units_used: number;
+  water_charge: number;
+  maintenance_fee: number;
+  total_amount: number;
+  breakdown: WaterTierBreakdown[];
+  status: "unpaid" | "paid" | "voided";
+  payment_method: "cash" | "transfer" | null;
+  payment_ref: string | null;
+  paid_date: string | null;
+  paid_by: string | null;
+  void_reason: string | null;
+  voided_at: string | null;
+  voided_by: string | null;
+  note: string;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateWaterBillInput {
+  meter_id: number;
+  billing_period: string;
+  reading_date: string;
+  curr_reading: number;
+  is_rollover?: boolean;
+  dial_max?: number;
+  note?: string;
+}
+
+export interface PayWaterBillInput {
+  bill_id: number;
+  payment_method: "cash" | "transfer";
+  payment_ref?: string;
+  paid_date: string;
+}
+
+export interface WaterZoneSummaryDto {
+  zone_code: string;
+  zone_name: string;
+  bill_count: number;
+  total_units: number;
+  billed_amount: number;
+  paid_amount: number;
+  unpaid_amount: number;
+}
+
+export interface WaterMonthlyReportDto {
+  billing_period: string;
+  active_meters: number;
+  billed_meters: number;
+  paid_bills: number;
+  unpaid_bills: number;
+  voided_bills: number;
+  total_units: number;
+  total_billed: number;
+  total_paid: number;
+  total_unpaid: number;
+  by_zone: WaterZoneSummaryDto[];
+}
+
 export type AppTab =
   | "dashboard"
   | "households"
   | "residents"
   | "movements"
   | "certificates"
+  | "water_meters"
+  | "water_bills"
   | "reports"
   | "zones"
   | "access"

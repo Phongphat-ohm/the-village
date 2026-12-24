@@ -21,9 +21,27 @@ pub enum SyncDecision {
 
 pub fn policy_for_entity(entity_type: &str) -> ConflictPolicy {
     match entity_type {
-        "resident_movements" | "audit_logs" => ConflictPolicy::AppendOnly,
-        "certificates" => ConflictPolicy::StateMachine,
+        "resident_movements" | "audit_logs" | "water_meter_replacements" => {
+            ConflictPolicy::AppendOnly
+        }
+        "certificates" | "water_bills" => ConflictPolicy::StateMachine,
         _ => ConflictPolicy::LastWriteWins,
+    }
+}
+
+pub fn validate_water_bill_transition(from_status: &str, to_status: &str) -> CoreResult<()> {
+    match (from_status, to_status) {
+        ("unpaid", "paid") | ("unpaid", "voided") | ("paid", "voided") => Ok(()),
+        ("voided", _) => Err(CoreError::InvalidTransition(
+            "บิลค่าน้ำนี้ถูกยกเลิกไปแล้ว ไม่สามารถเปลี่ยนแปลงได้".into(),
+        )),
+        ("paid", "unpaid") => Err(CoreError::InvalidTransition(
+            "ใบเสร็จที่ชำระเงินแล้วไม่สามารถย้อนกลับเป็นรอชำระได้ (กรุณายกเลิกพร้อมเหตุผล)".into(),
+        )),
+        (a, b) if a == b => Ok(()),
+        (a, b) => Err(CoreError::InvalidTransition(format!(
+            "ไม่สามารถเปลี่ยนสถานะบิลค่าน้ำจาก {a} เป็น {b} ได้"
+        ))),
     }
 }
 

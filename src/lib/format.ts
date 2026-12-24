@@ -79,6 +79,60 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+export function formatCurrency(n: number | null | undefined): string {
+  if (n === null || n === undefined || Number.isNaN(n)) return "0.00";
+  return new Intl.NumberFormat("th-TH", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(n);
+}
+
+export function currentBillingPeriod(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+}
+
+export function formatThaiBillingPeriod(period: string | null | undefined): string {
+  if (!period || period.length < 7) return period || "-";
+  const year = Number(period.slice(0, 4));
+  const month = Number(period.slice(5, 7));
+  if (!year || month < 1 || month > 12) return period;
+  return `${THAI_MONTHS_FULL[month - 1]} ${year + 543}`;
+}
+
+export function thaiBahtText(amount: number): string {
+  if (!Number.isFinite(amount) || amount < 0) return "ศูนย์บาทถ้วน";
+  const digits = ["", "หนึ่ง", "สอง", "สาม", "สี่", "ห้า", "หก", "เจ็ด", "แปด", "เก้า"];
+  const positions = ["", "สิบ", "ร้อย", "พัน", "หมื่น", "แสน", "ล้าน"];
+
+  const readInt = (num: number): string => {
+    if (num === 0) return "";
+    if (num >= 1_000_000) {
+      return readInt(Math.floor(num / 1_000_000)) + "ล้าน" + readInt(num % 1_000_000);
+    }
+    const str = String(num);
+    const len = str.length;
+    let out = "";
+    for (let i = 0; i < len; i++) {
+      const d = Number(str[i]);
+      const pos = len - i - 1;
+      if (d === 0) continue;
+      if (pos === 1 && d === 1) out += "สิบ";
+      else if (pos === 1 && d === 2) out += "ยี่สิบ";
+      else if (pos === 0 && d === 1 && len > 1) out += "เอ็ด";
+      else out += digits[d] + positions[pos];
+    }
+    return out;
+  };
+
+  const totalSatang = Math.round(amount * 100);
+  const baht = Math.floor(totalSatang / 100);
+  const satang = totalSatang % 100;
+  const bahtText = baht === 0 ? "ศูนย์บาท" : `${readInt(baht)}บาท`;
+  const satangText = satang === 0 ? "ถ้วน" : `${readInt(satang)}สตางค์`;
+  return bahtText + satangText;
+}
+
 export function extractErrorMessage(err: unknown): string {
   if (typeof err === "string") return err;
   if (err && typeof err === "object" && "message" in err && typeof err.message === "string") {
