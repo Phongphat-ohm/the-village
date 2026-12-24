@@ -1,5 +1,8 @@
+name: thevillage
+
 services:
   postgres:
+    container_name: thevillage-postgres
     image: postgres:16-alpine
     profiles: ["local-db"]
     restart: unless-stopped
@@ -16,6 +19,7 @@ services:
       retries: 5
 
   api:
+    container_name: thevillage-api
     image: ${API_IMAGE:-ghcr.io/phongphat-ohm/the-village-api:latest}
     restart: unless-stopped
     env_file:
@@ -29,6 +33,7 @@ services:
       retries: 3
 
   web:
+    container_name: thevillage-web
     image: ${WEB_IMAGE:-ghcr.io/phongphat-ohm/the-village-web:latest}
     restart: unless-stopped
     depends_on:
@@ -41,6 +46,7 @@ services:
       retries: 3
 
   caddy:
+    container_name: thevillage-caddy
     image: caddy:2-alpine
     profiles: ["https"]
     restart: unless-stopped
@@ -57,6 +63,7 @@ services:
       - api
 
   cloudflared:
+    container_name: thevillage-tunnel
     image: cloudflare/cloudflared:latest
     profiles: ["tunnel"]
     restart: unless-stopped
@@ -65,6 +72,7 @@ services:
       - web
 
   auto-backup:
+    container_name: thevillage-backup
     image: postgres:16-alpine
     profiles: ["auto-backup"]
     restart: unless-stopped
