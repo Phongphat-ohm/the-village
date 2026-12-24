@@ -1,0 +1,23 @@
+[package]
+name = "the-village"
+version.workspace = true
+edition.workspace = true
+description = "The Village — ระบบบริหารจัดการหมู่บ้าน"
+
+[lib]
+name = "the_village_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+village-core = { path = "../crates/village-core" }
+chrono = { version = "0.4", features = ["serde"] }
+rusqlite = { version = "0.34", features = ["bundled", "backup"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+thiserror = "2"
+uuid = { version = "1", features = ["v7", "serde"] }

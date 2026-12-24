@@ -1,0 +1,375 @@
+use std::collections::HashSet;
+
+use argon2::{
+    password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString},
+    Argon2,
+};
+use rand_core::OsRng;
+use serde::{Deserialize, Serialize};
+
+use crate::error::{CoreError, CoreResult};
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PermissionDef {
+    pub key: &'static str,
+    pub group: &'static str,
+    pub group_label: &'static str,
+    pub label: &'static str,
+    pub description: &'static str,
+    pub default_village_head: bool,
+    pub default_registrar: bool,
+}
+
+pub const PERMISSIONS: &[PermissionDef] = &[
+    PermissionDef {
+        key: "dashboard.view",
+        group: "dashboard",
+        group_label: "ภาพรวมหมู่บ้าน",
+        label: "ดูหน้าภาพรวม (Dashboard)",
+        description: "เข้าดูหน้าหลัก สรุปจำนวนบ้านเลขที่ ประชากร และรายการเคลื่อนไหวล่าสุด",
+        default_village_head: true,
+        default_registrar: true,
+    },
+    PermissionDef {
+        key: "zones.view",
+        group: "zones",
+        group_label: "ข้อมูลคุ้ม / โซน",
+        label: "ดูทะเบียนคุ้ม/โซน",
+        description: "ดูรายชื่อคุ้มและโซนภายในหมู่บ้าน",
+        default_village_head: true,
+        default_registrar: true,
+    },
+    PermissionDef {
+        key: "zones.manage",
+        group: "zones",
+        group_label: "ข้อมูลคุ้ม / โซน",
+        label: "เพิ่ม/แก้ไข/ปิดใช้งานคุ้ม",
+        description: "จัดการข้อมูลคุ้มและหัวหน้าคุ้ม",
+        default_village_head: true,
+        default_registrar: true,
+    },
+    PermissionDef {
+        key: "households.view",
+        group: "households",
+        group_label: "ทะเบียนบ้านเลขที่",
+        label: "ดูทะเบียนบ้านเลขที่",
+        description: "ค้นหาและดูรายละเอียดครัวเรือนและสมาชิกในบ้าน",
+        default_village_head: true,
+        default_registrar: true,
+    },
+    PermissionDef {
+        key: "households.create",
+        group: "households",
+        group_label: "ทะเบียนบ้านเลขที่",
+        label: "เพิ่มบ้านเลขที่ใหม่",
+        description: "ลงทะเบียนบ้านเลขที่และครัวเรือนใหม่",
+        default_village_head: false,
+        default_registrar: true,
+    },
+    PermissionDef {
+        key: "households.edit",
+        group: "households",
+        group_label: "ทะเบียนบ้านเลขที่",
+        label: "แก้ไขข้อมูลบ้านเลขที่",
+        description: "แก้ไขที่อยู่ คุ้ม และรายละเอียดของครัวเรือน",
+        default_village_head: false,
+        default_registrar: true,
+    },
+    PermissionDef {
+        key: "households.deactivate",
+        group: "households",
+        group_label: "ทะเบียนบ้านเลขที่",
+        label: "ปิด/เปิดใช้งานบ้านเลขที่",
+        description: "ระงับหรือเปิดใช้งานบ้านเลขที่ที่ไม่มีผู้อาศัย",
+        default_village_head: true,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "residents.view",
+        group: "residents",
+        group_label: "ทะเบียนประชากร",
+        label: "ดูทะเบียนประชากร",
+        description: "ค้นหาและดูรายชื่อลูกบ้าน (ปิดบังเลขบัตรประชาชนตาม PDPA)",
+        default_village_head: true,
+        default_registrar: true,
+    },
+    PermissionDef {
+        key: "residents.view_national_id",
+        group: "residents",
+        group_label: "ทะเบียนประชากร",
+        label: "ดูเลขบัตรประชาชนเต็ม (PDPA)",
+        description: "เปิดดูเลขบัตรประชาชน 13 หลักแบบไม่ปิดบังในตารางและรายงานส่งออก",
+        default_village_head: true,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "residents.create",
+        group: "residents",
+        group_label: "ทะเบียนประชากร",
+        label: "เพิ่มข้อมูลลูกบ้านใหม่",
+        description: "ลงทะเบียนประชากรเข้าครัวเรือน",
+        default_village_head: false,
+        default_registrar: true,
+    },
+    PermissionDef {
+        key: "residents.edit",
+        group: "residents",
+        group_label: "ทะเบียนประชากร",
+        label: "แก้ไขข้อมูลลูกบ้าน",
+        description: "แก้ไขชื่อ วันเกิด อาชีพ และสถานะกลุ่มเปราะบาง",
+        default_village_head: false,
+        default_registrar: true,
+    },
+    PermissionDef {
+        key: "residents.move",
+        group: "residents",
+        group_label: "ทะเบียนประชากร",
+        label: "บันทึกย้ายเข้า-ย้ายออก / เปลี่ยนเจ้าบ้าน",
+        description: "ย้ายบ้านเลขที่ ย้ายออก แจ้งเสียชีวิต หรือเปลี่ยนเจ้าบ้าน",
+        default_village_head: true,
+        default_registrar: true,
+    },
+    PermissionDef {
+        key: "movements.view",
+        group: "movements",
+        group_label: "ประวัติย้ายเข้า-ย้ายออก",
+        label: "ดูประวัติการเคลื่อนไหวประชากร",
+        description: "ดูรายการย้ายเข้า ย้ายออก และเปลี่ยนเจ้าบ้านย้อนหลัง",
+        default_village_head: true,
+        default_registrar: true,
+    },
+    PermissionDef {
+        key: "certificates.view",
+        group: "certificates",
+        group_label: "หนังสือรับรอง",
+        label: "ดูทะเบียนหนังสือรับรอง",
+        description: "ค้นหาและเปิดดูไฟล์ PDF ใบทะเบียนครัวเรือนและหนังสือรับรอง",
+        default_village_head: true,
+        default_registrar: true,
+    },
+    PermissionDef {
+        key: "certificates.issue",
+        group: "certificates",
+        group_label: "หนังสือรับรอง",
+        label: "ออกหนังสือรับรองลูกบ้าน",
+        description: "ออกเลขที่หนังสือรับรองและพิมพ์เอกสาร PDF",
+        default_village_head: true,
+        default_registrar: true,
+    },
+    PermissionDef {
+        key: "certificates.void",
+        group: "certificates",
+        group_label: "หนังสือรับรอง",
+        label: "ยกเลิกหนังสือรับรอง",
+        description: "ยกเลิกหนังสือรับรองที่ออกไปแล้วพร้อมระบุเหตุผล",
+        default_village_head: true,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "reports.view",
+        group: "reports",
+        group_label: "รายงานและส่งออก",
+        label: "ดูกราฟและสถิติประชากร",
+        description: "ดูสถิติแยกตามคุ้ม ช่วงอายุ เพศ และกลุ่มเปราะบาง",
+        default_village_head: true,
+        default_registrar: true,
+    },
+    PermissionDef {
+        key: "reports.export",
+        group: "reports",
+        group_label: "รายงานและส่งออก",
+        label: "ส่งออกไฟล์ Excel / CSV",
+        description: "ส่งออกทะเบียนบ้านและทะเบียนประชากรเป็นไฟล์ .xlsx / .csv",
+        default_village_head: true,
+        default_registrar: true,
+    },
+    PermissionDef {
+        key: "settings.general",
+        group: "settings",
+        group_label: "ตั้งค่าและระบบ",
+        label: "ตั้งค่าข้อมูลหมู่บ้านและผู้ลงนาม",
+        description: "แก้ไขชื่อหมู่บ้าน หมู่ที่ ที่อยู่ และชื่อผู้ใหญ่บ้านผู้ลงนามเอกสาร",
+        default_village_head: true,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "settings.users",
+        group: "settings",
+        group_label: "ตั้งค่าและระบบ",
+        label: "จัดการผู้ใช้งาน",
+        description: "สร้าง/แก้ไขบัญชีผู้ใช้ รีเซ็ตรหัสผ่าน และกำหนดสิทธิ์รายบุคคล",
+        default_village_head: false,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "settings.roles",
+        group: "settings",
+        group_label: "ตั้งค่าและระบบ",
+        label: "จัดการบทบาทและสิทธิ์ (Roles)",
+        description: "สร้าง แก้ไข หรือลบบทบาทและตารางสิทธิ์การใช้งาน",
+        default_village_head: false,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "settings.audit",
+        group: "settings",
+        group_label: "ตั้งค่าและระบบ",
+        label: "ดูประวัติการใช้งาน (Audit & Error Log)",
+        description: "ตรวจสอบประวัติการเปลี่ยนแปลงข้อมูลและบันทึกข้อผิดพลาดระบบ",
+        default_village_head: true,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "settings.backup",
+        group: "settings",
+        group_label: "ตั้งค่าและระบบ",
+        label: "สำรองและกู้คืนฐานข้อมูล",
+        description: "สั่งสำรองข้อมูลด้วยตนเองและกู้คืนไฟล์ฐานข้อมูล .db",
+        default_village_head: false,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "settings.sync",
+        group: "settings",
+        group_label: "ตั้งค่าและระบบ",
+        label: "ตั้งค่า Cloud Sync และแก้ข้อขัดแย้ง",
+        description: "เชื่อมต่อ Cloud Server ซิงค์ข้อมูล และจัดการคิวข้อขัดแย้ง",
+        default_village_head: false,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "settings.reset",
+        group: "settings",
+        group_label: "ตั้งค่าและระบบ",
+        label: "ล้างข้อมูลระบบ (Reset)",
+        description: "สิทธิ์ขั้นสูงสำหรับล้างข้อมูลปฏิบัติการหรือรีเซ็ตระบบ",
+        default_village_head: false,
+        default_registrar: false,
+    },
+];
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SessionUser {
+    pub id: i64,
+    pub uuid: String,
+    pub username: String,
+    pub full_name: String,
+    pub role_id: i64,
+    pub role_code: String,
+    pub role_name: String,
+    pub is_super_admin: bool,
+    pub must_change_password: bool,
+    pub permissions: Vec<String>,
+}
+
+impl SessionUser {
+    pub fn has_permission(&self, key: &str) -> bool {
+        self.is_super_admin || self.permissions.iter().any(|p| p == key)
+    }
+
+    pub fn has_any_permission(&self, keys: &[&str]) -> bool {
+        self.is_super_admin || keys.iter().any(|k| self.has_permission(k))
+    }
+}
+
+pub fn hash_password(password: &str) -> CoreResult<String> {
+    if password.len() < 6 {
+        return Err(CoreError::Validation(
+            "รหัสผ่านต้องมีความยาวอย่างน้อย 6 ตัวอักษร".into(),
+        ));
+    }
+    let salt = SaltString::generate(&mut OsRng);
+    let argon2 = Argon2::default();
+    argon2
+        .hash_password(password.as_bytes(), &salt)
+        .map(|h| h.to_string())
+        .map_err(|e| CoreError::Internal(format!("ไม่สามารถเข้ารหัสรหัสผ่านได้: {e}")))
+}
+
+pub fn verify_password(password: &str, password_hash: &str) -> bool {
+    let Ok(parsed) = PasswordHash::new(password_hash) else {
+        return false;
+    };
+    Argon2::default()
+        .verify_password(password.as_bytes(), &parsed)
+        .is_ok()
+}
+
+pub fn all_permission_keys() -> Vec<&'static str> {
+    PERMISSIONS.iter().map(|p| p.key).collect()
+}
+
+pub fn default_village_head_permissions() -> Vec<&'static str> {
+    PERMISSIONS
+        .iter()
+        .filter(|p| p.default_village_head)
+        .map(|p| p.key)
+        .collect()
+}
+
+pub fn default_registrar_permissions() -> Vec<&'static str> {
+    PERMISSIONS
+        .iter()
+        .filter(|p| p.default_registrar)
+        .map(|p| p.key)
+        .collect()
+}
+
+pub fn validate_permission_keys(keys: &[String]) -> CoreResult<()> {
+    let valid: HashSet<&str> = PERMISSIONS.iter().map(|p| p.key).collect();
+    for k in keys {
+        if !valid.contains(k.as_str()) {
+            return Err(CoreError::Validation(format!(
+                "ไม่พบสิทธิ์การใช้งานที่ระบุ: {k}"
+            )));
+        }
+    }
+    Ok(())
+}
+
+pub fn ensure_not_escalating(
+    actor_is_super_admin: bool,
+    actor_permissions: &[String],
+    target_granted_permissions: &[String],
+) -> CoreResult<()> {
+    if actor_is_super_admin {
+        return Ok(());
+    }
+    let held: HashSet<&str> = actor_permissions.iter().map(String::as_str).collect();
+    for perm in target_granted_permissions {
+        if !held.contains(perm.as_str()) {
+            return Err(CoreError::Forbidden(format!(
+                "ไม่สามารถมอบสิทธิ์ที่ตนเองไม่มีได้ ({perm})"
+            )));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn argon2_hash_and_verify_roundtrip() {
+        let hash = hash_password("SecurePass2569!").unwrap();
+        assert!(verify_password("SecurePass2569!", &hash));
+        assert!(!verify_password("WrongPass!", &hash));
+    }
+
+    #[test]
+    fn reject_short_password() {
+        assert!(hash_password("12345").is_err());
+    }
+
+    #[test]
+    fn validate_permissions_and_escalation_guard() {
+        assert!(validate_permission_keys(&["residents.view".into()]).is_ok());
+        assert!(validate_permission_keys(&["unknown.perm".into()]).is_err());
+
+        let actor_perms = vec!["residents.view".into(), "households.view".into()];
+        assert!(ensure_not_escalating(false, &actor_perms, &["residents.view".into()]).is_ok());
+        assert!(ensure_not_escalating(false, &actor_perms, &["settings.reset".into()]).is_err());
+        assert!(ensure_not_escalating(true, &[], &["settings.reset".into()]).is_ok());
+    }
+}

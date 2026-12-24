@@ -1,0 +1,41 @@
+import { isTauriRuntime } from "./transport/runtime";
+import { tauriTransport } from "./transport/tauriTransport";
+import type { ApiTransport } from "./transport/types";
+
+// Phase 6 will add HttpApiTransport for Browser Web View (`pnpm build:web`).
+const fallbackWebTransport: ApiTransport = {
+  getSetupStatus: async () => ({
+    is_initialized: true,
+    village_name: "The Village (Web Preview)",
+    app_version: "0.1.0",
+  }),
+  getPublicBranding: async () => ({
+    village_name: "The Village",
+    moo_no: "",
+    subdistrict: "",
+    district: "",
+    province: "",
+  }),
+  getPublicSyncStatus: async () => ({
+    mode: "offline",
+    state: "offline",
+    station_code: "WEB",
+    pending_count: 0,
+    conflict_count: 0,
+    last_sync_at: null,
+    last_error: null,
+  }),
+  completeInitialSetup: async () => {
+    throw new Error("กรุณาเชื่อมต่อ Cloud Server ในเฟส 6 สำหรับโหมด Web View");
+  },
+  login: async () => {
+    throw new Error("กรุณาเชื่อมต่อ Cloud Server ในเฟส 6 สำหรับโหมด Web View");
+  },
+  logout: async () => {},
+  getCurrentUser: async () => null,
+  changePassword: async () => {
+    throw new Error("ไม่สามารถเปลี่ยนรหัสผ่านในโหมด Web Preview ได้");
+  },
+};
+
+export const api: ApiTransport = isTauriRuntime() ? tauriTransport : fallbackWebTransport;

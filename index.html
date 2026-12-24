@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>The Village — ระบบบริหารจัดการหมู่บ้าน</title>
+    <style>
+      html, body {
+        margin: 0;
+        padding: 0;
+        background-color: #f8fafc;
+        color: #0f172a;
+        overflow: hidden;
+        font-family: "IBM Plex Sans Thai", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      #app-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+      }
+      #app-splash .splash-logo {
+        width: 64px;
+        height: 64px;
+        border-radius: 18px;
+        background: linear-gradient(135deg, #1d4ed8 0%, #1e3a8a 100%);
+        color: #ffffff;
+        display: grid;
+        place-items: center;
+        font-size: 24px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        filter: drop-shadow(0 6px 14px rgba(29, 78, 216, 0.22));
+        user-select: none;
+        -webkit-user-drag: none;
+      }
+      #app-splash .splash-title {
+        font-size: 20px;
+        font-weight: 700;
+        color: #0f172a;
+      }
+      #app-splash .splash-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        color: #475569;
+      }
+      #app-splash .splash-spinner {
+        width: 14px;
+        height: 14px;
+        border-radius: 9999px;
+        border: 2px solid #cbd5e1;
+        border-top-color: #1d4ed8;
+        animation: village-spin 0.75s linear infinite;
+      }
+      @keyframes village-spin {
+        to { transform: rotate(360deg); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #app-splash .splash-spinner { animation: none; }
+      }
+    </style>
+  </head>
+  <body class="bg-[#f8fafc] text-slate-900 antialiased selection:bg-blue-200 selection:text-slate-900">
+    <div id="root">
+      <div id="app-splash" role="status" aria-live="polite">
+        <div class="splash-logo">TV</div>
+        <div class="splash-title">The Village</div>
+        <div class="splash-row">
+          <span class="splash-spinner" aria-hidden="true"></span>
+          <span>กำลังเตรียมระบบบริหารจัดการหมู่บ้าน...</span>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

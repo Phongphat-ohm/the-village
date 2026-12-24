@@ -1,0 +1,223 @@
+import { useCallback, useEffect, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { Menu } from "lucide-react";
+import type {
+  AppTab,
+  PublicBranding,
+  PublicSyncStatus,
+  SessionUser,
+  SetupStatus,
+} from "./types/models";
+import { api } from "./lib/api";
+import { canAccessTab } from "./lib/permissions";
+import { isTauriRuntime, useCapabilities } from "./lib/transport/runtime";
+import { swal } from "./lib/swal";
+import { AppLogo } from "./components/AppLogo";
+import { Spinner } from "./components/Loading";
+import { Sidebar } from "./components/Sidebar";
+import { SyncStatusBar } from "./components/SyncStatusBar";
+import { TitleBar } from "./components/TitleBar";
+import { ForceChangePasswordPage } from "./pages/ForceChangePasswordPage";
+import { LoginPage } from "./pages/LoginPage";
+import { SetupWizardPage } from "./pages/SetupWizardPage";
+
+const SHORTCUT_TABS: Record<string, AppTab> = {
+  "1": "dashboard",
+  "2": "households",
+  "3": "residents",
+  "4": "movements",
+  "5": "certificates",
+  "6": "reports",
+  "7": "zones",
+  "8": "access",
+  "9": "settings",
+};
+
+const TAB_LABELS: Record<AppTab, string> = {
+  dashboard: "ภาพรวมหมู่บ้าน (Dashboard)",
+  households: "ทะเบียนบ้านเลขที่",
+  residents: "ทะเบียนประชากร",
+  movements: "ประวัติย้ายเข้า-ย้ายออก",
+  certificates: "หนังสือรับรอง",
+  reports: "รายงานและส่งออก",
+  zones: "ข้อมูลคุ้ม / โซน",
+  access: "ผู้ใช้และสิทธิ์ (RBAC)",
+  settings: "ตั้งค่าระบบ",
+};
+
+export default function App() {
+  const caps = useCapabilities();
+  const [booting, setBooting] = useState(true);
+  const [setupStatus, setSetupStatus] = useState<SetupStatus | null>(null);
+  const [branding, setBranding] = useState<PublicBranding | null>(null);
+  const [syncStatus, setSyncStatus] = useState<PublicSyncStatus | null>(null);
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [activeTab, setActiveTab] = useState<AppTab>("dashboard");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const loadBootData = useCallback(async () => {
+    try {
+      const [status, brand, sync, curUser] = await Promise.all([
+        api.getSetupStatus(),
+        api.getPublicBranding(),
+        api.getPublicSyncStatus(),
+        api.getCurrentUser(),
+      ]);
+      setSetupStatus(status);
+      setBranding(brand);
+      setSyncStatus(sync);
+      setUser(curUser);
+    } finally {
+      setBooting(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isTauriRuntime()) {
+      getCurrentWindow().show().catch(() => {});
+    }
+    loadBootData();
+  }, [loadBootData]);
+
+  // Global Alt+1..9 tab shortcuts
+  useEffect(() => {
+    if (!user || user.must_change_password) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && SHORTCUT_TABS[e.key]) {
+        const targetTab = SHORTCUT_TABS[e.key];
+        if (canAccessTab(user, targetTab)) {
+          e.preventDefault();
+          setActiveTab(targetTab);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [user]);
+
+  async function handleLogout() {
+    const ok = await swal.confirm({
+      title: "ออกจากระบบ?",
+      text: "คุณต้องการออกจากระบบใช่หรือไม่",
+      confirmText: "ออกจากระบบ",
+    });
+    if (!ok) return;
+    await api.logout();
+    setUser(null);
+    setActiveTab("dashboard");
+  }
+
+  const orgName = branding?.village_name || setupStatus?.village_name || "The Village";
+
+  if (booting) {
+    return (
+      <div className="flex h-screen flex-col overflow-hidden bg-[#f8fafc]">
+        <TitleBar />
+        <div className="flex flex-1 flex-col items-center justify-center gap-3">
+          <AppLogo size={64} />
+          <div className="text-lg font-bold text-slate-900">The Village</div>
+          <div className="flex items-center gap-2 text-xs text-slate-600">
+            <Spinner className="h-4 w-4 text-blue-700" />
+            <span>กำลังเชื่อมต่อฐานข้อมูลหมู่บ้าน...</span>
+          </div>
+        </div>
+        <SyncStatusBar status={syncStatus} showSyncButton={false} />
+      </div>
+    );
+  }
+
+  if (setupStatus && !setupStatus.is_initialized) {
+    return (
+      <SetupWizardPage
+        syncStatus={syncStatus}
+        onComplete={(newUser) => {
+          setUser(newUser);
+          loadBootData();
+        }}
+      />
+    );
+  }
+
+  if (!user) {
+    return (
+      <LoginPage
+        branding={branding}
+        syncStatus={syncStatus}
+        onLogin={(loggedIn) => setUser(loggedIn)}
+      />
+    );
+  }
+
+  if (user.must_change_password) {
+    return (
+      <ForceChangePasswordPage
+        user={user}
+        orgName={orgName}
+        syncStatus={syncStatus}
+        onUpdated={(updated) => setUser(updated)}
+        onLogout={handleLogout}
+      />
+    );
+  }
+
+  return (
+    <div className="flex h-dvh flex-col overflow-hidden bg-[#f8fafc]">
+      <TitleBar orgName={orgName} user={user} />
+
+      {/* Mobile Header */}
+      <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200/90 bg-[#f1f5f9] px-3 lg:hidden">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(true)}
+            aria-label="เปิดเมนู"
+            className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-700 hover:bg-slate-200/70"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+          <AppLogo size={28} />
+          <div className="min-w-0">
+            <div className="truncate text-sm font-bold text-slate-900">{orgName}</div>
+            <div className="truncate text-[11px] text-slate-600">{user.full_name}</div>
+          </div>
+        </div>
+        {caps.readOnlyMode && (
+          <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-800">
+            อ่านอย่างเดียว
+          </span>
+        )}
+      </header>
+
+      {/* Main Layout */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <Sidebar
+          activeTab={activeTab}
+          onSelectTab={setActiveTab}
+          user={user}
+          orgName={orgName}
+          onLogout={handleLogout}
+          mobileOpen={mobileMenuOpen}
+          onCloseMobile={() => setMobileMenuOpen(false)}
+        />
+
+        <main className="min-w-0 flex-1 overflow-y-auto p-4 sm:p-6">
+          <div className="mx-auto max-w-7xl">
+            <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
+              <h1 className="text-lg font-bold text-slate-900">{TAB_LABELS[activeTab]}</h1>
+              <p className="mt-1 text-sm text-slate-600">
+                โครงสร้างพื้นฐาน Phase 1 พร้อมใช้งานแล้ว — โมดูลนี้จะถูกเติมเต็มในเฟสถัดไปตามแผนใน plans.html
+              </p>
+            </div>
+          </div>
+        </main>
+      </div>
+
+      <SyncStatusBar
+        status={syncStatus}
+        canOpenSettings={user.is_super_admin || user.permissions.includes("settings.sync")}
+        onOpenSyncSettings={() => setActiveTab("settings")}
+        onOpenConflicts={() => setActiveTab("settings")}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,177 @@
+export interface SessionUser {
+  id: number;
+  uuid: string;
+  username: string;
+  full_name: string;
+  role_id: number;
+  role_code: string;
+  role_name: string;
+  is_super_admin: boolean;
+  must_change_password: boolean;
+  permissions: string[];
+}
+
+export interface SetupStatus {
+  is_initialized: boolean;
+  village_name: string;
+  app_version: string;
+}
+
+export interface PublicBranding {
+  village_name: string;
+  moo_no: string;
+  subdistrict: string;
+  district: string;
+  province: string;
+}
+
+export interface PublicSyncStatus {
+  mode: "offline" | "online" | string;
+  state: "offline" | "syncing" | "online" | "error" | string;
+  station_code: string;
+  pending_count: number;
+  conflict_count: number;
+  last_sync_at: string | null;
+  last_error: string | null;
+}
+
+export interface VillageSettings {
+  village_name: string;
+  moo_no: string;
+  subdistrict: string;
+  district: string;
+  province: string;
+  postal_code: string;
+  phone: string;
+  head_name: string;
+  head_title: string;
+  cert_prefix: string;
+}
+
+export interface InitialSetupInput {
+  village_name: string;
+  moo_no: string;
+  subdistrict: string;
+  district: string;
+  province: string;
+  head_name: string;
+  admin_username: string;
+  admin_full_name: string;
+  admin_password: string;
+  cert_prefix?: string;
+  first_zone_code?: string;
+  first_zone_name?: string;
+}
+
+export interface ZoneDto {
+  id: number;
+  uuid: string;
+  code: string;
+  name: string;
+  leader_name: string;
+  description: string;
+  is_active: boolean;
+  household_count: number;
+  resident_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface HouseholdDto {
+  id: number;
+  uuid: string;
+  household_code: string;
+  house_no: string;
+  zone_id: number;
+  zone_code: string;
+  zone_name: string;
+  house_type: "owned" | "rented" | "official" | "other";
+  address_detail: string;
+  phone: string;
+  note: string;
+  is_active: boolean;
+  head_resident_id: number | null;
+  head_full_name: string | null;
+  active_resident_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ResidentDto {
+  id: number;
+  uuid: string;
+  resident_code: string;
+  household_id: number;
+  household_code: string;
+  house_no: string;
+  zone_id: number;
+  zone_name: string;
+  title_name: string;
+  first_name: string;
+  last_name: string;
+  full_name: string;
+  national_id_display: string;
+  national_id_masked: boolean;
+  has_national_id: boolean;
+  gender: "male" | "female" | "other";
+  birth_date: string | null;
+  age_years: number | null;
+  relation_to_head: "head" | "spouse" | "child" | "parent" | "relative" | "other";
+  status: "active" | "moved_out" | "deceased";
+  phone: string;
+  occupation: string;
+  vulnerability_flags: string[];
+  moved_in_date: string | null;
+  moved_out_date: string | null;
+  note: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MovementDto {
+  id: number;
+  uuid: string;
+  resident_id: number;
+  resident_name_snapshot: string;
+  movement_type: "move_in" | "move_out" | "transfer_house" | "change_head" | "deceased" | "status_change";
+  from_household_id: number | null;
+  from_house_no_snapshot: string | null;
+  to_household_id: number | null;
+  to_house_no_snapshot: string | null;
+  effective_date: string;
+  reason: string;
+  recorded_by: string;
+  created_at: string;
+}
+
+export interface CertificateDto {
+  id: number;
+  uuid: string;
+  cert_no: string;
+  cert_type: "residency" | "household_record";
+  resident_id: number | null;
+  household_id: number;
+  resident_name_snapshot: string | null;
+  house_no_snapshot: string;
+  purpose: string;
+  issued_date: string;
+  signer_name_snapshot: string;
+  signer_title_snapshot: string;
+  status: "issued" | "voided";
+  void_reason: string | null;
+  voided_at: string | null;
+  voided_by: string | null;
+  created_by: string;
+  created_at: string;
+}
+
+export type AppTab =
+  | "dashboard"
+  | "households"
+  | "residents"
+  | "movements"
+  | "certificates"
+  | "reports"
+  | "zones"
+  | "access"
+  | "settings";

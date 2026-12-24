@@ -1,0 +1,48 @@
+pub mod commands;
+pub mod db;
+pub mod error;
+pub mod security;
+pub mod state;
+
+use tauri::Manager;
+
+use crate::db::{ensure_daily_backup, open_connection, AppPaths};
+use crate::state::AppState;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let base_dir = app
+                .path()
+                .app_local_data_dir()
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+            let paths = AppPaths::from_base_dir(base_dir)
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+            let conn = open_connection(&paths.db_file)
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+
+            // Daily online backup in background thread
+            let db_file = paths.db_file.clone();
+            let backups_dir = paths.backups_dir.clone();
+            std::thread::spawn(move || {
+                let _ = ensure_daily_backup(&db_file, &backups_dir);
+            });
+
+            app.manage(AppState::new(conn, paths));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::setup_cmd::get_setup_status,
+            commands::setup_cmd::get_public_branding,
+            commands::setup_cmd::get_public_sync_status,
+            commands::setup_cmd::complete_initial_setup,
+            commands::auth_cmd::login,
+            commands::auth_cmd::logout,
+            commands::auth_cmd::get_current_user,
+            commands::auth_cmd::change_password,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running The Village desktop application");
+}
