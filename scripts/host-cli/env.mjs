@@ -88,6 +88,7 @@ export function serializeEnv(config) {
     "BIND_ADDR",
     "RUN_MIGRATIONS",
     "WEB_WRITE_ENABLED",
+    "PUBLIC_BASE_URL",
     "LOG_FORMAT",
     "RUST_LOG",
     "AUTO_BACKUP_ENABLED",

@@ -1,9 +1,69 @@
 import * as p from "@clack/prompts";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { execSync, spawn, spawnSync } from "node:child_process";
 
 import { buildComposeArgs, REQUIRED_FILES } from "./env.mjs";
+
+const MIN_NODE_MAJOR = 18;
+const REC_NODE_MAJOR = 20;
+const MIN_CPU = 1;
+const REC_CPU = 2;
+const MIN_RAM_GB = 1.5;
+const REC_RAM_GB = 2.0;
+const MIN_DISK_GB = 5;
+const REC_DISK_GB = 10;
+
+function getFreeDiskGb(targetPath = process.cwd()) {
+  try {
+    if (typeof fs.statfsSync === "function") {
+      const s = fs.statfsSync(targetPath);
+      return Number(((s.bavail * s.bsize) / (1024 ** 3)).toFixed(1));
+    }
+  } catch {
+    // ignore on unsupported environments
+  }
+  return null;
+}
+
+function tryInstallTool(kind) {
+  if (kind === "docker") {
+    if (process.platform === "win32") {
+      if (!commandExists("winget --version")) return false;
+      const r = spawnSync(
+        "winget",
+        ["install", "--id", "Docker.DockerDesktop", "-e", "--source", "winget", "--accept-package-agreements", "--accept-source-agreements"],
+        { stdio: "inherit" }
+      );
+      return r.status === 0;
+    }
+    if (process.platform === "darwin") {
+      if (!commandExists("brew --version")) return false;
+      const r = spawnSync("brew", ["install", "--cask", "docker"], { stdio: "inherit" });
+      return r.status === 0;
+    }
+    if (process.platform === "linux") {
+      const r = spawnSync("sh", ["-c", "curl -fsSL https://get.docker.com | sudo sh"], { stdio: "inherit" });
+      return r.status === 0;
+    }
+  }
+  if (kind === "git") {
+    if (process.platform === "win32" && commandExists("winget --version")) {
+      const r = spawnSync(
+        "winget",
+        ["install", "--id", "Git.Git", "-e", "--source", "winget", "--accept-package-agreements", "--accept-source-agreements"],
+        { stdio: "inherit" }
+      );
+      return r.status === 0;
+    }
+    if (process.platform === "linux" && commandExists("apt-get --version")) {
+      const r = spawnSync("sh", ["-c", "sudo apt-get update -y && sudo apt-get install -y git"], { stdio: "inherit" });
+      return r.status === 0;
+    }
+  }
+  return false;
+}
 
 export function commandExists(cmd) {
   try {
@@ -49,25 +109,117 @@ export function tryStartDockerDesktop() {
 }
 
 export async function runSystemPreflight() {
+  const report = [];
+  let warnings = 0;
+  let errors = 0;
+
+  // 1. Hardware & Node.js minimum requirements
   const nodeMajor = Number(process.versions.node.split(".")[0]);
-  if (nodeMajor < 18) {
-    p.log.error(`ต้องการ Node.js >= 18 (ปัจจุบันคือ v${process.versions.node})`);
-    return false;
+  if (nodeMajor >= REC_NODE_MAJOR) {
+    report.push(`[OK]   Node.js v${process.versions.node} (แนะนำ >= ${REC_NODE_MAJOR})`);
+  } else if (nodeMajor >= MIN_NODE_MAJOR) {
+    report.push(`[WARN] Node.js v${process.versions.node} (ผ่านขั้นต่ำ ${MIN_NODE_MAJOR}, แนะนำ >= ${REC_NODE_MAJOR} LTS)`);
+    warnings++;
+  } else {
+    report.push(`[FAIL] Node.js v${process.versions.node} (ต้องการ >= ${MIN_NODE_MAJOR})`);
+    errors++;
   }
 
-  const missing = REQUIRED_FILES.filter((f) => !fs.existsSync(f));
-  if (missing.length > 0) {
-    p.log.error(`ไม่พบไฟล์ deploy ที่จำเป็น:\n  - ${missing.join("\n  - ")}`);
-    return false;
+  const cpuCores = os.cpus()?.length || 1;
+  if (cpuCores >= REC_CPU) {
+    report.push(`[OK]   CPU: ${cpuCores} cores (แนะนำ >= ${REC_CPU})`);
+  } else if (cpuCores >= MIN_CPU) {
+    report.push(`[WARN] CPU: ${cpuCores} core (ผ่านขั้นต่ำ ${MIN_CPU}, แนะนำ >= ${REC_CPU} cores)`);
+    warnings++;
+  } else {
+    report.push(`[FAIL] CPU: ${cpuCores} core (ต่ำกว่าขั้นต่ำ ${MIN_CPU})`);
+    errors++;
   }
 
-  if (!commandExists("docker --version")) {
-    p.log.error("ไม่พบ Docker CLI กรุณาติดตั้ง Docker Desktop / Docker Engine ก่อนใช้งาน");
-    return false;
+  const ramGb = Number((os.totalmem() / (1024 ** 3)).toFixed(2));
+  if (ramGb >= REC_RAM_GB) {
+    report.push(`[OK]   RAM: ${ramGb} GB (แนะนำ >= ${REC_RAM_GB} GB)`);
+  } else if (ramGb >= MIN_RAM_GB) {
+    report.push(`[WARN] RAM: ${ramGb} GB (ผ่านขั้นต่ำ ${MIN_RAM_GB} GB, แนะนำ >= ${REC_RAM_GB} GB)`);
+    warnings++;
+  } else {
+    report.push(`[WARN] RAM: ${ramGb} GB (ต่ำกว่าขั้นต่ำ ${MIN_RAM_GB} GB — อาจช้าขณะ build/backup)`);
+    warnings++;
   }
 
-  if (!commandExists("docker compose version")) {
-    p.log.error("ไม่พบ Docker Compose v2 กรุณาอัปเดต Docker");
+  const diskGb = getFreeDiskGb(process.cwd());
+  if (diskGb !== null) {
+    if (diskGb >= REC_DISK_GB) {
+      report.push(`[OK]   Disk ว่าง: ${diskGb} GB (แนะนำ >= ${REC_DISK_GB} GB)`);
+    } else if (diskGb >= MIN_DISK_GB) {
+      report.push(`[WARN] Disk ว่าง: ${diskGb} GB (ผ่านขั้นต่ำ ${MIN_DISK_GB} GB, แนะนำ >= ${REC_DISK_GB} GB)`);
+      warnings++;
+    } else {
+      report.push(`[FAIL] Disk ว่าง: ${diskGb} GB (ต่ำกว่าขั้นต่ำ ${MIN_DISK_GB} GB)`);
+      errors++;
+    }
+  }
+
+  // 2. Deploy files check
+  const missingFiles = REQUIRED_FILES.filter((f) => !fs.existsSync(f));
+  if (missingFiles.length > 0) {
+    report.push(`[FAIL] ไม่พบไฟล์ deploy ที่จำเป็น: ${missingFiles.join(", ")}`);
+    errors++;
+  } else {
+    report.push(`[OK]   ไฟล์ deploy ครบทั้ง ${REQUIRED_FILES.length} ไฟล์`);
+  }
+
+  // 3. Git (optional warning + offer auto-install)
+  if (commandExists("git --version")) {
+    report.push("[OK]   Git พร้อมใช้งาน");
+  } else {
+    report.push("[WARN] ไม่พบ Git (จำเป็นเฉพาะตอนดึงอัปเดตโค้ด)");
+    warnings++;
+  }
+
+  // 4. Docker CLI & Compose v2
+  const hasDocker = commandExists("docker --version");
+  if (hasDocker) {
+    report.push("[OK]   Docker CLI พร้อมใช้งาน");
+  } else {
+    report.push("[FAIL] ไม่พบ Docker CLI");
+    errors++;
+  }
+
+  const hasCompose = hasDocker && commandExists("docker compose version");
+  if (hasCompose) {
+    report.push("[OK]   Docker Compose v2 พร้อมใช้งาน");
+  } else if (hasDocker) {
+    report.push("[FAIL] ไม่พบ Docker Compose v2");
+    errors++;
+  }
+
+  p.note(report.join("\n"), "รายงานตรวจสอบความพร้อมของระบบ (System Readiness)");
+
+  // Offer auto-install if Docker is missing
+  if (!hasDocker) {
+    const installDocker = await p.confirm({
+      message: "ต้องการติดตั้ง Docker อัตโนมัติเลยหรือไม่?",
+      initialValue: true,
+    });
+    if (!p.isCancel(installDocker) && installDocker) {
+      const installed = tryInstallTool("docker");
+      if (!installed) {
+        p.log.error("ติดตั้ง Docker อัตโนมัติไม่สำเร็จ กรุณาติดตั้ง Docker Desktop / Docker Engine ด้วยตนเอง");
+        return false;
+      }
+      if (!commandExists("docker --version")) {
+        p.log.warn("ติดตั้ง Docker แล้ว กรุณาเปิด Terminal/PowerShell ใหม่แล้วรัน pnpm host อีกครั้ง");
+        return false;
+      }
+      errors = Math.max(0, errors - 1);
+    } else {
+      return false;
+    }
+  }
+
+  if (errors > 0) {
+    p.log.error(`พบปัญหาที่ต้องแก้ไขก่อนดำเนินการต่อ (${errors} รายการ)`);
     return false;
   }
 
@@ -89,8 +241,21 @@ export async function runSystemPreflight() {
         s.stop("รอ Docker Daemon หมดเวลา กรุณาเปิด Docker Desktop ด้วยตนเองแล้วลองใหม่");
         return false;
       }
+    } else if (process.platform === "linux") {
+      const startLinux = await p.confirm({
+        message: "ต้องการรัน sudo systemctl start docker หรือไม่?",
+        initialValue: true,
+      });
+      if (!p.isCancel(startLinux) && startLinux) {
+        spawnSync("sudo", ["systemctl", "start", "docker"], { stdio: "inherit" });
+        if (isDockerDaemonRunning()) return true;
+      }
     }
     return false;
+  }
+
+  if (warnings > 0) {
+    p.log.warn(`ระบบพร้อมใช้งาน แต่มีคำเตือน ${warnings} รายการตามรายงานด้านบน`);
   }
 
   return true;

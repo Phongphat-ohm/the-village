@@ -2,6 +2,20 @@
 
 คู่มือสำหรับติดตั้งและดูแล **The Village Cloud Server** (`crates/village-server` + PostgreSQL 16 + Web View)
 
+## 0. คำสั่งเดียวรันจาก GitHub โดยไม่ต้องโหลดก่อน (Zero-Setup Bootstrap)
+
+คำสั่งจะตรวจสอบ **CPU, RAM, พื้นที่ Disk ขั้นต่ำ, Node.js, Git, Docker, Compose v2 และ pnpm** แสดงรายงานคำเตือน/สิ่งที่ขาด พร้อมติดตั้งโปรแกรมที่ไม่มีให้อัตโนมัติ แล้วเข้าสู่ตัวจัดการ `pnpm host`
+
+**Linux / macOS (Bash):**
+```bash
+curl -fsSL https://raw.githubusercontent.com/Phongphat-ohm/the-village/main/deploy/install.sh | bash
+```
+
+**Windows (PowerShell):**
+```powershell
+irm https://raw.githubusercontent.com/Phongphat-ohm/the-village/main/deploy/install.ps1 | iex
+```
+
 ## 1. การตั้งค่าด้วย Interactive CLI (`pnpm host`)
 
 ```bash
