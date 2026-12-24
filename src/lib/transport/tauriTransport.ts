@@ -1,10 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  DashboardSummaryDto,
+  HouseholdDetailDto,
+  HouseholdDto,
+  HouseholdInput,
   InitialSetupInput,
   PublicBranding,
   PublicSyncStatus,
   SessionUser,
   SetupStatus,
+  ZoneDto,
+  ZoneInput,
 } from "../../types/models";
 import type { ApiTransport } from "./types";
 
@@ -22,4 +28,24 @@ export const tauriTransport: ApiTransport = {
     invoke<SessionUser>("change_password", {
       input: { current_password: currentPassword, new_password: newPassword },
     }),
+  listZones: (activeOnly = false) =>
+    invoke<ZoneDto[]>("list_zones", { activeOnly }),
+  createZone: (input: ZoneInput) =>
+    invoke<ZoneDto>("create_zone", { input }),
+  updateZone: (id: number, input: ZoneInput) =>
+    invoke<ZoneDto>("update_zone", { id, input }),
+  toggleZoneActive: (id: number, isActive: boolean) =>
+    invoke<void>("toggle_zone_active", { id, isActive }),
+  listHouseholds: (zoneId = null, activeOnly = false) =>
+    invoke<HouseholdDto[]>("list_households", { zoneId, activeOnly }),
+  getHouseholdDetail: (id: number) =>
+    invoke<HouseholdDetailDto>("get_household_detail", { id }),
+  createHousehold: (input: HouseholdInput) =>
+    invoke<HouseholdDto>("create_household", { input }),
+  updateHousehold: (id: number, input: HouseholdInput) =>
+    invoke<HouseholdDto>("update_household", { id, input }),
+  toggleHouseholdActive: (id: number, isActive: boolean) =>
+    invoke<void>("toggle_household_active", { id, isActive }),
+  getDashboardSummary: () =>
+    invoke<DashboardSummaryDto>("get_dashboard_summary"),
 };

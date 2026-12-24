@@ -165,6 +165,36 @@ export interface CertificateDto {
   created_at: string;
 }
 
+export interface ZoneInput {
+  code: string;
+  name: string;
+  leader_name?: string;
+  description?: string;
+}
+
+export interface HouseholdInput {
+  house_no: string;
+  zone_id: number;
+  house_type: "owned" | "rented" | "official" | "other";
+  address_detail?: string;
+  phone?: string;
+  note?: string;
+}
+
+export interface HouseholdDetailDto {
+  household: HouseholdDto;
+  residents: ResidentDto[];
+}
+
+export interface DashboardSummaryDto {
+  active_zones: number;
+  active_households: number;
+  active_residents: number;
+  elderly_count: number;
+  certificates_this_month: number;
+  recent_movements: MovementDto[];
+}
+
 export type AppTab =
   | "dashboard"
   | "households"

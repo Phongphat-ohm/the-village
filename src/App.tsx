@@ -17,9 +17,12 @@ import { Spinner } from "./components/Loading";
 import { Sidebar } from "./components/Sidebar";
 import { SyncStatusBar } from "./components/SyncStatusBar";
 import { TitleBar } from "./components/TitleBar";
+import { DashboardPage } from "./pages/DashboardPage";
 import { ForceChangePasswordPage } from "./pages/ForceChangePasswordPage";
+import { HouseholdsPage } from "./pages/HouseholdsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SetupWizardPage } from "./pages/SetupWizardPage";
+import { ZonesPage } from "./pages/ZonesPage";
 
 const SHORTCUT_TABS: Record<string, AppTab> = {
   "1": "dashboard",
@@ -201,14 +204,22 @@ export default function App() {
         />
 
         <main className="min-w-0 flex-1 overflow-y-auto p-4 sm:p-6">
-          <div className="mx-auto max-w-7xl">
-            <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
-              <h1 className="text-lg font-bold text-slate-900">{TAB_LABELS[activeTab]}</h1>
-              <p className="mt-1 text-sm text-slate-600">
-                โครงสร้างพื้นฐาน Phase 1 พร้อมใช้งานแล้ว — โมดูลนี้จะถูกเติมเต็มในเฟสถัดไปตามแผนใน plans.html
-              </p>
+          {activeTab === "dashboard" ? (
+            <DashboardPage orgName={orgName} onNavigate={setActiveTab} />
+          ) : activeTab === "zones" ? (
+            <ZonesPage user={user} />
+          ) : activeTab === "households" ? (
+            <HouseholdsPage user={user} />
+          ) : (
+            <div className="mx-auto max-w-7xl">
+              <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
+                <h1 className="text-lg font-bold text-slate-900">{TAB_LABELS[activeTab]}</h1>
+                <p className="mt-1 text-sm text-slate-600">
+                  โมดูลนี้จะถูกเติมเต็มในเฟสถัดไปตามแผนใน plans.html
+                </p>
+              </div>
             </div>
-          </div>
+          )}
         </main>
       </div>
 

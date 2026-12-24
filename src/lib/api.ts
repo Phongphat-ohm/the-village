@@ -36,6 +36,37 @@ const fallbackWebTransport: ApiTransport = {
   changePassword: async () => {
     throw new Error("ไม่สามารถเปลี่ยนรหัสผ่านในโหมด Web Preview ได้");
   },
+  listZones: async () => [],
+  createZone: async () => {
+    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+  },
+  updateZone: async () => {
+    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+  },
+  toggleZoneActive: async () => {
+    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+  },
+  listHouseholds: async () => [],
+  getHouseholdDetail: async () => {
+    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+  },
+  createHousehold: async () => {
+    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+  },
+  updateHousehold: async () => {
+    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+  },
+  toggleHouseholdActive: async () => {
+    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+  },
+  getDashboardSummary: async () => ({
+    active_zones: 0,
+    active_households: 0,
+    active_residents: 0,
+    elderly_count: 0,
+    certificates_this_month: 0,
+    recent_movements: [],
+  }),
 };
 
 export const api: ApiTransport = isTauriRuntime() ? tauriTransport : fallbackWebTransport;
