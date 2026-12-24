@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/png" href="/logo-sm.png" />
     <title>The Village — ระบบบริหารจัดการหมู่บ้าน</title>
     <style>
       html, body {
@@ -27,14 +28,7 @@
       #app-splash .splash-logo {
         width: 64px;
         height: 64px;
-        border-radius: 18px;
-        background: linear-gradient(135deg, #1d4ed8 0%, #1e3a8a 100%);
-        color: #ffffff;
-        display: grid;
-        place-items: center;
-        font-size: 24px;
-        font-weight: 700;
-        letter-spacing: -0.02em;
+        object-fit: contain;
         filter: drop-shadow(0 6px 14px rgba(29, 78, 216, 0.22));
         user-select: none;
         -webkit-user-drag: none;
@@ -70,7 +64,7 @@
   <body class="bg-[#f8fafc] text-slate-900 antialiased selection:bg-blue-200 selection:text-slate-900">
     <div id="root">
       <div id="app-splash" role="status" aria-live="polite">
-        <div class="splash-logo">TV</div>
+        <img src="/logo-sm.png" alt="The Village" class="splash-logo" draggable="false" />
         <div class="splash-title">The Village</div>
         <div class="splash-row">
           <span class="splash-spinner" aria-hidden="true"></span>
