@@ -9,7 +9,7 @@ use village_core::validation::{
     format_thai_national_id, mask_thai_national_id, require_trimmed, validate_enum,
 };
 
-use crate::db::{next_running_code, with_transaction, write_audit_log};
+use crate::db::{next_running_code, outbox, with_transaction, write_audit_log};
 use crate::error::{AppError, AppResult};
 use crate::security::rbac::require_permission;
 use crate::state::AppState;
@@ -302,9 +302,11 @@ pub fn create_household(
                         .to_string(),
                 ),
             )?;
+            outbox::enqueue_household(tx, new_id, "create")?;
             Ok(new_id)
         },
     )?;
+    state.sync_notify.notify_one();
 
     query_household_by_id(&conn, id)
 }
@@ -378,9 +380,11 @@ pub fn update_household(
                 Some(&serde_json::json!({ "house_no": before_no }).to_string()),
                 Some(&serde_json::json!({ "house_no": house_no }).to_string()),
             )?;
+            outbox::enqueue_household(tx, id, "update")?;
             Ok(())
         },
     )?;
+    state.sync_notify.notify_one();
 
     query_household_by_id(&conn, id)
 }

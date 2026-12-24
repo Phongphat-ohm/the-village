@@ -78,6 +78,13 @@ pub async fn push_batch(
         .await?;
 
         if res.rows_affected() > 0 {
+            crate::services::sync_engine::apply_event_to_pg(
+                &mut tx,
+                ctx.tenant_id,
+                &input.origin_device_id,
+                ev,
+            )
+            .await?;
             applied_count += 1;
         }
     }

@@ -3,6 +3,7 @@ pub mod db;
 pub mod error;
 pub mod security;
 pub mod state;
+pub mod sync;
 
 use tauri::Manager;
 
@@ -31,6 +32,7 @@ pub fn run() {
             });
 
             app.manage(AppState::new(conn, paths));
+            sync::worker::spawn_sync_worker(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -82,6 +84,10 @@ pub fn run() {
             commands::system_cmd::reset_system,
             commands::sync_cmd::get_sync_config,
             commands::sync_cmd::configure_online_sync,
+            commands::sync_cmd::disconnect_online_sync,
+            commands::sync_cmd::trigger_sync_now,
+            commands::sync_cmd::list_sync_conflicts,
+            commands::sync_cmd::resolve_sync_conflict,
         ])
         .run(tauri::generate_context!())
         .expect("error while running The Village desktop application");

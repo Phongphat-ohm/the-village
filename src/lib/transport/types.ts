@@ -2,6 +2,7 @@ import type {
   AuditLogDto,
   BackupFileDto,
   CertificateDto,
+  ConnectOnlineSyncInput,
   CreateUserInput,
   DashboardSummaryDto,
   DemographicReportDto,
@@ -23,6 +24,8 @@ import type {
   RoleInput,
   SessionUser,
   SetupStatus,
+  SyncConfigDto,
+  SyncConflictDto,
   UpdateUserInput,
   UserRecordDto,
   VillageSettings,
@@ -98,4 +101,11 @@ export interface ApiTransport {
   createBackup(): Promise<BackupFileDto>;
   restoreBackup(sourcePath: string): Promise<void>;
   resetSystem(input: ResetSystemInput): Promise<void>;
+  // Cloud Sync
+  getSyncConfig(): Promise<SyncConfigDto>;
+  configureOnlineSync(input: ConnectOnlineSyncInput): Promise<SyncConfigDto>;
+  disconnectOnlineSync(): Promise<SyncConfigDto>;
+  triggerSyncNow(): Promise<void>;
+  listSyncConflicts(): Promise<SyncConflictDto[]>;
+  resolveSyncConflict(id: number, resolution: "resolved_local" | "resolved_remote"): Promise<void>;
 }

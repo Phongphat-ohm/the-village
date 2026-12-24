@@ -346,6 +346,36 @@ export interface ResetSystemInput {
   admin_password: string;
 }
 
+export interface SyncConfigDto {
+  mode: "offline" | "online" | string;
+  station_code: string;
+  server_url: string;
+  last_cursor: number;
+  last_sync_at: string | null;
+  last_error: string | null;
+  pending_count: number;
+  conflict_count: number;
+}
+
+export interface SyncConflictDto {
+  id: number;
+  uuid: string;
+  entity_type: string;
+  entity_uuid: string;
+  local_json: string;
+  remote_json: string;
+  reason: string;
+  status: "open" | "resolved_local" | "resolved_remote" | string;
+  created_at: string;
+}
+
+export interface ConnectOnlineSyncInput {
+  server_url: string;
+  station_code: string;
+  username: string;
+  password: string;
+}
+
 export type AppTab =
   | "dashboard"
   | "households"

@@ -146,6 +146,25 @@ const fallbackWebTransport: ApiTransport = {
   resetSystem: async () => {
     throw new Error("ใช้งานได้เฉพาะบน Desktop App");
   },
+  getSyncConfig: async () => ({
+    mode: "offline",
+    station_code: "WEB",
+    server_url: "",
+    last_cursor: 0,
+    last_sync_at: null,
+    last_error: null,
+    pending_count: 0,
+    conflict_count: 0,
+  }),
+  configureOnlineSync: async () => {
+    throw new Error("ใช้งานได้เฉพาะบน Desktop App");
+  },
+  disconnectOnlineSync: async () => {
+    throw new Error("ใช้งานได้เฉพาะบน Desktop App");
+  },
+  triggerSyncNow: async () => {},
+  listSyncConflicts: async () => [],
+  resolveSyncConflict: async () => {},
 };
 
 export const api: ApiTransport = isTauriRuntime()

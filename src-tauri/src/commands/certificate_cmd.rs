@@ -7,7 +7,7 @@ use village_core::models::CertificateDto;
 use village_core::sync_rules::validate_certificate_transition;
 use village_core::validation::{require_trimmed, validate_enum, validate_iso_date};
 
-use crate::db::{next_running_code, with_transaction, write_audit_log};
+use crate::db::{next_running_code, outbox, with_transaction, write_audit_log};
 use crate::error::{AppError, AppResult};
 use crate::security::rbac::require_permission;
 use crate::state::AppState;
@@ -176,6 +176,7 @@ pub fn issue_certificate(
                 None,
                 Some(&serde_json::json!({ "cert_no": cert_no, "cert_type": input.cert_type }).to_string()),
             )?;
+            outbox::enqueue_certificate(tx, id, "create")?;
 
             Ok(CertificateDto {
                 id,
@@ -250,7 +251,10 @@ pub fn void_certificate(
                 Some(&serde_json::json!({ "cert_no": cert_no, "status": cur_status }).to_string()),
                 Some(&serde_json::json!({ "status": "voided", "void_reason": void_reason }).to_string()),
             )?;
+            outbox::enqueue_certificate(tx, id, "void")?;
             Ok(())
         },
-    )
+    )?;
+    state.sync_notify.notify_one();
+    Ok(())
 }

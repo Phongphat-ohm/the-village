@@ -6,7 +6,7 @@ use uuid::Uuid;
 use village_core::models::ZoneDto;
 use village_core::validation::{normalize_upper_code, require_trimmed};
 
-use crate::db::{with_transaction, write_audit_log};
+use crate::db::{outbox, with_transaction, write_audit_log};
 use crate::error::{AppError, AppResult};
 use crate::security::rbac::require_permission;
 use crate::state::AppState;
@@ -114,9 +114,11 @@ pub fn create_zone(state: State<'_, AppState>, input: ZoneInput) -> AppResult<Zo
                 None,
                 Some(&serde_json::json!({ "code": code, "name": name }).to_string()),
             )?;
+            outbox::enqueue_zone(tx, new_id, "create")?;
             Ok(new_id)
         },
     )?;
+    state.sync_notify.notify_one();
 
     Ok(ZoneDto {
         id,
@@ -188,9 +190,11 @@ pub fn update_zone(state: State<'_, AppState>, id: i64, input: ZoneInput) -> App
                 Some(&serde_json::json!({ "code": before.0, "name": before.1 }).to_string()),
                 Some(&serde_json::json!({ "code": code, "name": name }).to_string()),
             )?;
+            outbox::enqueue_zone(tx, id, "update")?;
             Ok(())
         },
     )?;
+    state.sync_notify.notify_one();
 
     conn.query_row(
         "SELECT z.id, z.uuid, z.code, z.name, z.leader_name, z.description, z.is_active,

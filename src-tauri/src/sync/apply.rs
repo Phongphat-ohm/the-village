@@ -1,0 +1,415 @@
+use chrono::Utc;
+use rusqlite::{params, Transaction};
+use serde::Deserialize;
+use serde_json::Value;
+use uuid::Uuid;
+use village_core::sync_rules::{resolve_lww, validate_certificate_transition, SyncDecision};
+
+use crate::error::AppResult;
+
+#[derive(Debug, Deserialize)]
+pub struct RemoteSyncEvent {
+    pub seq: i64,
+    pub event_id: String,
+    pub origin_device_id: String,
+    pub entity_type: String,
+    pub entity_uuid: String,
+    pub operation: String,
+    pub payload_json: Value,
+}
+
+fn s<'a>(v: &'a Value, key: &str) -> &'a str {
+    v.get(key).and_then(|x| x.as_str()).unwrap_or("")
+}
+
+fn opt_s(v: &Value, key: &str) -> Option<String> {
+    v.get(key)
+        .and_then(|x| x.as_str())
+        .filter(|x| !x.is_empty())
+        .map(ToString::to_string)
+}
+
+/// Applies a remote event pulled from Cloud Server into local SQLite idempotently.
+pub fn apply_remote_event(tx: &Transaction<'_>, ev: &RemoteSyncEvent) -> AppResult<bool> {
+    let p = &ev.payload_json;
+    let now = Utc::now().to_rfc3339();
+    let incoming_ts = opt_s(p, "updated_at").unwrap_or_else(|| now.clone());
+    let created_ts = opt_s(p, "created_at").unwrap_or_else(|| incoming_ts.clone());
+
+    match ev.entity_type.as_str() {
+        "village_settings" => {
+            let existing: Option<(String, String)> = tx
+                .query_row(
+                    "SELECT updated_at, origin_device_id FROM village_settings WHERE id = 1",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .ok();
+            if let Some((lt, ld)) = existing {
+                if resolve_lww(&lt, &ld, &incoming_ts, &ev.origin_device_id)
+                    != SyncDecision::ApplyIncoming
+                {
+                    return Ok(false);
+                }
+            }
+            tx.execute(
+                "UPDATE village_settings
+                 SET village_name = ?1, moo_no = ?2, subdistrict = ?3, district = ?4,
+                     province = ?5, postal_code = ?6, phone = ?7, head_name = ?8,
+                     head_title = ?9, cert_prefix = ?10, origin_device_id = ?11, updated_at = ?12
+                 WHERE id = 1",
+                params![
+                    s(p, "village_name"),
+                    s(p, "moo_no"),
+                    s(p, "subdistrict"),
+                    s(p, "district"),
+                    s(p, "province"),
+                    s(p, "postal_code"),
+                    s(p, "phone"),
+                    s(p, "head_name"),
+                    s(p, "head_title"),
+                    s(p, "cert_prefix"),
+                    ev.origin_device_id,
+                    incoming_ts
+                ],
+            )?;
+            Ok(true)
+        }
+        "zones" => {
+            let existing: Option<(String, String)> = tx
+                .query_row(
+                    "SELECT updated_at, origin_device_id FROM zones WHERE uuid = ?1",
+                    params![ev.entity_uuid],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .ok();
+            if let Some((lt, ld)) = existing {
+                if resolve_lww(&lt, &ld, &incoming_ts, &ev.origin_device_id)
+                    != SyncDecision::ApplyIncoming
+                {
+                    return Ok(false);
+                }
+            }
+            let is_active = if p.get("is_active").and_then(|b| b.as_bool()).unwrap_or(true) {
+                1
+            } else {
+                0
+            };
+            tx.execute(
+                "INSERT INTO zones (uuid, origin_device_id, code, name, leader_name, description, is_active, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+                 ON CONFLICT(uuid) DO UPDATE SET
+                    origin_device_id = excluded.origin_device_id,
+                    code = excluded.code,
+                    name = excluded.name,
+                    leader_name = excluded.leader_name,
+                    description = excluded.description,
+                    is_active = excluded.is_active,
+                    updated_at = excluded.updated_at",
+                params![
+                    ev.entity_uuid,
+                    ev.origin_device_id,
+                    s(p, "code"),
+                    s(p, "name"),
+                    s(p, "leader_name"),
+                    s(p, "description"),
+                    is_active,
+                    created_ts,
+                    incoming_ts
+                ],
+            )?;
+            Ok(true)
+        }
+        "households" => {
+            let Some(zone_id): Option<i64> = tx
+                .query_row(
+                    "SELECT id FROM zones WHERE uuid = ?1",
+                    params![s(p, "zone_uuid")],
+                    |r| r.get(0),
+                )
+                .ok()
+            else {
+                return Ok(false);
+            };
+            let existing: Option<(String, String)> = tx
+                .query_row(
+                    "SELECT updated_at, origin_device_id FROM households WHERE uuid = ?1",
+                    params![ev.entity_uuid],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .ok();
+            if let Some((lt, ld)) = existing {
+                if resolve_lww(&lt, &ld, &incoming_ts, &ev.origin_device_id)
+                    != SyncDecision::ApplyIncoming
+                {
+                    return Ok(false);
+                }
+            }
+            let is_active = if p.get("is_active").and_then(|b| b.as_bool()).unwrap_or(true) {
+                1
+            } else {
+                0
+            };
+            tx.execute(
+                "INSERT INTO households (uuid, origin_device_id, household_code, house_no, zone_id, house_type, address_detail, phone, note, is_active, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+                 ON CONFLICT(uuid) DO UPDATE SET
+                    origin_device_id = excluded.origin_device_id,
+                    house_no = excluded.house_no,
+                    zone_id = excluded.zone_id,
+                    house_type = excluded.house_type,
+                    address_detail = excluded.address_detail,
+                    phone = excluded.phone,
+                    note = excluded.note,
+                    is_active = excluded.is_active,
+                    updated_at = excluded.updated_at",
+                params![
+                    ev.entity_uuid,
+                    ev.origin_device_id,
+                    s(p, "household_code"),
+                    s(p, "house_no"),
+                    zone_id,
+                    s(p, "house_type"),
+                    s(p, "address_detail"),
+                    s(p, "phone"),
+                    s(p, "note"),
+                    is_active,
+                    created_ts,
+                    incoming_ts
+                ],
+            )?;
+            Ok(true)
+        }
+        "residents" => {
+            let Some(hh_id): Option<i64> = tx
+                .query_row(
+                    "SELECT id FROM households WHERE uuid = ?1",
+                    params![s(p, "household_uuid")],
+                    |r| r.get(0),
+                )
+                .ok()
+            else {
+                return Ok(false);
+            };
+            let existing: Option<(String, String)> = tx
+                .query_row(
+                    "SELECT updated_at, origin_device_id FROM residents WHERE uuid = ?1",
+                    params![ev.entity_uuid],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .ok();
+            if let Some((lt, ld)) = existing {
+                if resolve_lww(&lt, &ld, &incoming_ts, &ev.origin_device_id)
+                    != SyncDecision::ApplyIncoming
+                {
+                    return Ok(false);
+                }
+            }
+            let flags = p
+                .get("vulnerability_flags")
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "[]".into());
+            tx.execute(
+                "INSERT INTO residents (
+                    uuid, origin_device_id, resident_code, household_id, title_name, first_name, last_name,
+                    national_id, gender, birth_date, relation_to_head, status, phone, occupation,
+                    vulnerability_flags, moved_in_date, moved_out_date, note, created_at, updated_at
+                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20)
+                 ON CONFLICT(uuid) DO UPDATE SET
+                    origin_device_id = excluded.origin_device_id,
+                    household_id = excluded.household_id,
+                    title_name = excluded.title_name,
+                    first_name = excluded.first_name,
+                    last_name = excluded.last_name,
+                    national_id = excluded.national_id,
+                    gender = excluded.gender,
+                    birth_date = excluded.birth_date,
+                    relation_to_head = excluded.relation_to_head,
+                    status = excluded.status,
+                    phone = excluded.phone,
+                    occupation = excluded.occupation,
+                    vulnerability_flags = excluded.vulnerability_flags,
+                    moved_in_date = excluded.moved_in_date,
+                    moved_out_date = excluded.moved_out_date,
+                    note = excluded.note,
+                    updated_at = excluded.updated_at",
+                params![
+                    ev.entity_uuid,
+                    ev.origin_device_id,
+                    s(p, "resident_code"),
+                    hh_id,
+                    s(p, "title_name"),
+                    s(p, "first_name"),
+                    s(p, "last_name"),
+                    opt_s(p, "national_id"),
+                    s(p, "gender"),
+                    opt_s(p, "birth_date"),
+                    s(p, "relation_to_head"),
+                    s(p, "status"),
+                    s(p, "phone"),
+                    s(p, "occupation"),
+                    flags,
+                    opt_s(p, "moved_in_date"),
+                    opt_s(p, "moved_out_date"),
+                    s(p, "note"),
+                    created_ts,
+                    incoming_ts
+                ],
+            )?;
+            Ok(true)
+        }
+        "certificates" => {
+            let Some(hh_id): Option<i64> = tx
+                .query_row(
+                    "SELECT id FROM households WHERE uuid = ?1",
+                    params![s(p, "household_uuid")],
+                    |r| r.get(0),
+                )
+                .ok()
+            else {
+                return Ok(false);
+            };
+            let res_id: Option<i64> = opt_s(p, "resident_uuid").and_then(|ru| {
+                tx.query_row("SELECT id FROM residents WHERE uuid = ?1", params![ru], |r| r.get(0))
+                    .ok()
+            });
+            let incoming_status = s(p, "status");
+            if let Ok(cur_status) = tx.query_row(
+                "SELECT status FROM certificates WHERE uuid = ?1",
+                params![ev.entity_uuid],
+                |r| r.get::<_, String>(0),
+            ) {
+                if cur_status != incoming_status {
+                    if let Err(err) = validate_certificate_transition(&cur_status, incoming_status) {
+                        tx.execute(
+                            "INSERT OR IGNORE INTO sync_conflicts (uuid, entity_type, entity_uuid, local_json, remote_json, reason, created_at)
+                             VALUES (?1, 'certificates', ?2, ?3, ?4, ?5, ?6)",
+                            params![
+                                Uuid::now_v7().to_string(),
+                                ev.entity_uuid,
+                                serde_json::json!({ "status": cur_status }).to_string(),
+                                p.to_string(),
+                                err.to_string(),
+                                now
+                            ],
+                        )?;
+                        return Ok(false);
+                    }
+                }
+            }
+            tx.execute(
+                "INSERT INTO certificates (
+                    uuid, origin_device_id, cert_no, cert_type, resident_id, household_id,
+                    resident_name_snapshot, house_no_snapshot, purpose, issued_date,
+                    signer_name_snapshot, signer_title_snapshot, status, void_reason,
+                    voided_at, voided_by, created_by, created_at, updated_at
+                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)
+                 ON CONFLICT(uuid) DO UPDATE SET
+                    status = excluded.status,
+                    void_reason = excluded.void_reason,
+                    voided_at = excluded.voided_at,
+                    voided_by = excluded.voided_by,
+                    updated_at = excluded.updated_at",
+                params![
+                    ev.entity_uuid,
+                    ev.origin_device_id,
+                    s(p, "cert_no"),
+                    s(p, "cert_type"),
+                    res_id,
+                    hh_id,
+                    opt_s(p, "resident_name_snapshot"),
+                    s(p, "house_no_snapshot"),
+                    s(p, "purpose"),
+                    s(p, "issued_date"),
+                    s(p, "signer_name_snapshot"),
+                    s(p, "signer_title_snapshot"),
+                    incoming_status,
+                    opt_s(p, "void_reason"),
+                    opt_s(p, "voided_at"),
+                    opt_s(p, "voided_by"),
+                    s(p, "created_by"),
+                    created_ts,
+                    incoming_ts
+                ],
+            )?;
+            Ok(true)
+        }
+        _ => Ok(false),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::migrations::run_migrations;
+    use rusqlite::Connection;
+    use serde_json::json;
+
+    #[test]
+    fn remote_zone_and_household_lww_sync_apply_works() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+        run_migrations(&conn).unwrap();
+
+        let z_uuid = Uuid::now_v7().to_string();
+        let h_uuid = Uuid::now_v7().to_string();
+
+        let tx = conn.transaction().unwrap();
+        let ev_z = RemoteSyncEvent {
+            seq: 1,
+            event_id: Uuid::now_v7().to_string(),
+            origin_device_id: "DEV-S2".into(),
+            entity_type: "zones".into(),
+            entity_uuid: z_uuid.clone(),
+            operation: "create".into(),
+            payload_json: json!({
+                "code": "Z09",
+                "name": "คุ้มใหม่จาก S2",
+                "is_active": true,
+                "updated_at": "2026-12-24T12:00:00Z"
+            }),
+        };
+        assert!(apply_remote_event(&tx, &ev_z).unwrap());
+
+        let ev_h = RemoteSyncEvent {
+            seq: 2,
+            event_id: Uuid::now_v7().to_string(),
+            origin_device_id: "DEV-S2".into(),
+            entity_type: "households".into(),
+            entity_uuid: h_uuid.clone(),
+            operation: "create".into(),
+            payload_json: json!({
+                "household_code": "HH-S2-0001",
+                "house_no": "88/8",
+                "zone_uuid": z_uuid,
+                "house_type": "owned",
+                "is_active": true,
+                "updated_at": "2026-12-24T12:01:00Z"
+            }),
+        };
+        assert!(apply_remote_event(&tx, &ev_h).unwrap());
+
+        // Older LWW timestamp must be ignored
+        let stale_z = RemoteSyncEvent {
+            seq: 3,
+            event_id: Uuid::now_v7().to_string(),
+            origin_device_id: "DEV-S1".into(),
+            entity_type: "zones".into(),
+            entity_uuid: z_uuid.clone(),
+            operation: "update".into(),
+            payload_json: json!({
+                "code": "Z09",
+                "name": "ชื่อเก่ากว่า",
+                "is_active": true,
+                "updated_at": "2026-12-24T11:00:00Z"
+            }),
+        };
+        assert!(!apply_remote_event(&tx, &stale_z).unwrap());
+        tx.commit().unwrap();
+
+        let z_name: String = conn
+            .query_row("SELECT name FROM zones WHERE uuid = ?1", params![z_uuid], |r| r.get(0))
+            .unwrap();
+        assert_eq!(z_name, "คุ้มใหม่จาก S2");
+    }
+}

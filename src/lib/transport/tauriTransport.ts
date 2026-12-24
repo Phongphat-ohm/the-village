@@ -3,6 +3,7 @@ import type {
   AuditLogDto,
   BackupFileDto,
   CertificateDto,
+  ConnectOnlineSyncInput,
   CreateUserInput,
   DashboardSummaryDto,
   DemographicReportDto,
@@ -24,6 +25,8 @@ import type {
   RoleInput,
   SessionUser,
   SetupStatus,
+  SyncConfigDto,
+  SyncConflictDto,
   UpdateUserInput,
   UserRecordDto,
   VillageSettings,
@@ -114,4 +117,12 @@ export const tauriTransport: ApiTransport = {
   createBackup: () => invoke<BackupFileDto>("create_backup"),
   restoreBackup: (sourcePath: string) => invoke<void>("restore_backup", { sourcePath }),
   resetSystem: (input: ResetSystemInput) => invoke<void>("reset_system", { input }),
+  getSyncConfig: () => invoke<SyncConfigDto>("get_sync_config"),
+  configureOnlineSync: (input: ConnectOnlineSyncInput) =>
+    invoke<SyncConfigDto>("configure_online_sync", { input }),
+  disconnectOnlineSync: () => invoke<SyncConfigDto>("disconnect_online_sync"),
+  triggerSyncNow: () => invoke<void>("trigger_sync_now"),
+  listSyncConflicts: () => invoke<SyncConflictDto[]>("list_sync_conflicts"),
+  resolveSyncConflict: (id: number, resolution: "resolved_local" | "resolved_remote") =>
+    invoke<void>("resolve_sync_conflict", { id, resolution }),
 };

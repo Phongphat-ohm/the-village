@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import {
   AlertTriangle,
+  Cloud,
   DatabaseBackup,
   FileClock,
   HardDriveUpload,
@@ -24,8 +25,9 @@ import { useCapabilities } from "../lib/transport/runtime";
 import { swal } from "../lib/swal";
 import { DataTable, type ColumnDef } from "../components/DataTable";
 import { Spinner } from "../components/Loading";
+import { SyncSettingsPanel } from "../components/settings/SyncSettingsPanel";
 
-type SettingsSection = "general" | "password" | "audit" | "errors" | "backup" | "reset";
+type SettingsSection = "general" | "password" | "sync" | "audit" | "errors" | "backup" | "reset";
 
 interface SettingsPageProps {
   user: SessionUser;
@@ -35,6 +37,7 @@ interface SettingsPageProps {
 export function SettingsPage({ user, onSettingsUpdated }: SettingsPageProps) {
   const caps = useCapabilities();
   const canGeneral = hasPermission(user, "settings.general");
+  const canSync = caps.canManageSync && hasPermission(user, "settings.sync");
   const canAudit = hasPermission(user, "settings.audit");
   const canBackup = caps.canBackupRestore && hasPermission(user, "settings.backup");
   const canReset = caps.isDesktop && hasPermission(user, "settings.reset");
@@ -275,6 +278,7 @@ export function SettingsPage({ user, onSettingsUpdated }: SettingsPageProps) {
   const navItems: { id: SettingsSection; label: string; show: boolean; danger?: boolean; Icon: typeof Settings2 }[] = [
     { id: "general", label: "ข้อมูลหมู่บ้านและผู้ลงนาม", show: canGeneral, Icon: Settings2 },
     { id: "password", label: "เปลี่ยนรหัสผ่านของฉัน", show: true, Icon: KeyRound },
+    { id: "sync", label: "Cloud Sync และข้อขัดแย้ง", show: canSync, Icon: Cloud },
     { id: "audit", label: "ประวัติการใช้งาน (Audit Log)", show: canAudit, Icon: FileClock },
     { id: "errors", label: "บันทึกข้อผิดพลาด (Error Log)", show: canAudit, Icon: AlertTriangle },
     { id: "backup", label: "สำรองและกู้คืนฐานข้อมูล", show: canBackup, Icon: DatabaseBackup },
@@ -465,6 +469,10 @@ export function SettingsPage({ user, onSettingsUpdated }: SettingsPageProps) {
                 <span>บันทึกรหัสผ่านใหม่</span>
               </button>
             </form>
+          )}
+
+          {section === "sync" && canSync && (
+            <SyncSettingsPanel onStatusChanged={onSettingsUpdated} />
           )}
 
           {section === "audit" && (

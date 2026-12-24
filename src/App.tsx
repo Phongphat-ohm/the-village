@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Menu } from "lucide-react";
 import type {
@@ -88,6 +89,21 @@ export default function App() {
     }
     loadBootData();
   }, [loadBootData]);
+
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let unlisten: (() => void) | null = null;
+    listen<PublicSyncStatus>("sync:status", (event) => {
+      setSyncStatus(event.payload);
+    })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      unlisten?.();
+    };
+  }, []);
 
   // Global Alt+1..9 tab shortcuts
   useEffect(() => {
@@ -247,6 +263,9 @@ export default function App() {
       <SyncStatusBar
         status={syncStatus}
         canOpenSettings={user.is_super_admin || user.permissions.includes("settings.sync")}
+        onSyncNow={() => {
+          api.triggerSyncNow().catch(() => {});
+        }}
         onOpenSyncSettings={() => setActiveTab("settings")}
         onOpenConflicts={() => setActiveTab("settings")}
       />

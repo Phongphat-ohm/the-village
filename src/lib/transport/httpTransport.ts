@@ -1,8 +1,16 @@
 import type {
+  CertificateDto,
+  DashboardSummaryDto,
+  DemographicReportDto,
+  HouseholdDto,
+  MovementDto,
   PublicBranding,
   PublicSyncStatus,
+  ResidentDto,
   SessionUser,
   SetupStatus,
+  VillageSettings,
+  ZoneDto,
 } from "../../types/models";
 import { setWebWriteEnabled } from "./runtime";
 import type { ApiTransport } from "./types";
@@ -173,5 +181,13 @@ export function createHttpTransport(fallback: ApiTransport): ApiTransport {
         return null;
       }
     },
+    getDashboardSummary: () => apiFetch<DashboardSummaryDto>("/api/v1/dashboard"),
+    listZones: () => apiFetch<ZoneDto[]>("/api/v1/zones"),
+    listHouseholds: () => apiFetch<HouseholdDto[]>("/api/v1/households"),
+    listResidents: () => apiFetch<ResidentDto[]>("/api/v1/residents"),
+    listResidentMovements: () => apiFetch<MovementDto[]>("/api/v1/movements"),
+    listCertificates: () => apiFetch<CertificateDto[]>("/api/v1/certificates"),
+    getDemographicReport: () => apiFetch<DemographicReportDto>("/api/v1/reports/demographics"),
+    getSettings: () => apiFetch<VillageSettings>("/api/v1/settings"),
   };
 }

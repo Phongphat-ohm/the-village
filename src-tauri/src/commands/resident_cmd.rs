@@ -10,7 +10,7 @@ use village_core::validation::{
     validate_enum, validate_iso_date, validate_optional_thai_national_id,
 };
 
-use crate::db::{next_running_code, with_transaction, write_audit_log};
+use crate::db::{next_running_code, outbox, with_transaction, write_audit_log};
 use crate::error::{AppError, AppResult};
 use crate::security::rbac::require_permission;
 use crate::state::AppState;
@@ -356,10 +356,11 @@ pub fn create_resident(
                 None,
                 Some(&serde_json::json!({ "resident_code": res_code, "full_name": full_name, "house_no": house_no }).to_string()),
             )?;
-
+            outbox::enqueue_resident(tx, rid, "create")?;
             Ok(rid)
         },
     )?;
+    state.sync_notify.notify_one();
 
     query_resident_by_id(&conn, new_id, can_view_nid)
 }
@@ -486,9 +487,11 @@ pub fn update_resident(
                 None,
                 Some(&serde_json::json!({ "full_name": full_name }).to_string()),
             )?;
+            outbox::enqueue_resident(tx, id, "update")?;
             Ok(())
         },
     )?;
+    state.sync_notify.notify_one();
 
     query_resident_by_id(&conn, id, can_view_nid)
 }
@@ -644,9 +647,11 @@ pub fn record_resident_movement(
                 Some(&serde_json::json!({ "status": cur_status, "house_no": from_house_no }).to_string()),
                 Some(&serde_json::json!({ "movement_type": input.movement_type, "reason": reason }).to_string()),
             )?;
+            outbox::enqueue_resident(tx, input.resident_id, "update")?;
             Ok(())
         },
     )?;
+    state.sync_notify.notify_one();
 
     query_resident_by_id(&conn, input.resident_id, can_view_nid)
 }
