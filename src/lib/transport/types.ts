@@ -1,20 +1,31 @@
 import type {
+  AuditLogDto,
+  BackupFileDto,
   CertificateDto,
+  CreateUserInput,
   DashboardSummaryDto,
   DemographicReportDto,
+  ErrorLogDto,
   HouseholdDetailDto,
   HouseholdDto,
   HouseholdInput,
   InitialSetupInput,
   IssueCertificateInput,
   MovementDto,
+  PermissionDef,
   PublicBranding,
   PublicSyncStatus,
+  ResetSystemInput,
   ResidentDto,
   ResidentInput,
   ResidentMovementInput,
+  RoleDto,
+  RoleInput,
   SessionUser,
   SetupStatus,
+  UpdateUserInput,
+  UserRecordDto,
+  VillageSettings,
   ZoneDto,
   ZoneInput,
 } from "../../types/models";
@@ -69,4 +80,22 @@ export interface ApiTransport {
   getDemographicReport(): Promise<DemographicReportDto>;
   saveExportFile(filename: string, bytes: Uint8Array): Promise<string>;
   openFileInOs(path: string): Promise<void>;
+  // Phase 5: Access Control & Settings
+  listPermissions(): Promise<PermissionDef[]>;
+  listRoles(): Promise<RoleDto[]>;
+  createRole(input: RoleInput): Promise<number>;
+  updateRole(id: number, input: RoleInput): Promise<void>;
+  deleteRole(id: number): Promise<void>;
+  listUsers(): Promise<UserRecordDto[]>;
+  createUser(input: CreateUserInput): Promise<number>;
+  updateUser(id: number, input: UpdateUserInput): Promise<void>;
+  resetUserPassword(id: number, newTempPassword: string): Promise<void>;
+  getSettings(): Promise<VillageSettings>;
+  updateSettings(input: VillageSettings): Promise<VillageSettings>;
+  listAuditLogs(): Promise<AuditLogDto[]>;
+  listErrorLogs(): Promise<ErrorLogDto[]>;
+  listBackups(): Promise<BackupFileDto[]>;
+  createBackup(): Promise<BackupFileDto>;
+  restoreBackup(sourcePath: string): Promise<void>;
+  resetSystem(input: ResetSystemInput): Promise<void>;
 }

@@ -97,6 +97,54 @@ const fallbackWebTransport: ApiTransport = {
   }),
   saveExportFile: async () => "",
   openFileInOs: async () => {},
+  listPermissions: async () => [],
+  listRoles: async () => [],
+  createRole: async () => {
+    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+  },
+  updateRole: async () => {
+    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+  },
+  deleteRole: async () => {
+    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+  },
+  listUsers: async () => [],
+  createUser: async () => {
+    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+  },
+  updateUser: async () => {
+    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+  },
+  resetUserPassword: async () => {
+    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+  },
+  getSettings: async () => ({
+    village_name: "The Village",
+    moo_no: "",
+    subdistrict: "",
+    district: "",
+    province: "",
+    postal_code: "",
+    phone: "",
+    head_name: "",
+    head_title: "ผู้ใหญ่บ้าน",
+    cert_prefix: "CERT",
+  }),
+  updateSettings: async () => {
+    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+  },
+  listAuditLogs: async () => [],
+  listErrorLogs: async () => [],
+  listBackups: async () => [],
+  createBackup: async () => {
+    throw new Error("ใช้งานได้เฉพาะบน Desktop App");
+  },
+  restoreBackup: async () => {
+    throw new Error("ใช้งานได้เฉพาะบน Desktop App");
+  },
+  resetSystem: async () => {
+    throw new Error("ใช้งานได้เฉพาะบน Desktop App");
+  },
 };
 
 export const api: ApiTransport = isTauriRuntime() ? tauriTransport : fallbackWebTransport;

@@ -63,6 +63,23 @@ pub fn run() {
             commands::report_cmd::get_demographic_report,
             commands::report_cmd::save_export_file,
             commands::report_cmd::open_file_in_os,
+            commands::role_cmd::list_permissions,
+            commands::role_cmd::list_roles,
+            commands::role_cmd::create_role,
+            commands::role_cmd::update_role,
+            commands::role_cmd::delete_role,
+            commands::role_cmd::list_users,
+            commands::role_cmd::create_user,
+            commands::role_cmd::update_user,
+            commands::role_cmd::reset_user_password,
+            commands::system_cmd::get_settings,
+            commands::system_cmd::update_settings,
+            commands::system_cmd::list_audit_logs,
+            commands::system_cmd::list_error_logs,
+            commands::system_cmd::list_backups,
+            commands::system_cmd::create_backup,
+            commands::system_cmd::restore_backup,
+            commands::system_cmd::reset_system,
         ])
         .run(tauri::generate_context!())
         .expect("error while running The Village desktop application");

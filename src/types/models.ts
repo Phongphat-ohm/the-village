@@ -252,6 +252,100 @@ export interface DemographicReportDto {
   by_vulnerability: LabelCountDto[];
 }
 
+export interface PermissionDef {
+  key: string;
+  group: string;
+  group_label: string;
+  label: string;
+  description: string;
+  default_village_head: boolean;
+  default_registrar: boolean;
+}
+
+export interface RoleDto {
+  id: number;
+  code: string;
+  name: string;
+  description: string;
+  is_system: boolean;
+  is_super_admin: boolean;
+  permissions: string[];
+  user_count: number;
+}
+
+export interface UserOverrideDto {
+  permission_key: string;
+  effect: "grant" | "deny";
+}
+
+export interface UserRecordDto {
+  id: number;
+  username: string;
+  full_name: string;
+  role_id: number;
+  role_code: string;
+  role_name: string;
+  is_super_admin: boolean;
+  is_active: boolean;
+  must_change_password: boolean;
+  overrides: UserOverrideDto[];
+  created_at: string;
+}
+
+export interface RoleInput {
+  code: string;
+  name: string;
+  description?: string;
+  permissions: string[];
+}
+
+export interface CreateUserInput {
+  username: string;
+  full_name: string;
+  role_id: number;
+  temp_password: string;
+  overrides?: UserOverrideDto[];
+}
+
+export interface UpdateUserInput {
+  full_name: string;
+  role_id: number;
+  is_active: boolean;
+  overrides: UserOverrideDto[];
+}
+
+export interface AuditLogDto {
+  id: number;
+  username: string;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  before_json: string | null;
+  after_json: string | null;
+  created_at: string;
+}
+
+export interface ErrorLogDto {
+  id: number;
+  operation: string;
+  username: string;
+  message: string;
+  created_at: string;
+}
+
+export interface BackupFileDto {
+  filename: string;
+  path: string;
+  size_bytes: number;
+  modified_at: string;
+}
+
+export interface ResetSystemInput {
+  tier: "operational" | "factory";
+  confirmation_phrase: string;
+  admin_password: string;
+}
+
 export type AppTab =
   | "dashboard"
   | "households"

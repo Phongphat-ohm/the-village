@@ -17,6 +17,7 @@ import { PageLoader, Spinner } from "./components/Loading";
 import { Sidebar } from "./components/Sidebar";
 import { SyncStatusBar } from "./components/SyncStatusBar";
 import { TitleBar } from "./components/TitleBar";
+import { AccessControlPage } from "./pages/AccessControlPage";
 import { CertificatesPage } from "./pages/CertificatesPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { ForceChangePasswordPage } from "./pages/ForceChangePasswordPage";
@@ -24,6 +25,7 @@ import { HouseholdsPage } from "./pages/HouseholdsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { MovementsPage } from "./pages/MovementsPage";
 import { ResidentsPage } from "./pages/ResidentsPage";
+import { SettingsPage } from "./pages/SettingsPage";
 import { SetupWizardPage } from "./pages/SetupWizardPage";
 import { ZonesPage } from "./pages/ZonesPage";
 
@@ -225,6 +227,10 @@ export default function App() {
             <Suspense fallback={<PageLoader label="กำลังโหลดรายงานสถิติ..." />}>
               <ReportsPage user={user} />
             </Suspense>
+          ) : activeTab === "access" ? (
+            <AccessControlPage user={user} />
+          ) : activeTab === "settings" ? (
+            <SettingsPage user={user} onSettingsUpdated={loadBootData} />
           ) : (
             <div className="mx-auto max-w-7xl">
               <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
