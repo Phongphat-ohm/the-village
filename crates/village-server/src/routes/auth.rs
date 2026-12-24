@@ -57,11 +57,25 @@ pub struct UserProfileDto {
     pub permissions: Vec<String>,
 }
 
+fn extract_client_ip(headers: &HeaderMap) -> &str {
+    headers
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.split(',').next())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| headers.get("x-real-ip").and_then(|v| v.to_str().ok()))
+        .unwrap_or("unknown")
+}
+
 pub async fn bootstrap(
     State(state): State<ServerState>,
     headers: HeaderMap,
     Json(input): Json<BootstrapInput>,
 ) -> ApiResult<Json<serde_json::Value>> {
+    if !state.auth_limiter.check_allowed(extract_client_ip(&headers)) {
+        return Err(ApiError::too_many_requests());
+    }
     if let Some(expected) = &state.config.bootstrap_token {
         let provided = headers
             .get("x-bootstrap-token")
@@ -153,10 +167,7 @@ pub async fn login(
     headers: HeaderMap,
     Json(input): Json<LoginInput>,
 ) -> ApiResult<Json<TokenResponse>> {
-    let client_ip = headers
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("unknown");
+    let client_ip = extract_client_ip(&headers);
     if !state.auth_limiter.check_allowed(client_ip) {
         return Err(ApiError::too_many_requests());
     }
@@ -164,7 +175,7 @@ pub async fn login(
     let username = require_trimmed(&input.username, "ชื่อผู้ใช้")?.to_lowercase();
     let row = sqlx::query(
         "SELECT u.id, u.tenant_id, u.username, u.password_hash, u.full_name, u.is_active,
-                u.must_change_password, r.code, r.name, r.is_super_admin
+                u.must_change_password, u.role_id, r.code, r.name, r.is_super_admin
          FROM users u
          JOIN roles r ON r.id = u.role_id
          WHERE LOWER(u.username) = $1 AND u.deleted_at IS NULL
@@ -236,10 +247,34 @@ pub async fn login(
     .await?;
 
     let is_super_admin: bool = row.get("is_super_admin");
+    let role_id: Uuid = row.get("role_id");
     let permissions = if is_super_admin {
         all_permission_keys().into_iter().map(ToString::to_string).collect()
     } else {
-        vec!["dashboard.view".into()]
+        let mut perm_set: std::collections::BTreeSet<String> = sqlx::query_scalar(
+            "SELECT permission_key FROM role_permissions WHERE role_id = $1",
+        )
+        .bind(role_id)
+        .fetch_all(&state.pool)
+        .await?
+        .into_iter()
+        .collect();
+
+        let overrides: Vec<(String, String)> = sqlx::query_as(
+            "SELECT permission_key, effect FROM user_permission_overrides WHERE user_id = $1",
+        )
+        .bind(user_id)
+        .fetch_all(&state.pool)
+        .await?;
+
+        for (key, effect) in overrides {
+            if effect == "grant" {
+                perm_set.insert(key);
+            } else if effect == "deny" {
+                perm_set.remove(&key);
+            }
+        }
+        perm_set.into_iter().collect()
     };
 
     Ok(Json(TokenResponse {

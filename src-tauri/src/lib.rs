@@ -21,7 +21,11 @@ pub fn run() {
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
             let paths = AppPaths::from_base_dir(base_dir)
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+            let pii_cipher = security::keystore::load_or_create_cipher(&paths.vault_dir)
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
             let conn = open_connection(&paths.db_file)
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+            db::migrations::migrate_legacy_plaintext_pii(&conn, &pii_cipher)
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
 
             // Daily online backup in background thread
@@ -31,7 +35,7 @@ pub fn run() {
                 let _ = ensure_daily_backup(&db_file, &backups_dir);
             });
 
-            app.manage(AppState::new(conn, paths));
+            app.manage(AppState::new(conn, paths, pii_cipher));
             sync::worker::spawn_sync_worker(app.handle().clone());
             Ok(())
         })

@@ -99,14 +99,14 @@ pub fn enqueue_resident(tx: &Transaction<'_>, id: i64, op: &str) -> AppResult<()
     }
     let (uuid, payload): (String, String) = tx.query_row(
         "SELECT r.uuid, r.resident_code, h.uuid, r.title_name, r.first_name, r.last_name,
-                r.national_id, r.gender, r.birth_date, r.relation_to_head, r.status,
+                r.national_id_encrypted, r.national_id_masked, r.gender, r.birth_date, r.relation_to_head, r.status,
                 r.phone, r.occupation, r.vulnerability_flags, r.moved_in_date, r.moved_out_date,
                 r.note, r.created_at, r.updated_at
          FROM residents r JOIN households h ON h.id = r.household_id WHERE r.id = ?1",
         params![id],
         |r| {
             let uuid: String = r.get(0)?;
-            let flags_raw: String = r.get(13)?;
+            let flags_raw: String = r.get(14)?;
             let flags: serde_json::Value = serde_json::from_str(&flags_raw).unwrap_or_else(|_| json!([]));
             let val = json!({
                 "resident_code": r.get::<_, String>(1)?,
@@ -114,19 +114,20 @@ pub fn enqueue_resident(tx: &Transaction<'_>, id: i64, op: &str) -> AppResult<()
                 "title_name": r.get::<_, String>(3)?,
                 "first_name": r.get::<_, String>(4)?,
                 "last_name": r.get::<_, String>(5)?,
-                "national_id": r.get::<_, Option<String>>(6)?,
-                "gender": r.get::<_, String>(7)?,
-                "birth_date": r.get::<_, Option<String>>(8)?,
-                "relation_to_head": r.get::<_, String>(9)?,
-                "status": r.get::<_, String>(10)?,
-                "phone": r.get::<_, String>(11)?,
-                "occupation": r.get::<_, String>(12)?,
+                "national_id_encrypted": r.get::<_, Option<String>>(6)?,
+                "national_id_masked": r.get::<_, Option<String>>(7)?,
+                "gender": r.get::<_, String>(8)?,
+                "birth_date": r.get::<_, Option<String>>(9)?,
+                "relation_to_head": r.get::<_, String>(10)?,
+                "status": r.get::<_, String>(11)?,
+                "phone": r.get::<_, String>(12)?,
+                "occupation": r.get::<_, String>(13)?,
                 "vulnerability_flags": flags,
-                "moved_in_date": r.get::<_, Option<String>>(14)?,
-                "moved_out_date": r.get::<_, Option<String>>(15)?,
-                "note": r.get::<_, String>(16)?,
-                "created_at": r.get::<_, String>(17)?,
-                "updated_at": r.get::<_, String>(18)?,
+                "moved_in_date": r.get::<_, Option<String>>(15)?,
+                "moved_out_date": r.get::<_, Option<String>>(16)?,
+                "note": r.get::<_, String>(17)?,
+                "created_at": r.get::<_, String>(18)?,
+                "updated_at": r.get::<_, String>(19)?,
             });
             Ok((uuid, val.to_string()))
         },

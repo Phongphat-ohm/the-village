@@ -2,6 +2,7 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
+use village_core::crypto::{redact_pii, PiiCipher};
 use village_core::sync_rules::{
     policy_for_entity, resolve_lww, validate_certificate_transition, ConflictPolicy, SyncDecision,
 };
@@ -39,6 +40,7 @@ pub async fn apply_event_to_pg(
     tenant_id: Uuid,
     origin_device_id: &str,
     ev: &PushEventInput,
+    cipher: &PiiCipher,
 ) -> ApiResult<bool> {
     let policy = policy_for_entity(&ev.entity_type);
     let p = &ev.payload_json;
@@ -239,13 +241,26 @@ pub async fn apply_event_to_pg(
                 .cloned()
                 .unwrap_or_else(|| serde_json::json!([]));
 
+            let (nid_enc, nid_hash, nid_masked) = match opt_str_field(p, "national_id") {
+                Some(plain) => match cipher.protect_national_id(&plain) {
+                    Ok(prot) => (Some(prot.encrypted), Some(prot.blind_index), Some(prot.masked)),
+                    Err(_) => (None, None, opt_str_field(p, "national_id_masked")),
+                },
+                None => (
+                    opt_str_field(p, "national_id_encrypted"),
+                    opt_str_field(p, "national_id_hash"),
+                    opt_str_field(p, "national_id_masked"),
+                ),
+            };
+
             sqlx::query(
                 "INSERT INTO residents (
                     uuid, tenant_id, origin_device_id, version, resident_code, household_uuid,
-                    title_name, first_name, last_name, national_id, gender, birth_date,
+                    title_name, first_name, last_name, national_id, national_id_encrypted,
+                    national_id_hash, national_id_masked, gender, birth_date,
                     relation_to_head, status, phone, occupation, vulnerability_flags,
                     moved_in_date, moved_out_date, note, created_at, updated_at
-                 ) VALUES ($1,$2,$3,1,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
+                 ) VALUES ($1,$2,$3,1,$4,$5,$6,$7,$8,NULL,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
                  ON CONFLICT (uuid) DO UPDATE SET
                     origin_device_id = EXCLUDED.origin_device_id,
                     version = residents.version + 1,
@@ -253,7 +268,10 @@ pub async fn apply_event_to_pg(
                     title_name = EXCLUDED.title_name,
                     first_name = EXCLUDED.first_name,
                     last_name = EXCLUDED.last_name,
-                    national_id = EXCLUDED.national_id,
+                    national_id = NULL,
+                    national_id_encrypted = COALESCE(EXCLUDED.national_id_encrypted, residents.national_id_encrypted),
+                    national_id_hash = COALESCE(EXCLUDED.national_id_hash, residents.national_id_hash),
+                    national_id_masked = COALESCE(EXCLUDED.national_id_masked, residents.national_id_masked),
                     gender = EXCLUDED.gender,
                     birth_date = EXCLUDED.birth_date,
                     relation_to_head = EXCLUDED.relation_to_head,
@@ -274,7 +292,9 @@ pub async fn apply_event_to_pg(
             .bind(str_field(p, "title_name"))
             .bind(str_field(p, "first_name"))
             .bind(str_field(p, "last_name"))
-            .bind(opt_str_field(p, "national_id"))
+            .bind(nid_enc)
+            .bind(nid_hash)
+            .bind(nid_masked)
             .bind(str_field(p, "gender"))
             .bind(opt_str_field(p, "birth_date"))
             .bind(str_field(p, "relation_to_head"))
@@ -414,8 +434,8 @@ pub async fn apply_event_to_pg(
             .bind(str_field(p, "action"))
             .bind(str_field(p, "entity_type"))
             .bind(str_field(p, "entity_id"))
-            .bind(opt_str_field(p, "before_json"))
-            .bind(opt_str_field(p, "after_json"))
+            .bind(opt_str_field(p, "before_json").map(|v| redact_pii(&v)))
+            .bind(opt_str_field(p, "after_json").map(|v| redact_pii(&v)))
             .bind(parse_ts(p, "created_at"))
             .execute(&mut **tx)
             .await?;

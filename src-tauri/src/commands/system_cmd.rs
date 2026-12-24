@@ -302,8 +302,9 @@ pub fn restore_backup(state: State<'_, AppState>, source_path: String) -> AppRes
     }
     drop(src_conn);
 
-    // Re-open & run additive migrations
+    // Re-open, run additive migrations, and encrypt any legacy plaintext PII in restored DB
     *conn = open_connection(&state.paths.db_file)?;
+    migrations::migrate_legacy_plaintext_pii(&conn, &state.pii_cipher)?;
     Ok(())
 }
 

@@ -3,6 +3,7 @@ use rusqlite::{params, Transaction};
 use serde::Deserialize;
 use serde_json::Value;
 use uuid::Uuid;
+use village_core::crypto::PiiCipher;
 use village_core::sync_rules::{resolve_lww, validate_certificate_transition, SyncDecision};
 
 use crate::error::AppResult;
@@ -30,7 +31,11 @@ fn opt_s(v: &Value, key: &str) -> Option<String> {
 }
 
 /// Applies a remote event pulled from Cloud Server into local SQLite idempotently.
-pub fn apply_remote_event(tx: &Transaction<'_>, ev: &RemoteSyncEvent) -> AppResult<bool> {
+pub fn apply_remote_event(
+    tx: &Transaction<'_>,
+    ev: &RemoteSyncEvent,
+    cipher: &PiiCipher,
+) -> AppResult<bool> {
     let p = &ev.payload_json;
     let now = Utc::now().to_rfc3339();
     let incoming_ts = opt_s(p, "updated_at").unwrap_or_else(|| now.clone());
@@ -209,19 +214,30 @@ pub fn apply_remote_event(tx: &Transaction<'_>, ev: &RemoteSyncEvent) -> AppResu
                 .get("vulnerability_flags")
                 .map(|v| v.to_string())
                 .unwrap_or_else(|| "[]".into());
+            let (nid_enc, nid_hash, nid_masked) = match opt_s(p, "national_id") {
+                Some(plain) => match cipher.protect_national_id(&plain) {
+                    Ok(prot) => (Some(prot.encrypted), Some(prot.blind_index), Some(prot.masked)),
+                    Err(_) => (None, None, opt_s(p, "national_id_masked")),
+                },
+                None => (None, None, opt_s(p, "national_id_masked")),
+            };
             tx.execute(
                 "INSERT INTO residents (
                     uuid, origin_device_id, resident_code, household_id, title_name, first_name, last_name,
-                    national_id, gender, birth_date, relation_to_head, status, phone, occupation,
+                    national_id, national_id_encrypted, national_id_hash, national_id_masked,
+                    gender, birth_date, relation_to_head, status, phone, occupation,
                     vulnerability_flags, moved_in_date, moved_out_date, note, created_at, updated_at
-                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20)
+                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,NULL,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22)
                  ON CONFLICT(uuid) DO UPDATE SET
                     origin_device_id = excluded.origin_device_id,
                     household_id = excluded.household_id,
                     title_name = excluded.title_name,
                     first_name = excluded.first_name,
                     last_name = excluded.last_name,
-                    national_id = excluded.national_id,
+                    national_id = NULL,
+                    national_id_encrypted = COALESCE(excluded.national_id_encrypted, residents.national_id_encrypted),
+                    national_id_hash = COALESCE(excluded.national_id_hash, residents.national_id_hash),
+                    national_id_masked = COALESCE(excluded.national_id_masked, residents.national_id_masked),
                     gender = excluded.gender,
                     birth_date = excluded.birth_date,
                     relation_to_head = excluded.relation_to_head,
@@ -241,7 +257,9 @@ pub fn apply_remote_event(tx: &Transaction<'_>, ev: &RemoteSyncEvent) -> AppResu
                     s(p, "title_name"),
                     s(p, "first_name"),
                     s(p, "last_name"),
-                    opt_s(p, "national_id"),
+                    nid_enc,
+                    nid_hash,
+                    nid_masked,
                     s(p, "gender"),
                     opt_s(p, "birth_date"),
                     s(p, "relation_to_head"),
@@ -354,6 +372,12 @@ mod tests {
         let z_uuid = Uuid::now_v7().to_string();
         let h_uuid = Uuid::now_v7().to_string();
 
+        let cipher = PiiCipher::from_secrets(
+            "test-pii-enc-key-at-least-32-characters-long",
+            "test-pii-hmac-key-at-least-32-characters-long",
+        )
+        .unwrap();
+
         let tx = conn.transaction().unwrap();
         let ev_z = RemoteSyncEvent {
             seq: 1,
@@ -369,7 +393,7 @@ mod tests {
                 "updated_at": "2026-12-24T12:00:00Z"
             }),
         };
-        assert!(apply_remote_event(&tx, &ev_z).unwrap());
+        assert!(apply_remote_event(&tx, &ev_z, &cipher).unwrap());
 
         let ev_h = RemoteSyncEvent {
             seq: 2,
@@ -387,7 +411,7 @@ mod tests {
                 "updated_at": "2026-12-24T12:01:00Z"
             }),
         };
-        assert!(apply_remote_event(&tx, &ev_h).unwrap());
+        assert!(apply_remote_event(&tx, &ev_h, &cipher).unwrap());
 
         // Older LWW timestamp must be ignored
         let stale_z = RemoteSyncEvent {
@@ -404,7 +428,7 @@ mod tests {
                 "updated_at": "2026-12-24T11:00:00Z"
             }),
         };
-        assert!(!apply_remote_event(&tx, &stale_z).unwrap());
+        assert!(!apply_remote_event(&tx, &stale_z, &cipher).unwrap());
         tx.commit().unwrap();
 
         let z_name: String = conn

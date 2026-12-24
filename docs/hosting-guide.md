@@ -7,23 +7,28 @@
 ```bash
 pnpm host
 ```
-เครื่องมือ `@clack/prompts` จะช่วยตรวจสอบ Docker/Compose, สร้าง `.env.docker` (`mode 0o600`), สุ่ม `JWT_SECRET` ความยาว 48 ตัวอักษร, เลือกโหมดฐานข้อมูล (`local` Docker Postgres หรือ `external` URL), เลือกโหมดการเข้าถึง (`http` LAN / `https` Caddy / `tunnel` Cloudflare Tunnel), เปิดการสำรองฐานข้อมูลอัตโนมัติ (`auto-backup.sh`) และแสดง **Station Onboarding Card** สำหรับเชื่อมต่อเครื่องลูก
+เครื่องมือ `@clack/prompts` แบบแยกโมดูล (`scripts/host-cli/{env,network,docker,wizard,operations}.mjs`) จะตรวจสอบ Pre-Flight (Node >= 18, Docker CLI/Compose v2/Daemon + เปิด Docker Desktop อัตโนมัติ, ไฟล์ deploy ครบ 9 ไฟล์), สร้าง `.env.docker` (`mode 0o600`), สุ่ม `JWT_SECRET`, `PII_ENCRYPTION_KEY`, และ `PII_HMAC_KEY` ความยาว 48 ตัวอักษร, ทดสอบการเชื่อมต่อ External PostgreSQL จากในเครือข่าย Docker จริง, ตรวจสอบ Public IPv4/DNS/UFW สำหรับ Caddy HTTPS, รอ `/health`, เรียก One-Shot Bootstrap (พร้อม `X-Bootstrap-Token`), รองรับ Day-2 Ops 9 คำสั่ง (รวมกู้คืน `.sql`/`.sql.gz`) และแสดง **Station Onboarding Card** สำหรับเชื่อมต่อเครื่องลูก
+ทุกคำสั่ง Docker Compose ส่ง `--env-file .env.docker` เสมอเพื่อให้ค่าตัวแปร (`POSTGRES_PASSWORD`, `HOST_PORT`, `CLOUDFLARE_TUNNEL_TOKEN`) ถูกแทนค่าอย่างถูกต้อง
 
 ## 2. Composable Docker Stack
 
-- `docker-compose.yml`: บริการหลัก `api` (`Dockerfile`), `web` (`Dockerfile.web`) พร้อม Profiles (`local-db`, `https`, `tunnel`, `auto-backup`)
+- `.dockerignore`: ป้องกันไม่ให้ `.env*`, `vault/`, `*.db*`, `logs/`, `deploy/backups/` และ `target/` หลุดเข้า Docker build context
+- `docker-compose.yml`: บริการหลัก `api` (`Dockerfile`), `web` (`Dockerfile.web`) พร้อม Profiles (`local-db`, `https`, `tunnel`, `auto-backup`) และบังคับ `POSTGRES_PASSWORD` (ไม่มีรหัสผ่านเริ่มต้น `changeme`)
 - Overlays ภายใต้ `deploy/`:
   - `deploy/docker-compose.build.yml` (build จากซอร์สโค้ดในเครื่อง)
   - `deploy/docker-compose.http.yml` (เปิดพอร์ต HTTP LAN)
   - `deploy/docker-compose.local-db.yml` (รอ `postgres` healthy)
-- **Reverse Proxy SSE Rules**:
-  - Nginx (`deploy/nginx/default.conf`): ปิด `proxy_buffering off` และตั้ง `X-Accel-Buffering no` บน `/api/v1/sync/stream`, ตั้ง `Cache-Control: no-cache` บน `/index.html`
-  - Caddy (`deploy/caddy/Caddyfile.template`): ตั้ง `flush_interval -1` บน `/api/v1/sync/stream`
+- **Reverse Proxy SSE & Security Headers**:
+  - Nginx (`deploy/nginx/default.conf`): `server_tokens off`, security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`), ปิด `proxy_buffering off` และตั้ง `X-Accel-Buffering no` บน `/api/v1/sync/stream`, ตั้ง `Cache-Control: no-cache` บน `/index.html`
+  - Caddy (`deploy/caddy/Caddyfile.template`): security headers (`-Server`, `X-Frame-Options`, `X-Content-Type-Options`) และตั้ง `flush_interval -1` บน `/api/v1/sync/stream`
+- **Auto Backup (`deploy/scripts/auto-backup.sh`)**: เขียนแบบ Atomic `.tmp -> .sql.gz` พร้อม `chmod 600`
 
 ## 3. Environment Variables สำคัญ (`.env.example`)
 
 - `DATABASE_URL` (จำเป็น)
 - `JWT_SECRET` (จำเป็น, อย่างน้อย 32 ตัวอักษร)
+- `PII_ENCRYPTION_KEY` (จำเป็น, อย่างน้อย 32 ตัวอักษร — สำหรับเข้ารหัสเลขบัตรประชาชน AES-256-GCM บน Cloud)
+- `PII_HMAC_KEY` (จำเป็น, อย่างน้อย 32 ตัวอักษร — สำหรับ HMAC-SHA256 Blind Index ป้องกันเลขบัตรซ้ำ)
 - `CORS_ORIGINS` (ระบุโดเมนอนุญาตใน Production)
 - `WEB_WRITE_ENABLED` (`false` เป็นค่าเริ่มต้น — Web View Read-Only)
 - `BOOTSTRAP_TOKEN` (ป้องกันการเรียก `POST /api/v1/setup/bootstrap` จากภายนอก)

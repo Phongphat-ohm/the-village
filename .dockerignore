@@ -1,0 +1,24 @@
+# Prevent leaking secrets, local DBs, backups, and heavy artifacts into Docker build context
+.git/
+.gitignore
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.db
+*.db-wal
+*.db-shm
+vault/
+logs/
+deploy/backups/
+deploy/caddy/Caddyfile
+node_modules/
+dist/
+dist-web/
+target/
+src-tauri/target/
+src-tauri/gen/
+.vscode/
+.DS_Store
+Thumbs.db

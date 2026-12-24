@@ -4,6 +4,7 @@ use chrono::Utc;
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
+use village_core::crypto::PiiCipher;
 use village_core::models::PublicSyncStatus;
 
 use crate::db::with_transaction;
@@ -80,13 +81,23 @@ async fn run_sync_cycle(app: &AppHandle, client: &reqwest::Client) -> Result<(),
         .map_err(|e| e.to_string())?
     };
 
-    let (mode, station_code, device_id, server_url, mut access_token, mut refresh_token, last_cursor) = cfg;
-    if mode != "online" || server_url.is_empty() || access_token.is_empty() {
+    let (mode, station_code, device_id, server_url, raw_at, raw_rt, last_cursor) = cfg;
+    if mode != "online" || server_url.is_empty() || raw_at.is_empty() {
         return Ok(());
     }
+    let mut access_token = if PiiCipher::is_encrypted(&raw_at) {
+        state.pii_cipher.decrypt_string(&raw_at).map_err(|e| e.to_string())?
+    } else {
+        raw_at
+    };
+    let mut refresh_token = if PiiCipher::is_encrypted(&raw_rt) {
+        state.pii_cipher.decrypt_string(&raw_rt).map_err(|e| e.to_string())?
+    } else {
+        raw_rt
+    };
 
     // 1. Collect pending outbox items
-    let pending: Vec<OutboxItem> = {
+    let mut pending: Vec<OutboxItem> = {
         let conn = state.conn.lock().map_err(|_| "db lock poisoned".to_string())?;
         let mut stmt = conn
             .prepare(
@@ -110,6 +121,19 @@ async fn run_sync_cycle(app: &AppHandle, client: &reqwest::Client) -> Result<(),
             .map_err(|e| e.to_string())?;
         rows.filter_map(|r| r.ok()).collect()
     };
+
+    // Decrypt Desktop-encrypted national_id only in memory for TLS transit to Cloud Server
+    for item in &mut pending {
+        if item.entity_type == "residents" {
+            if let Some(obj) = item.payload_json.as_object_mut() {
+                if let Some(enc_val) = obj.remove("national_id_encrypted").and_then(|v| v.as_str().map(ToString::to_string)) {
+                    if let Ok(plain) = state.pii_cipher.reveal_national_id(&enc_val) {
+                        obj.insert("national_id".into(), serde_json::Value::String(plain));
+                    }
+                }
+            }
+        }
+    }
 
     // 2. Push outbox batch if any
     if !pending.is_empty() {
@@ -211,7 +235,7 @@ async fn run_sync_cycle(app: &AppHandle, client: &reqwest::Client) -> Result<(),
                 if ev.origin_device_id == device_id {
                     continue;
                 }
-                if apply_remote_event(tx, ev)? {
+                if apply_remote_event(tx, ev, &state.pii_cipher)? {
                     applied_any = true;
                 }
             }
@@ -247,10 +271,12 @@ async fn refresh_tokens(
         return Err(format!("HTTP {}", resp.status()));
     }
     let data: RefreshResponse = resp.json().await.map_err(|e| e.to_string())?;
+    let enc_at = state.pii_cipher.encrypt_string(&data.access_token).map_err(|e| e.to_string())?;
+    let enc_rt = state.pii_cipher.encrypt_string(&data.refresh_token).map_err(|e| e.to_string())?;
     let conn = state.conn.lock().map_err(|_| "db lock poisoned".to_string())?;
     let _ = conn.execute(
         "UPDATE device_config SET access_token = ?1, refresh_token = ?2 WHERE id = 1",
-        params![data.access_token, data.refresh_token],
+        params![enc_at, enc_rt],
     );
     Ok((data.access_token, data.refresh_token))
 }

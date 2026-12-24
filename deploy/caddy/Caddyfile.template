@@ -1,6 +1,14 @@
 {$DOMAIN_NAME} {
     encode gzip
 
+    header {
+        -Server
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
+    }
+
     @sse path /api/v1/sync/stream
     handle @sse {
         reverse_proxy api:8080 {

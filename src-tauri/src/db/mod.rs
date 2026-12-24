@@ -10,6 +10,7 @@ use chrono::{Datelike, Local, Utc};
 use rusqlite::backup::Backup;
 use rusqlite::{params, Connection, Transaction, TransactionBehavior};
 use uuid::Uuid;
+use village_core::crypto::redact_pii;
 
 use crate::error::{AppError, AppResult};
 
@@ -21,6 +22,7 @@ pub struct AppPaths {
     pub backups_dir: PathBuf,
     pub exports_dir: PathBuf,
     pub logs_dir: PathBuf,
+    pub vault_dir: PathBuf,
 }
 
 impl AppPaths {
@@ -31,8 +33,9 @@ impl AppPaths {
         let backups_dir = root_dir.join("backups");
         let exports_dir = root_dir.join("exports");
         let logs_dir = root_dir.join("logs");
+        let vault_dir = root_dir.join("vault");
 
-        for dir in [&root_dir, &db_dir, &backups_dir, &exports_dir, &logs_dir] {
+        for dir in [&root_dir, &db_dir, &backups_dir, &exports_dir, &logs_dir, &vault_dir] {
             fs::create_dir_all(dir)?;
         }
 
@@ -43,6 +46,7 @@ impl AppPaths {
             backups_dir,
             exports_dir,
             logs_dir,
+            vault_dir,
         })
     }
 }
@@ -101,15 +105,16 @@ pub fn record_error_log(
     message: &str,
 ) {
     let now = Utc::now().to_rfc3339();
+    let safe_message = redact_pii(message);
     // 1. Append to file first (survives SQLite locks)
     let log_file = logs_dir.join("error.log");
     if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(log_file) {
-        let _ = writeln!(file, "[{now}] [{username}] [{operation}] {message}");
+        let _ = writeln!(file, "[{now}] [{username}] [{operation}] {safe_message}");
     }
     // 2. Best-effort insert into error_logs table
     let _ = conn.execute(
         "INSERT INTO error_logs (operation, username, message, created_at) VALUES (?1, ?2, ?3, ?4)",
-        params![operation, username, message, now],
+        params![operation, username, safe_message, now],
     );
 }
 
@@ -123,6 +128,8 @@ pub fn write_audit_log(
     after_json: Option<&str>,
 ) -> AppResult<()> {
     let now = Utc::now().to_rfc3339();
+    let safe_before = before_json.map(redact_pii);
+    let safe_after = after_json.map(redact_pii);
     tx.execute(
         "INSERT INTO audit_logs (uuid, username, action, entity_type, entity_id, before_json, after_json, created_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
@@ -132,8 +139,8 @@ pub fn write_audit_log(
             action,
             entity_type,
             entity_id,
-            before_json,
-            after_json,
+            safe_before,
+            safe_after,
             now
         ],
     )?;

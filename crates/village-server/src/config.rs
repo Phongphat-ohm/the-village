@@ -4,6 +4,8 @@ use std::env;
 pub struct ServerConfig {
     pub database_url: String,
     pub jwt_secret: String,
+    pub pii_encryption_key: String,
+    pub pii_hmac_key: String,
     pub bind_addr: String,
     pub cors_origins: Vec<String>,
     pub bootstrap_token: Option<String>,
@@ -30,6 +32,24 @@ impl ServerConfig {
             .map(|s| s.trim().to_string())
             .filter(|s| s.len() >= 32)
             .ok_or_else(|| "กรุณากำหนด JWT_SECRET ความยาวอย่างน้อย 32 ตัวอักษร".to_string())?;
+
+        let pii_encryption_key = env::var("PII_ENCRYPTION_KEY")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| s.len() >= 32)
+            .ok_or_else(|| {
+                "กรุณากำหนด PII_ENCRYPTION_KEY ความยาวอย่างน้อย 32 ตัวอักษร (สำหรับเข้ารหัสเลขบัตรประชาชน PDPA)"
+                    .to_string()
+            })?;
+
+        let pii_hmac_key = env::var("PII_HMAC_KEY")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| s.len() >= 32)
+            .ok_or_else(|| {
+                "กรุณากำหนด PII_HMAC_KEY ความยาวอย่างน้อย 32 ตัวอักษร (สำหรับ Blind Index PDPA)"
+                    .to_string()
+            })?;
 
         // Bind address precedence: BIND_ADDR > 0.0.0.0:$PORT > 0.0.0.0:8080
         let bind_addr = env::var("BIND_ADDR")
@@ -99,6 +119,8 @@ impl ServerConfig {
         Ok(Self {
             database_url,
             jwt_secret,
+            pii_encryption_key,
+            pii_hmac_key,
             bind_addr,
             cors_origins,
             bootstrap_token,

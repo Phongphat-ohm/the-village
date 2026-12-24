@@ -1,8 +1,8 @@
 {
   "skills": {
     "thai-hybrid-app-blueprint": {
-      "commit": "a1e2a2082bdc8fc5c3dfb5ef16e6d84e03fe289d",
-      "computedHash": "d16589ba65dd12b15dd509ffb9a96350063e7cf1d307422d2c7ad20234755ca5",
+      "commit": "f90b1e36273296668ee588628db2b46c0ddb8c99",
+      "computedHash": "8a062205875e8ef1450341db519684626687bfdd6bb6deca829810f9a8aeafdb",
       "skillPath": "skills/thai-hybrid-app-blueprint/SKILL.md",
       "source": "Phongphat-ohm/thai-hybrid-app-blueprint",
       "sourceType": "github"

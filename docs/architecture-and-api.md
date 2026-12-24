@@ -4,6 +4,7 @@
 
 - **`crates/village-core`**: Pure Rust shared library (ไม่มี GUI/HTTP dependency)
   - `auth.rs`: Argon2id hashing/verification, `PERMISSIONS` catalog, 3 default roles (`super_admin`, `village_head`, `registrar`), RBAC helpers
+  - `crypto.rs`: `PiiCipher` (`AES-256-GCM` + `HMAC-SHA256` blind index) และ `redact_pii` สำหรับปิดบังเลขบัตร 13 หลัก/โทเค็น/รหัสผ่านก่อนลง Log
   - `validation.rs`: ตรวจ Thai National ID 13-digit Mod-11 checksum, PDPA masking (`x-xxxx-xxxxx-12-3`), string/enum/date validation
   - `demographics.rs`: คำนวณอายุ, ช่วงวัย (0–5, 6–14, 15–59, 60+), สรุปสถิติตามคุ้ม/เพศ/กลุ่มเปราะบาง
   - `sync_rules.rs`: State machines (`certificates`: `issued -> voided`) และ Hybrid Conflict Policy (`AppendOnly` / `StateMachine` / `LastWriteWins`)

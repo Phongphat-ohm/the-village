@@ -204,7 +204,9 @@ pub async fn list_residents(
 
     let rows = sqlx::query(
         "SELECT r.uuid, r.resident_code, h.household_code, h.house_no, z.name AS zname,
-                r.title_name, r.first_name, r.last_name, r.national_id, r.gender, r.birth_date,
+                r.title_name, r.first_name, r.last_name, r.national_id,
+                r.national_id_encrypted, r.national_id_masked,
+                r.gender, r.birth_date,
                 r.relation_to_head, r.status, r.phone, r.occupation, r.vulnerability_flags,
                 r.moved_in_date, r.moved_out_date, r.note, r.created_at, r.updated_at
          FROM residents r
@@ -226,17 +228,43 @@ pub async fn list_residents(
             let first: String = r.get("first_name");
             let last: String = r.get("last_name");
             let nid: Option<String> = r.get("national_id");
+            let nid_enc: Option<String> = r.get("national_id_encrypted");
+            let nid_masked: Option<String> = r.get("national_id_masked");
             let birth_date: Option<String> = r.get("birth_date");
-            let (nid_display, masked, has_nid) = match nid.as_deref() {
-                Some(d) if !d.is_empty() => {
+            let (nid_display, masked, has_nid) =
+                if let Some(enc) = nid_enc.as_deref().filter(|s| !s.is_empty()) {
                     if can_view_nid {
-                        (format_thai_national_id(d), false, true)
+                        match state.pii_cipher.reveal_national_id(enc) {
+                            Ok(plain) => (format_thai_national_id(&plain), false, true),
+                            Err(_) => (
+                                nid_masked
+                                    .clone()
+                                    .unwrap_or_else(|| "x-xxxx-xxxxx-xx-x".to_string()),
+                                true,
+                                true,
+                            ),
+                        }
                     } else {
-                        (mask_thai_national_id(d), true, true)
+                        (
+                            nid_masked
+                                .clone()
+                                .unwrap_or_else(|| "x-xxxx-xxxxx-xx-x".to_string()),
+                            true,
+                            true,
+                        )
                     }
-                }
-                _ => ("-".to_string(), false, false),
-            };
+                } else {
+                    match nid.as_deref() {
+                        Some(d) if !d.is_empty() => {
+                            if can_view_nid {
+                                (format_thai_national_id(d), false, true)
+                            } else {
+                                (mask_thai_national_id(d), true, true)
+                            }
+                        }
+                        _ => ("-".to_string(), false, false),
+                    }
+                };
             let c: DateTime<Utc> = r.get("created_at");
             let u: DateTime<Utc> = r.get("updated_at");
             json!({

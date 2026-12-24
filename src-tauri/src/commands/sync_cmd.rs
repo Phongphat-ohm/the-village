@@ -146,6 +146,9 @@ pub async fn configure_online_sync(
         .await
         .map_err(|e| AppError::InvalidOperation(format!("ข้อมูลตอบกลับจาก Cloud ไม่ถูกต้อง: {e}")))?;
 
+    let enc_access = state.pii_cipher.encrypt_string(&tokens.access_token)?;
+    let enc_refresh = state.pii_cipher.encrypt_string(&tokens.refresh_token)?;
+
     {
         let mut conn = state
             .conn
@@ -162,7 +165,7 @@ pub async fn configure_online_sync(
                      SET mode = 'online', station_code = ?1, server_url = ?2,
                          access_token = ?3, refresh_token = ?4, last_error = NULL
                      WHERE id = 1",
-                    params![station_code, server_url, tokens.access_token, tokens.refresh_token],
+                    params![station_code, server_url, enc_access, enc_refresh],
                 )?;
                 write_audit_log(
                     tx,

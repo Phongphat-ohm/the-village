@@ -25,6 +25,8 @@ async fn multi_station_push_pull_and_web_view_sync_simulation() {
     let cfg = ServerConfig {
         database_url: url,
         jwt_secret: "test-jwt-secret-key-at-least-32-characters".into(),
+        pii_encryption_key: "test-pii-encryption-key-at-least-32-characters".into(),
+        pii_hmac_key: "test-pii-hmac-secret-key-at-least-32-characters".into(),
         bind_addr: "127.0.0.1:0".into(),
         cors_origins: vec![],
         bootstrap_token: None,

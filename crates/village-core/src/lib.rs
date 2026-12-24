@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod crypto;
 pub mod demographics;
 pub mod error;
 pub mod models;

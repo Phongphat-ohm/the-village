@@ -3,6 +3,7 @@ use rusqlite::{params, Connection, Transaction};
 use serde::Deserialize;
 use tauri::State;
 use uuid::Uuid;
+use village_core::crypto::PiiCipher;
 use village_core::demographics::calculate_age_years;
 use village_core::models::{MovementDto, ResidentDto};
 use village_core::validation::{
@@ -53,25 +54,58 @@ pub struct ResidentMovementInput {
     pub reason: String,
 }
 
-fn map_resident_row(r: &rusqlite::Row<'_>, can_view_nid: bool, today: chrono::NaiveDate) -> rusqlite::Result<ResidentDto> {
+fn resolve_national_id_display(
+    cipher: &PiiCipher,
+    legacy_plain: Option<&str>,
+    encrypted: Option<&str>,
+    masked_col: Option<&str>,
+    can_view_nid: bool,
+) -> (String, bool, bool) {
+    if let Some(enc) = encrypted.filter(|s| !s.is_empty()) {
+        if can_view_nid {
+            if let Ok(plain) = cipher.reveal_national_id(enc) {
+                return (format_thai_national_id(&plain), false, true);
+            }
+        }
+        let m = masked_col
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+            .unwrap_or_else(|| "x-xxxx-xxxxx-xx-x".to_string());
+        return (m, true, true);
+    }
+    if let Some(d) = legacy_plain.filter(|s| !s.is_empty()) {
+        if can_view_nid {
+            return (format_thai_national_id(d), false, true);
+        } else {
+            return (mask_thai_national_id(d), true, true);
+        }
+    }
+    ("-".to_string(), false, false)
+}
+
+fn map_resident_row(
+    r: &rusqlite::Row<'_>,
+    cipher: &PiiCipher,
+    can_view_nid: bool,
+    today: chrono::NaiveDate,
+) -> rusqlite::Result<ResidentDto> {
     let title: String = r.get(8)?;
     let first: String = r.get(9)?;
     let last: String = r.get(10)?;
     let nid: Option<String> = r.get(11)?;
+    let nid_enc: Option<String> = r.get(24)?;
+    let nid_masked: Option<String> = r.get(25)?;
     let birth_date: Option<String> = r.get(13)?;
     let flags_raw: String = r.get(18)?;
     let flags: Vec<String> = serde_json::from_str(&flags_raw).unwrap_or_default();
 
-    let (nid_display, masked, has_nid) = match nid.as_deref() {
-        Some(d) if !d.is_empty() => {
-            if can_view_nid {
-                (format_thai_national_id(d), false, true)
-            } else {
-                (mask_thai_national_id(d), true, true)
-            }
-        }
-        _ => ("-".to_string(), false, false),
-    };
+    let (nid_display, masked, has_nid) = resolve_national_id_display(
+        cipher,
+        nid.as_deref(),
+        nid_enc.as_deref(),
+        nid_masked.as_deref(),
+        can_view_nid,
+    );
 
     Ok(ResidentDto {
         id: r.get(0)?,
@@ -105,20 +139,25 @@ fn map_resident_row(r: &rusqlite::Row<'_>, can_view_nid: bool, today: chrono::Na
     })
 }
 
-fn query_resident_by_id(conn: &Connection, id: i64, can_view_nid: bool) -> AppResult<ResidentDto> {
+fn query_resident_by_id(
+    conn: &Connection,
+    cipher: &PiiCipher,
+    id: i64,
+    can_view_nid: bool,
+) -> AppResult<ResidentDto> {
     let today = Local::now().date_naive();
     conn.query_row(
         "SELECT r.id, r.uuid, r.resident_code, r.household_id, h.household_code, h.house_no,
                 h.zone_id, z.name, r.title_name, r.first_name, r.last_name, r.national_id,
                 r.gender, r.birth_date, r.relation_to_head, r.status, r.phone, r.occupation,
                 r.vulnerability_flags, r.moved_in_date, r.moved_out_date, r.note,
-                r.created_at, r.updated_at
+                r.created_at, r.updated_at, r.national_id_encrypted, r.national_id_masked
          FROM residents r
          JOIN households h ON h.id = r.household_id
          JOIN zones z ON z.id = h.zone_id
          WHERE r.id = ?1",
         params![id],
-        |r| map_resident_row(r, can_view_nid, today),
+        |r| map_resident_row(r, cipher, can_view_nid, today),
     )
     .map_err(|_| AppError::NotFound("ไม่พบข้อมูลประชากรที่ระบุ".into()))
 }
@@ -192,7 +231,7 @@ pub fn list_residents(
                 h.zone_id, z.name, r.title_name, r.first_name, r.last_name, r.national_id,
                 r.gender, r.birth_date, r.relation_to_head, r.status, r.phone, r.occupation,
                 r.vulnerability_flags, r.moved_in_date, r.moved_out_date, r.note,
-                r.created_at, r.updated_at
+                r.created_at, r.updated_at, r.national_id_encrypted, r.national_id_masked
          FROM residents r
          JOIN households h ON h.id = r.household_id
          JOIN zones z ON z.id = h.zone_id
@@ -207,7 +246,7 @@ pub fn list_residents(
 
     let status_param = status.filter(|s| !s.is_empty() && s != "all");
     let rows = stmt.query_map(params![household_id, zone_id, status_param], |r| {
-        map_resident_row(r, can_view_nid, today)
+        map_resident_row(r, &state.pii_cipher, can_view_nid, today)
     })?;
 
     let mut list = Vec::new();
@@ -271,10 +310,15 @@ pub fn create_resident(
                 ));
             }
 
-            if let Some(ref nid) = national_id {
+            let protected_nid = match national_id.as_deref() {
+                Some(nid) => Some(state.pii_cipher.protect_national_id(nid)?),
+                None => None,
+            };
+
+            if let Some(ref p_nid) = protected_nid {
                 let dup: i64 = tx.query_row(
-                    "SELECT COUNT(*) FROM residents WHERE national_id = ?1",
-                    params![nid],
+                    "SELECT COUNT(*) FROM residents WHERE national_id_hash = ?1",
+                    params![p_nid.blind_index],
                     |r| r.get(0),
                 )?;
                 if dup > 0 {
@@ -303,10 +347,11 @@ pub fn create_resident(
             tx.execute(
                 "INSERT INTO residents (
                     uuid, resident_code, household_id, title_name, first_name, last_name,
-                    national_id, gender, birth_date, relation_to_head, status,
+                    national_id, national_id_encrypted, national_id_hash, national_id_masked,
+                    gender, birth_date, relation_to_head, status,
                     phone, occupation, vulnerability_flags, moved_in_date, note,
                     created_at, updated_at
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'active', ?11, ?12, ?13, ?14, ?15, ?16, ?16)",
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7, ?8, ?9, ?10, ?11, ?12, 'active', ?13, ?14, ?15, ?16, ?17, ?18, ?18)",
                 params![
                     uuid,
                     res_code,
@@ -314,7 +359,9 @@ pub fn create_resident(
                     title_name,
                     first_name,
                     last_name,
-                    national_id,
+                    protected_nid.as_ref().map(|p| p.encrypted.as_str()),
+                    protected_nid.as_ref().map(|p| p.blind_index.as_str()),
+                    protected_nid.as_ref().map(|p| p.masked.as_str()),
                     input.gender,
                     birth_date,
                     input.relation_to_head,
@@ -362,7 +409,7 @@ pub fn create_resident(
     )?;
     state.sync_notify.notify_one();
 
-    query_resident_by_id(&conn, new_id, can_view_nid)
+    query_resident_by_id(&conn, &state.pii_cipher, new_id, can_view_nid)
 }
 
 #[tauri::command]
@@ -410,30 +457,46 @@ pub fn update_resident(
         "update_resident",
         &user.username,
         |tx| {
-            let (cur_hh_id, cur_status, cur_rel, cur_nid): (i64, String, String, Option<String>) = tx
+            let (cur_hh_id, cur_status, cur_rel, cur_nid_enc, cur_nid_hash, cur_nid_masked): (
+                i64,
+                String,
+                String,
+                Option<String>,
+                Option<String>,
+                Option<String>,
+            ) = tx
                 .query_row(
-                    "SELECT household_id, status, relation_to_head, national_id FROM residents WHERE id = ?1",
+                    "SELECT household_id, status, relation_to_head, national_id_encrypted, national_id_hash, national_id_masked
+                     FROM residents WHERE id = ?1",
                     params![id],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
                 )
                 .map_err(|_| AppError::NotFound("ไม่พบข้อมูลประชากรที่ต้องการแก้ไข".into()))?;
 
-            let final_nid = if should_update_nid {
-                if let Some(ref nid) = validated_nid {
-                    let dup: i64 = tx.query_row(
-                        "SELECT COUNT(*) FROM residents WHERE national_id = ?1 AND id <> ?2",
-                        params![nid, id],
-                        |r| r.get(0),
-                    )?;
-                    if dup > 0 {
-                        return Err(AppError::Conflict(
-                            "เลขประจำตัวประชาชนนี้มีอยู่ในระบบแล้ว".into(),
-                        ));
+            let (final_enc, final_hash, final_masked) = if should_update_nid {
+                match validated_nid.as_deref() {
+                    Some(nid) => {
+                        let p_nid = state.pii_cipher.protect_national_id(nid)?;
+                        let dup: i64 = tx.query_row(
+                            "SELECT COUNT(*) FROM residents WHERE national_id_hash = ?1 AND id <> ?2",
+                            params![p_nid.blind_index, id],
+                            |r| r.get(0),
+                        )?;
+                        if dup > 0 {
+                            return Err(AppError::Conflict(
+                                "เลขประจำตัวประชาชนนี้มีอยู่ในระบบแล้ว".into(),
+                            ));
+                        }
+                        (
+                            Some(p_nid.encrypted),
+                            Some(p_nid.blind_index),
+                            Some(p_nid.masked),
+                        )
                     }
+                    None => (None, None, None),
                 }
-                validated_nid.clone()
             } else {
-                cur_nid
+                (cur_nid_enc, cur_nid_hash, cur_nid_masked)
             };
 
             if cur_status == "active" && input.relation_to_head == "head" && cur_rel != "head" {
@@ -456,16 +519,19 @@ pub fn update_resident(
 
             tx.execute(
                 "UPDATE residents
-                 SET title_name = ?1, first_name = ?2, last_name = ?3, national_id = ?4,
-                     gender = ?5, birth_date = ?6, relation_to_head = ?7, phone = ?8,
-                     occupation = ?9, vulnerability_flags = ?10, note = ?11,
-                     version = version + 1, updated_at = ?12
-                 WHERE id = ?13",
+                 SET title_name = ?1, first_name = ?2, last_name = ?3,
+                     national_id = NULL, national_id_encrypted = ?4, national_id_hash = ?5, national_id_masked = ?6,
+                     gender = ?7, birth_date = ?8, relation_to_head = ?9, phone = ?10,
+                     occupation = ?11, vulnerability_flags = ?12, note = ?13,
+                     version = version + 1, updated_at = ?14
+                 WHERE id = ?15",
                 params![
                     title_name,
                     first_name,
                     last_name,
-                    final_nid,
+                    final_enc,
+                    final_hash,
+                    final_masked,
                     input.gender,
                     birth_date,
                     input.relation_to_head,
@@ -493,7 +559,7 @@ pub fn update_resident(
     )?;
     state.sync_notify.notify_one();
 
-    query_resident_by_id(&conn, id, can_view_nid)
+    query_resident_by_id(&conn, &state.pii_cipher, id, can_view_nid)
 }
 
 #[tauri::command]
@@ -653,7 +719,7 @@ pub fn record_resident_movement(
     )?;
     state.sync_notify.notify_one();
 
-    query_resident_by_id(&conn, input.resident_id, can_view_nid)
+    query_resident_by_id(&conn, &state.pii_cipher, input.resident_id, can_view_nid)
 }
 
 #[tauri::command]
@@ -735,20 +801,34 @@ mod tests {
         .unwrap();
         let hhid = conn.last_insert_rowid();
 
+        let cipher = PiiCipher::from_secrets(
+            "test-pii-enc-key-at-least-32-characters-long",
+            "test-pii-hmac-key-at-least-32-characters-long",
+        )
+        .unwrap();
+        let protected = cipher.protect_national_id("1100700000001").unwrap();
+
         conn.execute(
-            "INSERT INTO residents (uuid, resident_code, household_id, title_name, first_name, last_name, national_id, gender, relation_to_head, status, created_at, updated_at)
-             VALUES (?1, 'RES-000001', ?2, 'นาย', 'สมชาย', 'ใจดี', '1100700000001', 'male', 'head', 'active', ?3, ?3)",
-            params![Uuid::now_v7().to_string(), hhid, now],
+            "INSERT INTO residents (uuid, resident_code, household_id, title_name, first_name, last_name, national_id, national_id_encrypted, national_id_hash, national_id_masked, gender, relation_to_head, status, created_at, updated_at)
+             VALUES (?1, 'RES-000001', ?2, 'นาย', 'สมชาย', 'ใจดี', NULL, ?3, ?4, ?5, 'male', 'head', 'active', ?6, ?6)",
+            params![
+                Uuid::now_v7().to_string(),
+                hhid,
+                protected.encrypted,
+                protected.blind_index,
+                protected.masked,
+                now
+            ],
         )
         .unwrap();
         let r1 = conn.last_insert_rowid();
 
-        // Masked vs unmasked check
-        let masked = query_resident_by_id(&conn, r1, false).unwrap();
+        // Masked vs unmasked check (encrypted at rest!)
+        let masked = query_resident_by_id(&conn, &cipher, r1, false).unwrap();
         assert_eq!(masked.national_id_display, "x-xxxx-xxxxx-00-1");
         assert!(masked.national_id_masked);
 
-        let full = query_resident_by_id(&conn, r1, true).unwrap();
+        let full = query_resident_by_id(&conn, &cipher, r1, true).unwrap();
         assert_eq!(full.national_id_display, "1-1007-00000-00-1");
         assert!(!full.national_id_masked);
 
@@ -757,7 +837,7 @@ mod tests {
         demote_existing_head_if_needed(&tx, hhid, None, "10/1", "2026-12-24", "ทดสอบเปลี่ยนเจ้าบ้าน", "admin", &now).unwrap();
         tx.commit().unwrap();
 
-        let after = query_resident_by_id(&conn, r1, false).unwrap();
+        let after = query_resident_by_id(&conn, &cipher, r1, false).unwrap();
         assert_eq!(after.relation_to_head, "relative");
         let mv_count: i64 = conn
             .query_row("SELECT COUNT(*) FROM resident_movements WHERE movement_type = 'change_head'", [], |r| r.get(0))

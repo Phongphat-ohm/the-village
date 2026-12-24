@@ -31,6 +31,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = ServerConfig {
         database_url: database_url.clone(),
         jwt_secret: "local-dev-jwt-secret-key-at-least-32-chars".into(),
+        pii_encryption_key: "local-dev-pii-encryption-key-at-least-32-chars".into(),
+        pii_hmac_key: "local-dev-pii-hmac-secret-key-at-least-32-chars".into(),
         bind_addr: "127.0.0.1:8080".into(),
         cors_origins: vec![],
         bootstrap_token: None,

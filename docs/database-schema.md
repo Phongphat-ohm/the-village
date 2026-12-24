@@ -29,7 +29,10 @@
 - `resident_code` TEXT UNIQUE NOT NULL (รันอัตโนมัติ `RES-000001` หรือ `RES-S1-000001`)
 - `household_id` INTEGER NOT NULL REFERENCES `households(id)`
 - `title_name` TEXT NOT NULL, `first_name` TEXT NOT NULL, `last_name` TEXT NOT NULL
-- `national_id` TEXT UNIQUE (NULLABLE; ถ้ามีต้องผ่าน Mod-11 Checksum 13 หลัก)
+- `national_id` TEXT UNIQUE (คงไว้เพื่อ backward-compatibility และเป็น `NULL` เสมอหลัง migration — ข้อมูลจริงเข้ารหัสแล้ว)
+- `national_id_encrypted` TEXT (เข้ารหัส `AES-256-GCM` พร้อม random 96-bit nonce ต่อเรคคอร์ด รูปแบบ `v1:<base64url>`)
+- `national_id_hash` TEXT UNIQUE PARTIAL INDEX (`HMAC-SHA256` keyed blind index สำหรับตรวจซ้ำโดยไม่ถอดรหัสทั้งตาราง)
+- `national_id_masked` TEXT (รูปแบบ PDPA เช่น `x-xxxx-xxxxx-00-1` สำหรับแสดงผลเริ่มต้น)
 - `gender` TEXT NOT NULL (`male` | `female` | `other`)
 - `birth_date` TEXT (ISO `YYYY-MM-DD`)
 - `relation_to_head` TEXT NOT NULL (`head` | `spouse` | `child` | `parent` | `relative` | `other`)

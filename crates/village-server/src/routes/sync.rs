@@ -62,6 +62,33 @@ pub async fn push_batch(
     let mut tx = state.pool.begin().await?;
 
     for ev in &input.events {
+        // Never persist plaintext national_id inside PostgreSQL sync_events
+        let mut stored_payload = ev.payload_json.clone();
+        if ev.entity_type == "residents" {
+            if let Some(obj) = stored_payload.as_object_mut() {
+                if let Some(plain_nid) = obj
+                    .remove("national_id")
+                    .and_then(|v| v.as_str().map(ToString::to_string))
+                    .filter(|s| !s.is_empty())
+                {
+                    if let Ok(prot) = state.pii_cipher.protect_national_id(&plain_nid) {
+                        obj.insert(
+                            "national_id_encrypted".into(),
+                            serde_json::Value::String(prot.encrypted),
+                        );
+                        obj.insert(
+                            "national_id_hash".into(),
+                            serde_json::Value::String(prot.blind_index),
+                        );
+                        obj.insert(
+                            "national_id_masked".into(),
+                            serde_json::Value::String(prot.masked),
+                        );
+                    }
+                }
+            }
+        }
+
         let res = sqlx::query(
             "INSERT INTO sync_events (event_id, tenant_id, origin_device_id, entity_type, entity_uuid, operation, payload_json)
              VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -73,7 +100,7 @@ pub async fn push_batch(
         .bind(&ev.entity_type)
         .bind(&ev.entity_uuid)
         .bind(&ev.operation)
-        .bind(&ev.payload_json)
+        .bind(&stored_payload)
         .execute(&mut *tx)
         .await?;
 
@@ -83,6 +110,7 @@ pub async fn push_batch(
                 ctx.tenant_id,
                 &input.origin_device_id,
                 ev,
+                &state.pii_cipher,
             )
             .await?;
             applied_count += 1;
@@ -131,16 +159,41 @@ pub async fn pull_events(
     .fetch_all(&state.pool)
     .await?;
 
+    let can_sync_nid = ctx.device_id.is_some()
+        || ctx.is_super_admin
+        || ctx.permissions.iter().any(|p| p == "residents.view_national_id");
+
     let events = rows
         .into_iter()
-        .map(|r| SyncEventDto {
-            seq: r.get("seq"),
-            event_id: r.get("event_id"),
-            origin_device_id: r.get("origin_device_id"),
-            entity_type: r.get("entity_type"),
-            entity_uuid: r.get("entity_uuid"),
-            operation: r.get("operation"),
-            payload_json: r.get("payload_json"),
+        .map(|r| {
+            let entity_type: String = r.get("entity_type");
+            let mut payload_json: serde_json::Value = r.get("payload_json");
+            if entity_type == "residents" {
+                if let Some(obj) = payload_json.as_object_mut() {
+                    let enc = obj
+                        .remove("national_id_encrypted")
+                        .and_then(|v| v.as_str().map(ToString::to_string));
+                    obj.remove("national_id_hash");
+                    if can_sync_nid {
+                        if let Some(enc_val) = enc {
+                            if let Ok(plain) = state.pii_cipher.reveal_national_id(&enc_val) {
+                                obj.insert("national_id".into(), serde_json::Value::String(plain));
+                            }
+                        }
+                    } else {
+                        obj.remove("national_id");
+                    }
+                }
+            }
+            SyncEventDto {
+                seq: r.get("seq"),
+                event_id: r.get("event_id"),
+                origin_device_id: r.get("origin_device_id"),
+                entity_type,
+                entity_uuid: r.get("entity_uuid"),
+                operation: r.get("operation"),
+                payload_json,
+            }
         })
         .collect();
 

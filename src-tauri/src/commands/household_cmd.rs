@@ -154,7 +154,7 @@ pub fn get_household_detail(state: State<'_, AppState>, id: i64) -> AppResult<Ho
                 h.zone_id, z.name, r.title_name, r.first_name, r.last_name, r.national_id,
                 r.gender, r.birth_date, r.relation_to_head, r.status, r.phone, r.occupation,
                 r.vulnerability_flags, r.moved_in_date, r.moved_out_date, r.note,
-                r.created_at, r.updated_at
+                r.created_at, r.updated_at, r.national_id_encrypted, r.national_id_masked
          FROM residents r
          JOIN households h ON h.id = r.household_id
          JOIN zones z ON z.id = h.zone_id
@@ -169,18 +169,39 @@ pub fn get_household_detail(state: State<'_, AppState>, id: i64) -> AppResult<Ho
         let first: String = r.get(9)?;
         let last: String = r.get(10)?;
         let nid: Option<String> = r.get(11)?;
+        let nid_enc: Option<String> = r.get(24)?;
+        let nid_masked: Option<String> = r.get(25)?;
         let birth_date: Option<String> = r.get(13)?;
         let flags_raw: String = r.get(18)?;
         let flags: Vec<String> = serde_json::from_str(&flags_raw).unwrap_or_default();
-        let (nid_display, masked, has_nid) = match nid.as_deref() {
-            Some(d) if !d.is_empty() => {
-                if can_view_nid {
-                    (format_thai_national_id(d), false, true)
-                } else {
-                    (mask_thai_national_id(d), true, true)
+        let (nid_display, masked, has_nid) = if let Some(enc) = nid_enc.as_deref().filter(|s| !s.is_empty()) {
+            if can_view_nid {
+                match state.pii_cipher.reveal_national_id(enc) {
+                    Ok(plain) => (format_thai_national_id(&plain), false, true),
+                    Err(_) => (
+                        nid_masked.unwrap_or_else(|| "x-xxxx-xxxxx-xx-x".to_string()),
+                        true,
+                        true,
+                    ),
                 }
+            } else {
+                (
+                    nid_masked.unwrap_or_else(|| "x-xxxx-xxxxx-xx-x".to_string()),
+                    true,
+                    true,
+                )
             }
-            _ => ("-".to_string(), false, false),
+        } else {
+            match nid.as_deref() {
+                Some(d) if !d.is_empty() => {
+                    if can_view_nid {
+                        (format_thai_national_id(d), false, true)
+                    } else {
+                        (mask_thai_national_id(d), true, true)
+                    }
+                }
+                _ => ("-".to_string(), false, false),
+            }
         };
         Ok(ResidentDto {
             id: r.get(0)?,

@@ -10,7 +10,8 @@ run_backup() {
   OUT_FILE="/backups/village_pg_${TS}.sql.gz"
   if pg_dump "$DATABASE_URL" --clean --if-exists | gzip -9 > "$TMP_FILE"; then
     mv "$TMP_FILE" "$OUT_FILE"
-    echo "[auto-backup] Created $OUT_FILE"
+    chmod 600 "$OUT_FILE"
+    echo "[auto-backup] Created $OUT_FILE (mode 0600)"
     find /backups -name "village_pg_*.sql.gz" -mtime +"$RETENTION_DAYS" -delete || true
   else
     rm -f "$TMP_FILE"

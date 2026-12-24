@@ -13,6 +13,8 @@ src-tauri/gen/
 .env
 .env.local
 .env.docker
+deploy/caddy/Caddyfile
+vault/
 *.pem
 *.key
 

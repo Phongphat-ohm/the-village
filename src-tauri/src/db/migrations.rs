@@ -4,6 +4,7 @@ use uuid::Uuid;
 use village_core::auth::{
     all_permission_keys, default_registrar_permissions, default_village_head_permissions,
 };
+use village_core::crypto::PiiCipher;
 
 use crate::error::AppResult;
 
@@ -119,6 +120,9 @@ pub fn run_migrations(conn: &Connection) -> AppResult<()> {
             first_name TEXT NOT NULL,
             last_name TEXT NOT NULL,
             national_id TEXT UNIQUE,
+            national_id_encrypted TEXT,
+            national_id_hash TEXT,
+            national_id_masked TEXT,
             gender TEXT NOT NULL CHECK (gender IN ('male', 'female', 'other')),
             birth_date TEXT,
             relation_to_head TEXT NOT NULL CHECK (relation_to_head IN ('head', 'spouse', 'child', 'parent', 'relative', 'other')),
@@ -248,7 +252,96 @@ pub fn run_migrations(conn: &Connection) -> AppResult<()> {
         "#,
     )?;
 
+    ensure_pii_columns(conn)?;
     ensure_default_rows(conn)?;
+    Ok(())
+}
+
+/// Additive migration for existing databases: adds AEAD/blind-index/masked National ID columns.
+fn ensure_pii_columns(conn: &Connection) -> AppResult<()> {
+    let mut stmt = conn.prepare("PRAGMA table_info(residents)")?;
+    let cols: Vec<String> = stmt
+        .query_map([], |r| r.get::<_, String>(1))?
+        .filter_map(Result::ok)
+        .collect();
+
+    if !cols.iter().any(|c| c == "national_id_encrypted") {
+        conn.execute("ALTER TABLE residents ADD COLUMN national_id_encrypted TEXT", [])?;
+    }
+    if !cols.iter().any(|c| c == "national_id_hash") {
+        conn.execute("ALTER TABLE residents ADD COLUMN national_id_hash TEXT", [])?;
+    }
+    if !cols.iter().any(|c| c == "national_id_masked") {
+        conn.execute("ALTER TABLE residents ADD COLUMN national_id_masked TEXT", [])?;
+    }
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_residents_national_id_hash
+         ON residents(national_id_hash) WHERE national_id_hash IS NOT NULL",
+        [],
+    )?;
+    Ok(())
+}
+
+/// One-time automatic migration: encrypts any legacy plaintext `residents.national_id`
+/// and plaintext `device_config` sync tokens at rest, then wipes plaintext columns.
+pub fn migrate_legacy_plaintext_pii(conn: &Connection, cipher: &PiiCipher) -> AppResult<()> {
+    let legacy_rows: Vec<(i64, String)> = {
+        let mut stmt = conn.prepare(
+            "SELECT id, national_id FROM residents
+             WHERE national_id IS NOT NULL AND TRIM(national_id) <> ''",
+        )?;
+        let rows: Vec<(i64, String)> = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .filter_map(Result::ok)
+            .collect();
+        rows
+    };
+
+    for (id, raw_nid) in legacy_rows {
+        let digits: String = raw_nid.chars().filter(|c| c.is_ascii_digit()).collect();
+        if digits.len() == 13 {
+            let protected = cipher.protect_national_id(&digits)?;
+            conn.execute(
+                "UPDATE residents
+                 SET national_id_encrypted = ?1,
+                     national_id_hash = ?2,
+                     national_id_masked = ?3,
+                     national_id = NULL
+                 WHERE id = ?4",
+                params![
+                    protected.encrypted,
+                    protected.blind_index,
+                    protected.masked,
+                    id
+                ],
+            )?;
+        }
+    }
+
+    // Encrypt legacy plaintext sync tokens in device_config
+    if let Ok((at, rt)) = conn.query_row(
+        "SELECT access_token, refresh_token FROM device_config WHERE id = 1",
+        [],
+        |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+    ) {
+        let new_at = if !at.is_empty() && !PiiCipher::is_encrypted(&at) {
+            Some(cipher.encrypt_string(&at)?)
+        } else {
+            None
+        };
+        let new_rt = if !rt.is_empty() && !PiiCipher::is_encrypted(&rt) {
+            Some(cipher.encrypt_string(&rt)?)
+        } else {
+            None
+        };
+        if new_at.is_some() || new_rt.is_some() {
+            conn.execute(
+                "UPDATE device_config SET access_token = ?1, refresh_token = ?2 WHERE id = 1",
+                params![new_at.unwrap_or(at), new_rt.unwrap_or(rt)],
+            )?;
+        }
+    }
+
     Ok(())
 }
 

@@ -1,0 +1,215 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+
+export const ENV_FILE = ".env.docker";
+
+export const REQUIRED_FILES = [
+  "Dockerfile",
+  "Dockerfile.web",
+  "docker-compose.yml",
+  "deploy/docker-compose.build.yml",
+  "deploy/docker-compose.http.yml",
+  "deploy/docker-compose.local-db.yml",
+  "deploy/nginx/default.conf",
+  "deploy/caddy/Caddyfile.template",
+  "deploy/scripts/auto-backup.sh",
+];
+
+export function randomSecret(len = 48) {
+  return crypto
+    .randomBytes(Math.ceil(len * 1.5))
+    .toString("base64url")
+    .replace(/[^A-Za-z0-9]/g, "")
+    .slice(0, len);
+}
+
+export function parseEnvContent(content) {
+  const map = {};
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    const idx = line.indexOf("=");
+    if (idx <= 0) continue;
+    const key = line.slice(0, idx).trim();
+    let val = line.slice(idx + 1).trim();
+    if (
+      (val.startsWith('"') && val.endsWith('"')) ||
+      (val.startsWith("'") && val.endsWith("'"))
+    ) {
+      val = val.slice(1, -1);
+    }
+    map[key] = val;
+  }
+  return map;
+}
+
+export function readEnvDocker(filePath = ENV_FILE) {
+  if (!fs.existsSync(filePath)) return {};
+  return parseEnvContent(fs.readFileSync(filePath, "utf8"));
+}
+
+export function ensureRequiredSecrets(config) {
+  const next = { ...config };
+  if (!next.JWT_SECRET || next.JWT_SECRET.length < 32) {
+    next.JWT_SECRET = randomSecret(48);
+  }
+  if (!next.PII_ENCRYPTION_KEY || next.PII_ENCRYPTION_KEY.length < 32) {
+    next.PII_ENCRYPTION_KEY = randomSecret(48);
+  }
+  if (!next.PII_HMAC_KEY || next.PII_HMAC_KEY.length < 32) {
+    next.PII_HMAC_KEY = randomSecret(48);
+  }
+  if ((next.DB_MODE || "local") === "local" && !next.POSTGRES_PASSWORD) {
+    next.POSTGRES_PASSWORD = randomSecret(24);
+  }
+  return next;
+}
+
+export function serializeEnv(config) {
+  const orderedKeys = [
+    "IMAGE_SOURCE",
+    "API_IMAGE",
+    "WEB_IMAGE",
+    "DB_MODE",
+    "PROXY_MODE",
+    "HOST_PORT",
+    "DOMAIN_NAME",
+    "PUBLIC_URL",
+    "CLOUDFLARE_TUNNEL_TOKEN",
+    "POSTGRES_USER",
+    "POSTGRES_PASSWORD",
+    "POSTGRES_DB",
+    "DATABASE_URL",
+    "JWT_SECRET",
+    "PII_ENCRYPTION_KEY",
+    "PII_HMAC_KEY",
+    "BOOTSTRAP_TOKEN",
+    "CORS_ORIGINS",
+    "BIND_ADDR",
+    "RUN_MIGRATIONS",
+    "WEB_WRITE_ENABLED",
+    "LOG_FORMAT",
+    "RUST_LOG",
+    "AUTO_BACKUP_ENABLED",
+    "BACKUP_CRON",
+    "BACKUP_RETENTION_DAYS",
+  ];
+  const seen = new Set();
+  const lines = [];
+  for (const key of orderedKeys) {
+    if (config[key] !== undefined && config[key] !== "") {
+      lines.push(`${key}=${config[key]}`);
+      seen.add(key);
+    }
+  }
+  for (const [k, v] of Object.entries(config)) {
+    if (!seen.has(k) && v !== undefined && v !== "") {
+      lines.push(`${k}=${v}`);
+    }
+  }
+  return lines.join("\n") + "\n";
+}
+
+export function writeEnvDocker(config, filePath = ENV_FILE) {
+  const safeConfig = ensureRequiredSecrets(config);
+  fs.writeFileSync(filePath, serializeEnv(safeConfig), { mode: 0o600 });
+  return safeConfig;
+}
+
+export function maskDatabaseUrl(url) {
+  if (!url) return "";
+  try {
+    const parsed = new URL(url);
+    if (parsed.password) {
+      parsed.password = "********";
+    }
+    return parsed.toString();
+  } catch {
+    return url.replace(/:([^:@/]+)@/, ":********@");
+  }
+}
+
+export function rewriteLocalhostForDocker(url) {
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+    if (host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]") {
+      parsed.hostname = "host.docker.internal";
+      return { url: parsed.toString(), rewritten: true };
+    }
+    return { url, rewritten: false };
+  } catch {
+    return { url, rewritten: false };
+  }
+}
+
+export function buildPostgresUrl({ host, port = "5432", db, user, password, sslmode = "prefer" }) {
+  const encUser = encodeURIComponent(user);
+  const encPass = encodeURIComponent(password);
+  const encDb = encodeURIComponent(db);
+  const suffix = sslmode ? `?sslmode=${encodeURIComponent(sslmode)}` : "";
+  return `postgres://${encUser}:${encPass}@${host}:${port}/${encDb}${suffix}`;
+}
+
+export function buildComposeArgs(env, envFile = ENV_FILE) {
+  const args = ["--env-file", envFile, "-f", "docker-compose.yml"];
+  const profiles = [];
+
+  if ((env.IMAGE_SOURCE || "prebuilt") === "build") {
+    args.push("-f", "deploy/docker-compose.build.yml");
+  }
+  if ((env.DB_MODE || "local") === "local") {
+    args.push("-f", "deploy/docker-compose.local-db.yml");
+    profiles.push("local-db");
+  }
+  const proxy = env.PROXY_MODE || "http";
+  if (proxy === "http") {
+    args.push("-f", "deploy/docker-compose.http.yml");
+  } else if (proxy === "https") {
+    profiles.push("https");
+  } else if (proxy === "tunnel") {
+    profiles.push("tunnel");
+  }
+
+  if (env.AUTO_BACKUP_ENABLED !== "false") {
+    profiles.push("auto-backup");
+  }
+
+  for (const prof of profiles) {
+    args.push("--profile", prof);
+  }
+  return args;
+}
+
+export function renderCaddyfile(domainName) {
+  const tpl = fs.readFileSync("deploy/caddy/Caddyfile.template", "utf8");
+  fs.writeFileSync(
+    "deploy/caddy/Caddyfile",
+    tpl.replace(/\{\$DOMAIN_NAME\}/g, domainName.trim()),
+    "utf8"
+  );
+}
+
+export function getHealthCheckUrl(env) {
+  const proxy = env.PROXY_MODE || "http";
+  if (proxy === "https" && env.DOMAIN_NAME) {
+    return `https://${env.DOMAIN_NAME}/health`;
+  }
+  if (proxy === "tunnel" && env.PUBLIC_URL) {
+    return `${env.PUBLIC_URL.replace(/\/$/, "")}/health`;
+  }
+  const port = env.HOST_PORT || "8080";
+  return `http://127.0.0.1:${port}/health`;
+}
+
+export function getLocalBaseUrl(env) {
+  const proxy = env.PROXY_MODE || "http";
+  if (proxy === "https" && env.DOMAIN_NAME) {
+    return `https://${env.DOMAIN_NAME}`;
+  }
+  if (proxy === "tunnel" && env.PUBLIC_URL) {
+    return env.PUBLIC_URL.replace(/\/$/, "");
+  }
+  const port = env.HOST_PORT || "8080";
+  return `http://127.0.0.1:${port}`;
+}

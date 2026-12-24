@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use sqlx::PgPool;
+use village_core::crypto::PiiCipher;
 
 use crate::config::ServerConfig;
 use crate::services::broadcaster::TenantBroadcaster;
@@ -47,6 +48,7 @@ pub struct ServerState {
     pub config: Arc<ServerConfig>,
     pub broadcaster: Arc<TenantBroadcaster>,
     pub auth_limiter: Arc<SlidingWindowRateLimiter>,
+    pub pii_cipher: Arc<PiiCipher>,
 }
 
 impl ServerState {
@@ -55,11 +57,16 @@ impl ServerState {
             config.auth_rate_limit_max,
             config.auth_rate_limit_window_secs,
         ));
+        let pii_cipher = Arc::new(
+            PiiCipher::from_secrets(&config.pii_encryption_key, &config.pii_hmac_key)
+                .expect("validated PII keys in ServerConfig"),
+        );
         Self {
             pool,
             config: Arc::new(config),
             broadcaster: Arc::new(TenantBroadcaster::default()),
             auth_limiter,
+            pii_cipher,
         }
     }
 }
