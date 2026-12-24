@@ -5,8 +5,12 @@ import type {
   HouseholdDto,
   HouseholdInput,
   InitialSetupInput,
+  MovementDto,
   PublicBranding,
   PublicSyncStatus,
+  ResidentDto,
+  ResidentInput,
+  ResidentMovementInput,
   SessionUser,
   SetupStatus,
   ZoneDto,
@@ -48,4 +52,22 @@ export const tauriTransport: ApiTransport = {
     invoke<void>("toggle_household_active", { id, isActive }),
   getDashboardSummary: () =>
     invoke<DashboardSummaryDto>("get_dashboard_summary"),
+  listResidents: (filter) =>
+    invoke<ResidentDto[]>("list_residents", {
+      householdId: filter?.householdId ?? null,
+      zoneId: filter?.zoneId ?? null,
+      status: filter?.status ?? null,
+    }),
+  createResident: (input: ResidentInput) =>
+    invoke<ResidentDto>("create_resident", { input }),
+  updateResident: (id: number, input: ResidentInput) =>
+    invoke<ResidentDto>("update_resident", { id, input }),
+  recordResidentMovement: (input: ResidentMovementInput) =>
+    invoke<ResidentDto>("record_resident_movement", { input }),
+  listResidentMovements: (filter) =>
+    invoke<MovementDto[]>("list_resident_movements", {
+      movementType: filter?.movementType ?? null,
+      dateFrom: filter?.dateFrom ?? null,
+      dateTo: filter?.dateTo ?? null,
+    }),
 };

@@ -21,6 +21,8 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { ForceChangePasswordPage } from "./pages/ForceChangePasswordPage";
 import { HouseholdsPage } from "./pages/HouseholdsPage";
 import { LoginPage } from "./pages/LoginPage";
+import { MovementsPage } from "./pages/MovementsPage";
+import { ResidentsPage } from "./pages/ResidentsPage";
 import { SetupWizardPage } from "./pages/SetupWizardPage";
 import { ZonesPage } from "./pages/ZonesPage";
 
@@ -210,6 +212,10 @@ export default function App() {
             <ZonesPage user={user} />
           ) : activeTab === "households" ? (
             <HouseholdsPage user={user} />
+          ) : activeTab === "residents" ? (
+            <ResidentsPage user={user} />
+          ) : activeTab === "movements" ? (
+            <MovementsPage />
           ) : (
             <div className="mx-auto max-w-7xl">
               <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">

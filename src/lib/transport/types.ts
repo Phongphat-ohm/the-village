@@ -4,8 +4,12 @@ import type {
   HouseholdDto,
   HouseholdInput,
   InitialSetupInput,
+  MovementDto,
   PublicBranding,
   PublicSyncStatus,
+  ResidentDto,
+  ResidentInput,
+  ResidentMovementInput,
   SessionUser,
   SetupStatus,
   ZoneDto,
@@ -41,4 +45,18 @@ export interface ApiTransport {
   updateHousehold(id: number, input: HouseholdInput): Promise<HouseholdDto>;
   toggleHouseholdActive(id: number, isActive: boolean): Promise<void>;
   getDashboardSummary(): Promise<DashboardSummaryDto>;
+  // Phase 3: Residents & Movements
+  listResidents(filter?: {
+    householdId?: number | null;
+    zoneId?: number | null;
+    status?: string | null;
+  }): Promise<ResidentDto[]>;
+  createResident(input: ResidentInput): Promise<ResidentDto>;
+  updateResident(id: number, input: ResidentInput): Promise<ResidentDto>;
+  recordResidentMovement(input: ResidentMovementInput): Promise<ResidentDto>;
+  listResidentMovements(filter?: {
+    movementType?: string | null;
+    dateFrom?: string | null;
+    dateTo?: string | null;
+  }): Promise<MovementDto[]>;
 }

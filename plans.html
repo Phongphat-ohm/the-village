@@ -220,8 +220,8 @@
         id: "P3",
         name: "Phase 3: Residents Registry, PDPA & Append-Only Movements",
         tasks: [
-          { id: "P3-01", title: "Residents CRUD, 13-Digit Checksum & PDPA Masking", layer: "Tauri IPC", desc: "สร้าง resident_cmd.rs (RES-000001, ตรวจ Checksum 13 หลัก, ปิดบังเลขบัตรระดับ backend ตามสิทธิ์ residents.view_national_id, กฎเจ้าบ้าน 1 คนต่อบ้าน)", files: ["src-tauri/src/commands/resident_cmd.rs", "src/pages/ResidentsPage.tsx", "src/components/residents/ResidentFormModal.tsx"], status: "pending" },
-          { id: "P3-02", title: "Append-Only Movement Log & Transfer/Head-Change Flow", layer: "SQLite", desc: "บันทึก resident_movements พร้อม snapshot ฟิลด์ทุกครั้งที่ย้ายเข้า/ย้ายออก/ย้ายบ้าน/เปลี่ยนเจ้าบ้าน/เสียชีวิต + หน้า MovementsPage", files: ["src/components/residents/ResidentMoveModal.tsx", "src/pages/MovementsPage.tsx"], status: "pending" }
+          { id: "P3-01", title: "Residents CRUD, 13-Digit Checksum & PDPA Masking", layer: "Tauri IPC", desc: "สร้าง resident_cmd.rs (RES-000001, ตรวจ Checksum 13 หลัก, ปิดบังเลขบัตรระดับ backend ตามสิทธิ์ residents.view_national_id, กฎเจ้าบ้าน 1 คนต่อบ้าน)", files: ["src-tauri/src/commands/resident_cmd.rs", "src/pages/ResidentsPage.tsx", "src/components/residents/ResidentFormModal.tsx"], status: "done" },
+          { id: "P3-02", title: "Append-Only Movement Log & Transfer/Head-Change Flow", layer: "SQLite", desc: "บันทึก resident_movements พร้อม snapshot ฟิลด์ทุกครั้งที่ย้ายเข้า/ย้ายออก/ย้ายบ้าน/เปลี่ยนเจ้าบ้าน/เสียชีวิต + หน้า MovementsPage", files: ["src/components/residents/ResidentMoveModal.tsx", "src/pages/MovementsPage.tsx"], status: "done" }
         ]
       },
       {

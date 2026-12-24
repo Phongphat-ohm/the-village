@@ -195,6 +195,31 @@ export interface DashboardSummaryDto {
   recent_movements: MovementDto[];
 }
 
+export interface ResidentInput {
+  household_id: number;
+  title_name: string;
+  first_name: string;
+  last_name: string;
+  national_id?: string;
+  update_national_id?: boolean;
+  gender: "male" | "female" | "other";
+  birth_date?: string;
+  relation_to_head: "head" | "spouse" | "child" | "parent" | "relative" | "other";
+  phone?: string;
+  occupation?: string;
+  vulnerability_flags?: string[];
+  moved_in_date?: string;
+  note?: string;
+}
+
+export interface ResidentMovementInput {
+  resident_id: number;
+  movement_type: "move_in" | "move_out" | "transfer_house" | "change_head" | "deceased" | "status_change";
+  to_household_id?: number | null;
+  effective_date: string;
+  reason: string;
+}
+
 export type AppTab =
   | "dashboard"
   | "households"

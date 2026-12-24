@@ -67,6 +67,17 @@ const fallbackWebTransport: ApiTransport = {
     certificates_this_month: 0,
     recent_movements: [],
   }),
+  listResidents: async () => [],
+  createResident: async () => {
+    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+  },
+  updateResident: async () => {
+    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+  },
+  recordResidentMovement: async () => {
+    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+  },
+  listResidentMovements: async () => [],
 };
 
 export const api: ApiTransport = isTauriRuntime() ? tauriTransport : fallbackWebTransport;

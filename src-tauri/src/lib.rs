@@ -52,6 +52,11 @@ pub fn run() {
             commands::household_cmd::update_household,
             commands::household_cmd::toggle_household_active,
             commands::household_cmd::get_dashboard_summary,
+            commands::resident_cmd::list_residents,
+            commands::resident_cmd::create_resident,
+            commands::resident_cmd::update_resident,
+            commands::resident_cmd::record_resident_movement,
+            commands::resident_cmd::list_resident_movements,
         ])
         .run(tauri::generate_context!())
         .expect("error while running The Village desktop application");
