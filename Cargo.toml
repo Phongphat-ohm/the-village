@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/village-core",
+    "crates/village-server",
     "src-tauri",
 ]
 resolver = "2"

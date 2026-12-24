@@ -1,0 +1,4 @@
+services:
+  web:
+    ports:
+      - "${HOST_PORT:-8080}:80"

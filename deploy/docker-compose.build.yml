@@ -1,0 +1,9 @@
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+  web:
+    build:
+      context: ..
+      dockerfile: Dockerfile.web

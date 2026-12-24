@@ -1,0 +1,22 @@
+{$DOMAIN_NAME} {
+    encode gzip
+
+    @sse path /api/v1/sync/stream
+    handle @sse {
+        reverse_proxy api:8080 {
+            flush_interval -1
+        }
+    }
+
+    handle /api/* {
+        reverse_proxy api:8080
+    }
+
+    handle /health {
+        reverse_proxy api:8080
+    }
+
+    handle {
+        reverse_proxy web:80
+    }
+}

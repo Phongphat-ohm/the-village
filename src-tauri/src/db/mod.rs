@@ -1,4 +1,5 @@
 pub mod migrations;
+pub mod outbox;
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;

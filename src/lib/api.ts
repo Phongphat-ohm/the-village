@@ -1,3 +1,4 @@
+import { createHttpTransport } from "./transport/httpTransport";
 import { isTauriRuntime } from "./transport/runtime";
 import { tauriTransport } from "./transport/tauriTransport";
 import type { ApiTransport } from "./transport/types";
@@ -147,4 +148,6 @@ const fallbackWebTransport: ApiTransport = {
   },
 };
 
-export const api: ApiTransport = isTauriRuntime() ? tauriTransport : fallbackWebTransport;
+export const api: ApiTransport = isTauriRuntime()
+  ? tauriTransport
+  : createHttpTransport(fallbackWebTransport);

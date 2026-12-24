@@ -80,6 +80,8 @@ pub fn run() {
             commands::system_cmd::create_backup,
             commands::system_cmd::restore_backup,
             commands::system_cmd::reset_system,
+            commands::sync_cmd::get_sync_config,
+            commands::sync_cmd::configure_online_sync,
         ])
         .run(tauri::generate_context!())
         .expect("error while running The Village desktop application");

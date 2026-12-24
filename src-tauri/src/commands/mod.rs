@@ -5,5 +5,6 @@ pub mod report_cmd;
 pub mod resident_cmd;
 pub mod role_cmd;
 pub mod setup_cmd;
+pub mod sync_cmd;
 pub mod system_cmd;
 pub mod zone_cmd;
