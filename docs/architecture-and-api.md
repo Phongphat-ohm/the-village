@@ -1,0 +1,49 @@
+# Architecture & API Reference
+
+## 1. 3-Crate Rust Workspace + Dual-Target Frontend
+
+- **`crates/village-core`**: Pure Rust shared library (ไม่มี GUI/HTTP dependency)
+  - `auth.rs`: Argon2id hashing/verification, `PERMISSIONS` catalog, 3 default roles (`super_admin`, `village_head`, `registrar`), RBAC helpers
+  - `validation.rs`: ตรวจ Thai National ID 13-digit Mod-11 checksum, PDPA masking (`x-xxxx-xxxxx-12-3`), string/enum/date validation
+  - `demographics.rs`: คำนวณอายุ, ช่วงวัย (0–5, 6–14, 15–59, 60+), สรุปสถิติตามคุ้ม/เพศ/กลุ่มเปราะบาง
+  - `sync_rules.rs`: State machines (`certificates`: `issued -> voided`) และ Hybrid Conflict Policy (`AppendOnly` / `StateMachine` / `LastWriteWins`)
+  - `models.rs` & `error.rs`: Shared DTOs และ `CoreError` ข้อความภาษาไทย
+- **`src-tauri`**: Tauri v2 Desktop Backend
+  - SQLite WAL (`rusqlite` bundled + backup), Dev `.dev` vs Release data dir isolation, `with_transaction` (`IMMEDIATE`), Dual Error Log (`logs/error.log` + `error_logs`), Daily Auto Backup thread
+  - Transactional Outbox (`db/outbox.rs`) + Tokio Background Sync Worker (`sync/worker.rs`)
+- **`crates/village-server`**: Axum 0.8 + SQLx 0.8 (PostgreSQL 16+, `tls-rustls`)
+  - HS256 JWT (15m) + 32-byte rotating SHA-256 refresh tokens (30d)
+  - 3 Auth extractors (`AuthContext`, `AuthContextAllowPasswordChange`, `SseAuthContext`) + `ensure_web_write_allowed(web_write_enabled)`
+  - Per-tenant SSE broadcaster (`GET /api/v1/sync/stream`) + `examples/dev_server.rs` (`postgresql_embedded`)
+- **`src/` (React 19 + TS 5.8 + Vite 6 + Tailwind v4)**:
+  - Transport Adapter (`src/lib/transport/`): `TauriTransport` (Desktop) และ `HttpApiTransport` (Web View, Read-Only default)
+
+## 2. RBAC Permission Catalog (`PERMISSIONS`)
+
+| Group | Permissions |
+| :--- | :--- |
+| **ภาพรวม** | `dashboard.view` |
+| **ข้อมูลคุ้ม/โซน** | `zones.view`, `zones.manage` |
+| **ทะเบียนบ้านเลขที่** | `households.view`, `households.create`, `households.edit`, `households.deactivate` |
+| **ทะเบียนประชากร** | `residents.view`, `residents.view_national_id`, `residents.create`, `residents.edit`, `residents.move` |
+| **ประวัติย้ายเข้า-ออก** | `movements.view` |
+| **หนังสือรับรอง** | `certificates.view`, `certificates.issue`, `certificates.void` |
+| **รายงานและส่งออก** | `reports.view`, `reports.export` |
+| **ตั้งค่าและระบบ** | `settings.general`, `settings.users`, `settings.roles`, `settings.audit`, `settings.backup`, `settings.sync`, `settings.reset` |
+
+## 3. Tauri IPC Commands & Cloud REST API Inventory
+
+> อัปเดตให้ตรงกับโค้ดจริงในทุกเฟส (Phase 1–6)
+
+| กลุ่มคำสั่ง | Tauri IPC (`src-tauri/src/commands/`) | Cloud REST (`crates/village-server/src/routes/`) |
+| :--- | :--- | :--- |
+| **Setup & Branding** | `get_setup_status`, `get_public_branding`, `complete_initial_setup` | `GET /health`, `GET /api/v1/web/config`, `POST /api/v1/setup/bootstrap` |
+| **Auth** | `login`, `logout`, `get_current_user`, `change_password` | `POST /api/v1/auth/login`, `/refresh`, `/logout`, `GET /me`, `POST /change-password` |
+| **Roles & Users** | `list_permissions`, `list_roles`, `create_role`, `update_role`, `delete_role`, `list_users`, `create_user`, `update_user`, `reset_user_password` | `/api/v1/roles/*`, `/api/v1/users/*` |
+| **Zones** | `list_zones`, `create_zone`, `update_zone`, `toggle_zone_active` | `/api/v1/zones/*` |
+| **Households** | `list_households`, `get_household_detail`, `create_household`, `update_household`, `toggle_household_active` | `/api/v1/households/*` |
+| **Residents & Movements** | `list_residents`, `get_resident`, `create_resident`, `update_resident`, `record_resident_movement`, `list_resident_movements` | `/api/v1/residents/*`, `/api/v1/movements` |
+| **Certificates** | `list_certificates`, `issue_certificate`, `void_certificate` | `/api/v1/certificates/*` |
+| **Dashboard & Reports** | `get_dashboard_summary`, `get_demographic_report`, `save_export_file`, `open_file_in_os` | `GET /api/v1/reports/dashboard`, `GET /api/v1/reports/demographics` |
+| **System & Backup** | `get_settings`, `update_settings`, `list_audit_logs`, `list_error_logs`, `create_backup`, `list_backups`, `restore_backup`, `reset_system` | `GET/PUT /api/v1/settings`, `GET /api/v1/audit-logs` |
+| **Cloud Sync** | `get_public_sync_status`, `get_sync_config`, `configure_online_sync`, `trigger_sync_now`, `list_sync_conflicts`, `resolve_sync_conflict`, `resync_from_cloud` | `POST /api/v1/sync/push`, `GET /api/v1/sync/pull`, `GET /api/v1/sync/stream`, `/api/v1/conflicts/*`, `/api/v1/migration/*` |

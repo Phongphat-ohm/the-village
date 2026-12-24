@@ -1,0 +1,77 @@
+# Database Schema & Migration Architecture
+
+ฐานข้อมูลออกแบบให้มีโครงสร้างตรงกันระหว่าง **SQLite WAL (Desktop)** และ **PostgreSQL 16+ (Cloud)** โดยใช้คอลัมน์ Sync มาตรฐาน (`uuid`, `tenant_id`, `origin_device_id`, `version`, `updated_at`) และ **Additive Migrations**
+
+## 1. Core Domain Tables
+
+### `village_settings`
+ข้อมูลหมู่บ้านกลางและการตั้งค่าเอกสาร:
+- `id` (PK = 1), `village_name`, `moo_no`, `subdistrict`, `district`, `province`, `postal_code`, `phone`
+- `head_name` (ชื่อผู้ใหญ่บ้าน/ผู้ลงนาม), `head_title` (เช่น ผู้ใหญ่บ้านหมู่ที่ ...), `cert_prefix` (ค่าเริ่มต้น `CERT`)
+- Sync metadata (`uuid`, `tenant_id`, `origin_device_id`, `version`, `updated_at`)
+
+### `zones` (ทะเบียนคุ้ม/โซน)
+- `id` INTEGER PK, `uuid` TEXT UNIQUE, `code` TEXT UNIQUE NOT NULL (uppercase เช่น `Z01`)
+- `name` TEXT NOT NULL, `leader_name` TEXT, `description` TEXT, `is_active` INTEGER DEFAULT 1
+- `created_at`, `updated_at`, sync columns
+
+### `households` (ทะเบียนบ้านเลขที่)
+- `id` INTEGER PK, `uuid` TEXT UNIQUE
+- `household_code` TEXT UNIQUE NOT NULL (รันอัตโนมัติ `HH-0001` หรือ `HH-S1-0001`)
+- `house_no` TEXT UNIQUE NOT NULL (บ้านเลขที่ เช่น `123/4`)
+- `zone_id` INTEGER NOT NULL REFERENCES `zones(id)`
+- `house_type` TEXT NOT NULL (`owned` | `rented` | `official` | `other`)
+- `address_detail` TEXT, `phone` TEXT, `note` TEXT
+- `is_active` INTEGER DEFAULT 1, `created_at`, `updated_at`, sync columns
+
+### `residents` (ทะเบียนประชากร/ครัวเรือน)
+- `id` INTEGER PK, `uuid` TEXT UNIQUE
+- `resident_code` TEXT UNIQUE NOT NULL (รันอัตโนมัติ `RES-000001` หรือ `RES-S1-000001`)
+- `household_id` INTEGER NOT NULL REFERENCES `households(id)`
+- `title_name` TEXT NOT NULL, `first_name` TEXT NOT NULL, `last_name` TEXT NOT NULL
+- `national_id` TEXT UNIQUE (NULLABLE; ถ้ามีต้องผ่าน Mod-11 Checksum 13 หลัก)
+- `gender` TEXT NOT NULL (`male` | `female` | `other`)
+- `birth_date` TEXT (ISO `YYYY-MM-DD`)
+- `relation_to_head` TEXT NOT NULL (`head` | `spouse` | `child` | `parent` | `relative` | `other`)
+- `status` TEXT NOT NULL (`active` | `moved_out` | `deceased`)
+- `phone` TEXT, `occupation` TEXT
+- `vulnerability_flags` TEXT NOT NULL DEFAULT `'[]'` (JSON array: `elderly`, `disabled`, `bedridden`, `low_income`, `child_under_6`)
+- `moved_in_date` TEXT, `moved_out_date` TEXT, `note` TEXT
+- `created_at`, `updated_at`, sync columns
+
+### `resident_movements` (Append-Only Movement Log)
+- `id` INTEGER PK, `uuid` TEXT UNIQUE
+- `resident_id` INTEGER NOT NULL REFERENCES `residents(id)`
+- `resident_name_snapshot` TEXT NOT NULL
+- `movement_type` TEXT NOT NULL (`move_in` | `move_out` | `transfer_house` | `change_head` | `deceased` | `status_change`)
+- `from_household_id` INTEGER REFERENCES `households(id)`, `from_house_no_snapshot` TEXT
+- `to_household_id` INTEGER REFERENCES `households(id)`, `to_house_no_snapshot` TEXT
+- `effective_date` TEXT NOT NULL (ISO `YYYY-MM-DD`)
+- `reason` TEXT NOT NULL, `recorded_by` TEXT NOT NULL, `created_at` TEXT NOT NULL
+- Sync metadata (`AppendOnly` — ห้ามแก้ไขหรือลบ)
+
+### `certificates` (ทะเบียนหนังสือรับรอง)
+- `id` INTEGER PK, `uuid` TEXT UNIQUE
+- `cert_no` TEXT UNIQUE NOT NULL (`CERT-256912-0001` / `CERT-S1-256912-0001`)
+- `cert_type` TEXT NOT NULL (`residency` | `household_record`)
+- `resident_id` INTEGER REFERENCES `residents(id)`, `household_id` INTEGER NOT NULL REFERENCES `households(id)`
+- `resident_name_snapshot` TEXT, `house_no_snapshot` TEXT NOT NULL
+- `purpose` TEXT NOT NULL, `issued_date` TEXT NOT NULL
+- `signer_name_snapshot` TEXT NOT NULL, `signer_title_snapshot` TEXT NOT NULL
+- `status` TEXT NOT NULL (`issued` | `voided`), `void_reason` TEXT, `voided_at` TEXT, `voided_by` TEXT
+- `created_by` TEXT NOT NULL, `created_at`, `updated_at`, sync columns (`StateMachine`)
+
+## 2. Security, Audit & Sync Tables
+
+- `roles`, `role_permissions`, `users`, `user_permission_overrides`
+- `station_sequences` (`seq_key` PK, `last_value`)
+- `audit_logs` (`id`, `uuid`, `username`, `action`, `entity_type`, `entity_id`, `before_json`, `after_json`, `created_at`)
+- `error_logs` (`id`, `operation`, `username`, `message`, `created_at`)
+- `device_config`, `sync_outbox`, `sync_conflicts` (Desktop SQLite)
+- `tenants`, `devices`, `refresh_tokens`, `sync_events` (Cloud PostgreSQL)
+
+## 3. แนวทางต่อยอดในอนาคต (Future Migration Readiness)
+
+ตาราง `households` (มี `uuid`, `household_code`, `house_no`) และ `residents` (มี `uuid`, `resident_code`, `national_id`) ถูกออกแบบให้พร้อมเป็น Foreign Key หลักสำหรับโมดูลในอนาคตผ่าน Additive Migrations โดยไม่ต้องแก้ไขตารางเดิม:
+- **ระบบประปาหมู่บ้าน (Future)**: เพิ่มตาราง `water_meters (household_id FK)` → `water_readings` → `water_bills`
+- **ระบบกองทุนหมู่บ้าน (Future)**: เพิ่มตาราง `fund_types` → `fund_members (resident_id FK)` → `fund_loans` → `fund_ledger (AppendOnly)`
