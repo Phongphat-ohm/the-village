@@ -1,4 +1,4 @@
-name: thevillage
+name: the-village
 
 services:
   postgres:

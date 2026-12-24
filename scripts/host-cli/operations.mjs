@@ -144,7 +144,7 @@ async function editSingleSetting(env) {
 
   const saved = writeEnvDocker(updated);
   p.log.success("อัปเดต .env.docker แล้ว กำลังรีสตาร์ตบริการ...");
-  runCompose(saved, ["up", "-d", "--force-recreate"]);
+  runCompose(saved, ["up", "-d", "--force-recreate", "--remove-orphans"]);
   return saved;
 }
 
@@ -272,7 +272,7 @@ export async function runOperationsMenu() {
         ],
       });
       if (!p.isCancel(op)) {
-        if (op === "up") runCompose(env, ["up", "-d"]);
+        if (op === "up") runCompose(env, ["up", "-d", "--remove-orphans"]);
         else if (op === "restart") runCompose(env, ["restart"]);
         else if (op === "stop") runCompose(env, ["stop"]);
         else if (op === "down") {
@@ -299,14 +299,14 @@ export async function runOperationsMenu() {
       if (!p.isCancel(mode)) {
         if (mode === "pull") {
           runCompose(env, ["pull"]);
-          runCompose(env, ["up", "-d", "--force-recreate"]);
+          runCompose(env, ["up", "-d", "--force-recreate", "--remove-orphans"]);
         } else if (mode === "build") {
           const buildEnv = { ...env, IMAGE_SOURCE: "build" };
-          runCompose(buildEnv, ["up", "-d", "--build", "--force-recreate"]);
+          runCompose(buildEnv, ["up", "-d", "--build", "--force-recreate", "--remove-orphans"]);
         } else if (mode === "clean") {
           const buildEnv = { ...env, IMAGE_SOURCE: "build" };
           runCompose(buildEnv, ["build", "--no-cache"]);
-          runCompose(buildEnv, ["up", "-d", "--force-recreate"]);
+          runCompose(buildEnv, ["up", "-d", "--force-recreate", "--remove-orphans"]);
         }
       }
     }
