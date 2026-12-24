@@ -393,6 +393,7 @@ pub fn create_resident(
                     now
                 ],
             )?;
+            let mv_id = tx.last_insert_rowid();
 
             write_audit_log(
                 tx,
@@ -404,6 +405,7 @@ pub fn create_resident(
                 Some(&serde_json::json!({ "resident_code": res_code, "full_name": full_name, "house_no": house_no }).to_string()),
             )?;
             outbox::enqueue_resident(tx, rid, "create")?;
+            outbox::enqueue_movement(tx, mv_id)?;
             Ok(rid)
         },
     )?;
@@ -703,6 +705,7 @@ pub fn record_resident_movement(
                     now
                 ],
             )?;
+            let mv_id = tx.last_insert_rowid();
 
             write_audit_log(
                 tx,
@@ -714,6 +717,7 @@ pub fn record_resident_movement(
                 Some(&serde_json::json!({ "movement_type": input.movement_type, "reason": reason }).to_string()),
             )?;
             outbox::enqueue_resident(tx, input.resident_id, "update")?;
+            outbox::enqueue_movement(tx, mv_id)?;
             Ok(())
         },
     )?;

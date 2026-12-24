@@ -10,8 +10,8 @@ use village_core::models::VillageSettings;
 use village_core::validation::{normalize_upper_code, require_trimmed};
 
 use crate::db::{
-    create_online_backup, migrations, open_connection, validate_backup_file, with_transaction,
-    write_audit_log,
+    create_online_backup, migrations, open_connection, outbox, validate_backup_file,
+    with_transaction, write_audit_log,
 };
 use crate::error::{AppError, AppResult};
 use crate::security::rbac::{require_authenticated, require_permission};
@@ -137,9 +137,11 @@ pub fn update_settings(
                 None,
                 Some(&serde_json::json!({ "village_name": village_name, "head_name": input.head_name }).to_string()),
             )?;
+            outbox::enqueue_settings(tx)?;
             Ok(())
         },
     )?;
+    state.sync_notify.notify_one();
 
     Ok(VillageSettings {
         village_name,

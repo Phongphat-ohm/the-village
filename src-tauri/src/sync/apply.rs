@@ -276,6 +276,49 @@ pub fn apply_remote_event(
             )?;
             Ok(true)
         }
+        "resident_movements" => {
+            let Some(res_id): Option<i64> = tx
+                .query_row(
+                    "SELECT id FROM residents WHERE uuid = ?1",
+                    params![s(p, "resident_uuid")],
+                    |r| r.get(0),
+                )
+                .ok()
+            else {
+                return Ok(false);
+            };
+            let from_hh_id: Option<i64> = opt_s(p, "from_household_uuid").and_then(|hu| {
+                tx.query_row("SELECT id FROM households WHERE uuid = ?1", params![hu], |r| r.get(0))
+                    .ok()
+            });
+            let to_hh_id: Option<i64> = opt_s(p, "to_household_uuid").and_then(|hu| {
+                tx.query_row("SELECT id FROM households WHERE uuid = ?1", params![hu], |r| r.get(0))
+                    .ok()
+            });
+            let affected = tx.execute(
+                "INSERT OR IGNORE INTO resident_movements (
+                    uuid, origin_device_id, resident_id, resident_name_snapshot, movement_type,
+                    from_household_id, from_house_no_snapshot, to_household_id, to_house_no_snapshot,
+                    effective_date, reason, recorded_by, created_at
+                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
+                params![
+                    ev.entity_uuid,
+                    ev.origin_device_id,
+                    res_id,
+                    s(p, "resident_name_snapshot"),
+                    s(p, "movement_type"),
+                    from_hh_id,
+                    opt_s(p, "from_house_no_snapshot"),
+                    to_hh_id,
+                    opt_s(p, "to_house_no_snapshot"),
+                    s(p, "effective_date"),
+                    s(p, "reason"),
+                    s(p, "recorded_by"),
+                    created_ts
+                ],
+            )?;
+            Ok(affected > 0)
+        }
         "certificates" => {
             let Some(hh_id): Option<i64> = tx
                 .query_row(

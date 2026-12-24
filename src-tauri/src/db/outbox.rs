@@ -202,3 +202,107 @@ pub fn enqueue_settings(tx: &Transaction<'_>) -> AppResult<()> {
     )?;
     enqueue_event(tx, "village_settings", &uuid, "update", &payload)
 }
+
+pub fn enqueue_movement(tx: &Transaction<'_>, id: i64) -> AppResult<()> {
+    if !is_online(tx) {
+        return Ok(());
+    }
+    let (uuid, payload): (String, String) = tx.query_row(
+        "SELECT m.uuid, r.uuid, m.resident_name_snapshot, m.movement_type,
+                (SELECT h.uuid FROM households h WHERE h.id = m.from_household_id),
+                m.from_house_no_snapshot,
+                (SELECT h.uuid FROM households h WHERE h.id = m.to_household_id),
+                m.to_house_no_snapshot,
+                m.effective_date, m.reason, m.recorded_by, m.created_at
+         FROM resident_movements m
+         JOIN residents r ON r.id = m.resident_id
+         WHERE m.id = ?1",
+        params![id],
+        |r| {
+            let uuid: String = r.get(0)?;
+            let val = json!({
+                "resident_uuid": r.get::<_, String>(1)?,
+                "resident_name_snapshot": r.get::<_, String>(2)?,
+                "movement_type": r.get::<_, String>(3)?,
+                "from_household_uuid": r.get::<_, Option<String>>(4)?,
+                "from_house_no_snapshot": r.get::<_, Option<String>>(5)?,
+                "to_household_uuid": r.get::<_, Option<String>>(6)?,
+                "to_house_no_snapshot": r.get::<_, Option<String>>(7)?,
+                "effective_date": r.get::<_, String>(8)?,
+                "reason": r.get::<_, String>(9)?,
+                "recorded_by": r.get::<_, String>(10)?,
+                "created_at": r.get::<_, String>(11)?,
+            });
+            Ok((uuid, val.to_string()))
+        },
+    )?;
+    enqueue_event(tx, "resident_movements", &uuid, "create", &payload)
+}
+
+/// Enqueues a complete ordered snapshot of all local domain records into `sync_outbox`
+/// in strict Foreign Key dependency order:
+/// `village_settings` -> `zones` -> `households` -> `residents` -> `resident_movements` -> `certificates`.
+/// Clears any unsynced outbox items first so out-of-order / stuck child events never block parent rows.
+pub fn enqueue_all_local_snapshot(tx: &Transaction<'_>) -> AppResult<usize> {
+    if !is_online(tx) {
+        return Ok(0);
+    }
+    tx.execute("DELETE FROM sync_outbox WHERE synced_at IS NULL", [])?;
+
+    let mut count = 0_usize;
+
+    enqueue_settings(tx)?;
+    count += 1;
+
+    let zone_ids: Vec<i64> = {
+        let mut stmt = tx.prepare("SELECT id FROM zones ORDER BY id ASC")?;
+        let rows: Vec<i64> = stmt.query_map([], |r| r.get(0))?.filter_map(Result::ok).collect();
+        rows
+    };
+    for id in zone_ids {
+        enqueue_zone(tx, id, "upsert")?;
+        count += 1;
+    }
+
+    let hh_ids: Vec<i64> = {
+        let mut stmt = tx.prepare("SELECT id FROM households ORDER BY id ASC")?;
+        let rows: Vec<i64> = stmt.query_map([], |r| r.get(0))?.filter_map(Result::ok).collect();
+        rows
+    };
+    for id in hh_ids {
+        enqueue_household(tx, id, "upsert")?;
+        count += 1;
+    }
+
+    let res_ids: Vec<i64> = {
+        let mut stmt = tx.prepare("SELECT id FROM residents ORDER BY id ASC")?;
+        let rows: Vec<i64> = stmt.query_map([], |r| r.get(0))?.filter_map(Result::ok).collect();
+        rows
+    };
+    for id in res_ids {
+        enqueue_resident(tx, id, "upsert")?;
+        count += 1;
+    }
+
+    let mv_ids: Vec<i64> = {
+        let mut stmt = tx.prepare("SELECT id FROM resident_movements ORDER BY id ASC")?;
+        let rows: Vec<i64> = stmt.query_map([], |r| r.get(0))?.filter_map(Result::ok).collect();
+        rows
+    };
+    for id in mv_ids {
+        enqueue_movement(tx, id)?;
+        count += 1;
+    }
+
+    let cert_ids: Vec<i64> = {
+        let mut stmt = tx.prepare("SELECT id FROM certificates ORDER BY id ASC")?;
+        let rows: Vec<i64> = stmt.query_map([], |r| r.get(0))?.filter_map(Result::ok).collect();
+        rows
+    };
+    for id in cert_ids {
+        enqueue_certificate(tx, id, "upsert")?;
+        count += 1;
+    }
+
+    Ok(count)
+}

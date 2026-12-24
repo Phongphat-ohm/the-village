@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 use village_core::validation::normalize_upper_code;
 
-use crate::db::{with_transaction, write_audit_log};
+use crate::db::{outbox, with_transaction, write_audit_log};
 use crate::error::{AppError, AppResult};
 use crate::security::rbac::require_permission;
 use crate::state::AppState;
@@ -167,6 +167,7 @@ pub async fn configure_online_sync(
                      WHERE id = 1",
                     params![station_code, server_url, enc_access, enc_refresh],
                 )?;
+                let queued = outbox::enqueue_all_local_snapshot(tx)?;
                 write_audit_log(
                     tx,
                     &actor_username,
@@ -174,7 +175,7 @@ pub async fn configure_online_sync(
                     "device_config",
                     "1",
                     None,
-                    Some(&serde_json::json!({ "server_url": server_url, "station_code": station_code }).to_string()),
+                    Some(&serde_json::json!({ "server_url": server_url, "station_code": station_code, "initial_snapshot_events": queued }).to_string()),
                 )?;
                 Ok(())
             },
@@ -214,11 +215,36 @@ pub fn disconnect_online_sync(state: State<'_, AppState>) -> AppResult<SyncConfi
 #[tauri::command]
 pub fn trigger_sync_now(state: State<'_, AppState>) -> AppResult<()> {
     {
-        let conn = state
+        let mut conn = state
             .conn
             .lock()
             .map_err(|_| AppError::Database("db lock poisoned".into()))?;
-        let _ = crate::security::rbac::require_authenticated(&state, &conn, false)?;
+        let user = crate::security::rbac::require_authenticated(&state, &conn, false)?;
+        let (mode, last_sync_at, last_error): (String, Option<String>, Option<String>) = conn
+            .query_row(
+                "SELECT mode, last_sync_at, last_error FROM device_config WHERE id = 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap_or_else(|_| ("offline".into(), None, None));
+
+        // If online and either never synced before or recovering from a sync error (e.g. missing parent FK),
+        // re-queue all local records in strict dependency order so offline data uploads cleanly.
+        if mode == "online"
+            && (last_sync_at.is_none() || last_error.as_deref().is_some_and(|e| !e.is_empty()))
+        {
+            let _ = with_transaction(
+                &mut conn,
+                &state.paths.logs_dir,
+                "trigger_sync_snapshot",
+                &user.username,
+                |tx| {
+                    outbox::enqueue_all_local_snapshot(tx)?;
+                    tx.execute("UPDATE device_config SET last_error = NULL WHERE id = 1", [])?;
+                    Ok(())
+                },
+            );
+        }
     }
     state.sync_notify.notify_one();
     Ok(())
