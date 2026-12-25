@@ -3,11 +3,11 @@ import { isTauriRuntime } from "./transport/runtime";
 import { tauriTransport } from "./transport/tauriTransport";
 import type { ApiTransport } from "./transport/types";
 
-// Phase 6 will add HttpApiTransport for Browser Web View (`pnpm build:web`).
+// Fallback for Desktop-only operations when running in Browser Web View.
 const fallbackWebTransport: ApiTransport = {
   getSetupStatus: async () => ({
     is_initialized: true,
-    village_name: "The Village (Web Preview)",
+    village_name: "The Village (Web)",
     app_version: "0.1.0",
   }),
   getPublicBranding: async () => ({
@@ -27,41 +27,41 @@ const fallbackWebTransport: ApiTransport = {
     last_error: null,
   }),
   completeInitialSetup: async () => {
-    throw new Error("กรุณาเชื่อมต่อ Cloud Server ในเฟส 6 สำหรับโหมด Web View");
+    throw new Error("ฟังก์ชันนี้ไม่พร้อมใช้งาน");
   },
   completeCloudInitialSetup: async () => {
     throw new Error("ฟังก์ชันนี้ใช้ได้เฉพาะบนแอป Desktop เท่านั้น");
   },
   login: async () => {
-    throw new Error("กรุณาเชื่อมต่อ Cloud Server ในเฟส 6 สำหรับโหมด Web View");
+    throw new Error("ฟังก์ชันนี้ไม่พร้อมใช้งาน");
   },
   logout: async () => {},
   getCurrentUser: async () => null,
   changePassword: async () => {
-    throw new Error("ไม่สามารถเปลี่ยนรหัสผ่านในโหมด Web Preview ได้");
+    throw new Error("ไม่สามารถเปลี่ยนรหัสผ่านได้ในขณะนี้");
   },
   listZones: async () => [],
   createZone: async () => {
-    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+    throw new Error("ไม่รองรับในโหมดนี้");
   },
   updateZone: async () => {
-    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+    throw new Error("ไม่รองรับในโหมดนี้");
   },
   toggleZoneActive: async () => {
-    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+    throw new Error("ไม่รองรับในโหมดนี้");
   },
   listHouseholds: async () => [],
   getHouseholdDetail: async () => {
-    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+    throw new Error("ไม่รองรับในโหมดนี้");
   },
   createHousehold: async () => {
-    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+    throw new Error("ไม่รองรับในโหมดนี้");
   },
   updateHousehold: async () => {
-    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+    throw new Error("ไม่รองรับในโหมดนี้");
   },
   toggleHouseholdActive: async () => {
-    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+    throw new Error("ไม่รองรับในโหมดนี้");
   },
   getDashboardSummary: async () => ({
     active_zones: 0,
@@ -73,24 +73,24 @@ const fallbackWebTransport: ApiTransport = {
   }),
   listResidents: async () => [],
   revealResidentNationalId: async () => {
-    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+    throw new Error("ไม่รองรับในโหมดนี้");
   },
   createResident: async () => {
-    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+    throw new Error("ไม่รองรับในโหมดนี้");
   },
   updateResident: async () => {
-    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+    throw new Error("ไม่รองรับในโหมดนี้");
   },
   recordResidentMovement: async () => {
-    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+    throw new Error("ไม่รองรับในโหมดนี้");
   },
   listResidentMovements: async () => [],
   listCertificates: async () => [],
   issueCertificate: async () => {
-    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+    throw new Error("ไม่รองรับในโหมดนี้");
   },
   voidCertificate: async () => {
-    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+    throw new Error("ไม่รองรับในโหมดนี้");
   },
   getDemographicReport: async () => ({
     total_households: 0,
@@ -107,23 +107,23 @@ const fallbackWebTransport: ApiTransport = {
   listPermissions: async () => [],
   listRoles: async () => [],
   createRole: async () => {
-    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+    throw new Error("ไม่รองรับในโหมดนี้");
   },
   updateRole: async () => {
-    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+    throw new Error("ไม่รองรับในโหมดนี้");
   },
   deleteRole: async () => {
-    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+    throw new Error("ไม่รองรับในโหมดนี้");
   },
   listUsers: async () => [],
   createUser: async () => {
-    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+    throw new Error("ไม่รองรับในโหมดนี้");
   },
   updateUser: async () => {
-    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+    throw new Error("ไม่รองรับในโหมดนี้");
   },
   resetUserPassword: async () => {
-    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+    throw new Error("ไม่รองรับในโหมดนี้");
   },
   getSettings: async () => ({
     village_name: "The Village",
@@ -138,7 +138,7 @@ const fallbackWebTransport: ApiTransport = {
     cert_prefix: "CERT",
   }),
   updateSettings: async () => {
-    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+    throw new Error("ไม่รองรับในโหมดนี้");
   },
   listAuditLogs: async () => [],
   listErrorLogs: async () => [],

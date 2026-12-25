@@ -1,6 +1,10 @@
 pub mod auth;
 pub mod domain;
 pub mod health;
+pub mod rbac;
+pub mod residents_certs;
 pub mod sync;
 pub mod water;
 pub mod water_scan;
+pub mod water_write;
+pub mod zones_households;

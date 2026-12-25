@@ -18,6 +18,11 @@ pub struct HealthResponse {
 pub struct WebConfigResponse {
     pub is_initialized: bool,
     pub village_name: String,
+    pub moo_no: String,
+    pub subdistrict: String,
+    pub district: String,
+    pub province: String,
+    pub promptpay_account_name: String,
     pub read_only_mode: bool,
     pub public_base_url: Option<String>,
     pub water_scan_enabled: bool,
@@ -61,14 +66,25 @@ pub async fn web_config(
     .fetch_one(&state.pool)
     .await?;
 
-    let row: Option<(String, String)> = sqlx::query_as(
-        "SELECT village_name, promptpay_id FROM village_settings ORDER BY updated_at DESC LIMIT 1",
+    let row: Option<(String, String, String, String, String, String, String)> = sqlx::query_as(
+        "SELECT village_name, moo_no, subdistrict, district, province, promptpay_id, promptpay_account_name
+         FROM village_settings ORDER BY updated_at DESC LIMIT 1",
     )
     .fetch_optional(&state.pool)
     .await?;
 
-    let (village_name, promptpay_id) = row
-        .unwrap_or_else(|| ("The Village".into(), String::new()));
+    let (village_name, moo_no, subdistrict, district, province, promptpay_id, promptpay_account_name) =
+        row.unwrap_or_else(|| {
+            (
+                "The Village".into(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+            )
+        });
 
     let effective_public_url =
         resolve_effective_public_base_url(state.config.public_base_url.as_deref(), &headers);
@@ -77,6 +93,11 @@ pub async fn web_config(
     Ok(Json(WebConfigResponse {
         is_initialized: admin_count > 0,
         village_name,
+        moo_no,
+        subdistrict,
+        district,
+        province,
+        promptpay_account_name,
         read_only_mode: !state.config.web_write_enabled,
         public_base_url: effective_public_url,
         water_scan_enabled,

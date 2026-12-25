@@ -39,6 +39,7 @@ export function SettingsPage({ user, onSettingsUpdated }: SettingsPageProps) {
   const canGeneral = hasPermission(user, "settings.general");
   const canSync = caps.canManageSync && hasPermission(user, "settings.sync");
   const canAudit = hasPermission(user, "settings.audit");
+  const canErrors = caps.isDesktop && canAudit;
   const canBackup = caps.canBackupRestore && hasPermission(user, "settings.backup");
   const canReset = caps.isDesktop && hasPermission(user, "settings.reset");
 
@@ -69,7 +70,7 @@ export function SettingsPage({ user, onSettingsUpdated }: SettingsPageProps) {
         setSettings(await api.getSettings());
       } else if (section === "audit" && canAudit) {
         setAuditLogs(await api.listAuditLogs());
-      } else if (section === "errors" && canAudit) {
+      } else if (section === "errors" && canErrors) {
         setErrorLogs(await api.listErrorLogs());
       } else if (section === "backup" && canBackup) {
         setBackups(await api.listBackups());
@@ -79,7 +80,7 @@ export function SettingsPage({ user, onSettingsUpdated }: SettingsPageProps) {
     } finally {
       setLoadingList(false);
     }
-  }, [section, canGeneral, canAudit, canBackup]);
+  }, [section, canGeneral, canAudit, canErrors, canBackup]);
 
   useEffect(() => {
     loadSectionData();
@@ -280,7 +281,7 @@ export function SettingsPage({ user, onSettingsUpdated }: SettingsPageProps) {
     { id: "password", label: "เปลี่ยนรหัสผ่านของฉัน", show: true, Icon: KeyRound },
     { id: "sync", label: "Cloud Sync และข้อขัดแย้ง", show: canSync, Icon: Cloud },
     { id: "audit", label: "ประวัติการใช้งาน (Audit Log)", show: canAudit, Icon: FileClock },
-    { id: "errors", label: "บันทึกข้อผิดพลาด (Error Log)", show: canAudit, Icon: AlertTriangle },
+    { id: "errors", label: "บันทึกข้อผิดพลาด (Error Log)", show: canErrors, Icon: AlertTriangle },
     { id: "backup", label: "สำรองและกู้คืนฐานข้อมูล", show: canBackup, Icon: DatabaseBackup },
     { id: "reset", label: "ล้างข้อมูลระบบ (Reset)", show: canReset, danger: true, Icon: ShieldAlert },
   ];

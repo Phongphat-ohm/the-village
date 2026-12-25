@@ -4,7 +4,7 @@ use axum::Json;
 use chrono::{DateTime, Local, Utc};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use sqlx::{Postgres, Row, Transaction};
+use sqlx::Row;
 use uuid::Uuid;
 use village_core::domain_guard::{parse_water_scan_code, WaterScanTarget};
 use village_core::promptpay::build_promptpay_emv_payload;
@@ -13,6 +13,7 @@ use village_core::water::{calculate_water_bill, WaterTierRule, WATER_PAYMENT_MET
 use crate::config::resolve_effective_public_base_url;
 use crate::error::{ApiError, ApiResult};
 use crate::middleware::auth::AuthContext;
+use crate::services::cloud_write::emit_sync_event;
 use crate::state::ServerState;
 
 #[derive(Deserialize)]
@@ -121,31 +122,6 @@ fn bill_row_to_json(r: &sqlx::postgres::PgRow) -> Value {
         "created_at": c.to_rfc3339(),
         "updated_at": u.to_rfc3339(),
     })
-}
-
-async fn emit_sync_event(
-    tx: &mut Transaction<'_, Postgres>,
-    tenant_id: Uuid,
-    entity_type: &str,
-    entity_uuid: Uuid,
-    operation: &str,
-    payload: &Value,
-) -> ApiResult<i64> {
-    let event_id = Uuid::now_v7().to_string();
-    let seq: i64 = sqlx::query_scalar(
-        "INSERT INTO sync_events (event_id, tenant_id, origin_device_id, entity_type, entity_uuid, operation, payload_json)
-         VALUES ($1, $2, 'CLOUD', $3, $4, $5, $6)
-         RETURNING seq",
-    )
-    .bind(event_id)
-    .bind(tenant_id)
-    .bind(entity_type)
-    .bind(entity_uuid.to_string())
-    .bind(operation)
-    .bind(payload)
-    .fetch_one(&mut **tx)
-    .await?;
-    Ok(seq)
 }
 
 async fn fetch_actor_username(pool: &sqlx::PgPool, user_id: Uuid) -> String {

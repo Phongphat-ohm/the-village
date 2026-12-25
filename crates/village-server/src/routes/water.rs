@@ -18,6 +18,18 @@ pub struct WaterReportQuery {
     pub period: String,
 }
 
+#[derive(Deserialize)]
+pub struct WaterMeterFilterQuery {
+    pub zone_uuid: Option<Uuid>,
+    pub status: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct WaterBillFilterQuery {
+    pub billing_period: Option<String>,
+    pub status: Option<String>,
+}
+
 pub async fn list_sizes(
     State(state): State<ServerState>,
     ctx: AuthContext,
@@ -93,14 +105,17 @@ pub async fn list_rates(
 pub async fn list_meters(
     State(state): State<ServerState>,
     ctx: AuthContext,
+    Query(q): Query<WaterMeterFilterQuery>,
 ) -> ApiResult<Json<Vec<Value>>> {
     ctx.require_permission("water.view")?;
+    let status = q.status.as_deref().map(str::trim).filter(|s| !s.is_empty());
     let rows = sqlx::query(
-        "SELECT m.uuid, m.meter_code, m.serial_no, h.household_code, h.house_no, z.code AS zcode, z.name AS zname,
+        "SELECT m.uuid, m.meter_code, m.serial_no, m.household_uuid, h.household_code, h.house_no,
+                h.zone_uuid, z.code AS zcode, z.name AS zname,
                 (SELECT (r.title_name || r.first_name || ' ' || r.last_name)
                  FROM residents r WHERE r.household_uuid = h.uuid AND r.relation_to_head = 'head' AND r.status = 'active' LIMIT 1) AS head_name,
-                s.code AS scode, s.label AS slabel, s.monthly_fee,
-                p.code AS pcode, p.name AS pname, p.pricing_mode,
+                m.meter_size_uuid, s.code AS scode, s.label AS slabel, s.monthly_fee,
+                m.rate_plan_uuid, p.code AS pcode, p.name AS pname, p.pricing_mode,
                 m.last_reading, m.status, m.installed_date, m.note, m.created_at, m.updated_at
          FROM water_meters m
          JOIN households h ON h.uuid = m.household_uuid
@@ -108,9 +123,13 @@ pub async fn list_meters(
          JOIN water_meter_sizes s ON s.uuid = m.meter_size_uuid
          JOIN water_rate_plans p ON p.uuid = m.rate_plan_uuid
          WHERE m.tenant_id = $1
+           AND ($2::uuid IS NULL OR h.zone_uuid = $2)
+           AND ($3::text IS NULL OR m.status = $3)
          ORDER BY z.code ASC, h.house_no ASC, m.meter_code ASC",
     )
     .bind(ctx.tenant_id)
+    .bind(q.zone_uuid)
+    .bind(status)
     .fetch_all(&state.pool)
     .await?;
 
@@ -119,6 +138,10 @@ pub async fn list_meters(
         .enumerate()
         .map(|(idx, r)| {
             let uuid: Uuid = r.get("uuid");
+            let hh_uuid: Uuid = r.get("household_uuid");
+            let zone_uuid: Uuid = r.get("zone_uuid");
+            let size_uuid: Uuid = r.get("meter_size_uuid");
+            let plan_uuid: Uuid = r.get("rate_plan_uuid");
             let c: DateTime<Utc> = r.get("created_at");
             let u: DateTime<Utc> = r.get("updated_at");
             json!({
@@ -127,17 +150,21 @@ pub async fn list_meters(
                 "meter_code": r.get::<String, _>("meter_code"),
                 "serial_no": r.get::<String, _>("serial_no"),
                 "household_id": 0,
+                "household_uuid": hh_uuid.to_string(),
                 "household_code": r.get::<String, _>("household_code"),
                 "house_no": r.get::<String, _>("house_no"),
                 "zone_id": 0,
+                "zone_uuid": zone_uuid.to_string(),
                 "zone_code": r.get::<String, _>("zcode"),
                 "zone_name": r.get::<String, _>("zname"),
                 "head_full_name": r.get::<Option<String>, _>("head_name"),
                 "meter_size_id": 0,
+                "meter_size_uuid": size_uuid.to_string(),
                 "meter_size_code": r.get::<String, _>("scode"),
                 "meter_size_label": r.get::<String, _>("slabel"),
                 "meter_monthly_fee": r.get::<f64, _>("monthly_fee"),
                 "rate_plan_id": 0,
+                "rate_plan_uuid": plan_uuid.to_string(),
                 "rate_plan_code": r.get::<String, _>("pcode"),
                 "rate_plan_name": r.get::<String, _>("pname"),
                 "pricing_mode": r.get::<String, _>("pricing_mode"),
@@ -153,19 +180,18 @@ pub async fn list_meters(
     Ok(Json(list))
 }
 
-pub async fn list_bills(
+pub async fn list_replacements(
     State(state): State<ServerState>,
     ctx: AuthContext,
 ) -> ApiResult<Json<Vec<Value>>> {
     ctx.require_permission("water.view")?;
     let rows = sqlx::query(
-        "SELECT uuid, bill_no, meter_code_snapshot, house_no_snapshot, zone_name_snapshot,
-                owner_name_snapshot, meter_size_snapshot, rate_plan_name_snapshot,
-                billing_period, reading_date, prev_reading, curr_reading, is_rollover,
-                units_used, water_charge, maintenance_fee, total_amount, tier_breakdown_json,
-                status, payment_method, payment_ref, paid_date, paid_by, void_reason,
-                voided_at, voided_by, note, created_by, created_at, updated_at
-         FROM water_bills WHERE tenant_id = $1 ORDER BY billing_period DESC, created_at DESC LIMIT 500",
+        "SELECT uuid, meter_uuid, meter_code_snapshot, house_no_snapshot, old_serial_no,
+                old_final_reading, new_serial_no, new_initial_reading, replaced_date,
+                reason, recorded_by, created_at
+         FROM water_meter_replacements
+         WHERE tenant_id = $1
+         ORDER BY replaced_date DESC, created_at DESC LIMIT 500",
     )
     .bind(ctx.tenant_id)
     .fetch_all(&state.pool)
@@ -176,6 +202,63 @@ pub async fn list_bills(
         .enumerate()
         .map(|(idx, r)| {
             let uuid: Uuid = r.get("uuid");
+            let meter_uuid: Uuid = r.get("meter_uuid");
+            let c: DateTime<Utc> = r.get("created_at");
+            json!({
+                "id": (idx + 1) as i64,
+                "uuid": uuid.to_string(),
+                "meter_id": 0,
+                "meter_uuid": meter_uuid.to_string(),
+                "meter_code": r.get::<String, _>("meter_code_snapshot"),
+                "house_no": r.get::<String, _>("house_no_snapshot"),
+                "old_serial_no": r.get::<String, _>("old_serial_no"),
+                "old_final_reading": r.get::<i64, _>("old_final_reading"),
+                "new_serial_no": r.get::<String, _>("new_serial_no"),
+                "new_initial_reading": r.get::<i64, _>("new_initial_reading"),
+                "replaced_date": r.get::<String, _>("replaced_date"),
+                "reason": r.get::<String, _>("reason"),
+                "recorded_by": r.get::<String, _>("recorded_by"),
+                "created_at": c.to_rfc3339(),
+            })
+        })
+        .collect();
+    Ok(Json(list))
+}
+
+pub async fn list_bills(
+    State(state): State<ServerState>,
+    ctx: AuthContext,
+    Query(q): Query<WaterBillFilterQuery>,
+) -> ApiResult<Json<Vec<Value>>> {
+    ctx.require_permission("water.view")?;
+    let period = q.billing_period.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let status = q.status.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let rows = sqlx::query(
+        "SELECT uuid, bill_no, meter_uuid, household_uuid, meter_code_snapshot, house_no_snapshot, zone_name_snapshot,
+                owner_name_snapshot, meter_size_snapshot, rate_plan_name_snapshot,
+                billing_period, reading_date, prev_reading, curr_reading, is_rollover,
+                units_used, water_charge, maintenance_fee, total_amount, tier_breakdown_json,
+                status, payment_method, payment_ref, paid_date, paid_by, void_reason,
+                voided_at, voided_by, note, created_by, created_at, updated_at
+         FROM water_bills
+         WHERE tenant_id = $1
+           AND ($2::text IS NULL OR billing_period = $2)
+           AND ($3::text IS NULL OR status = $3)
+         ORDER BY billing_period DESC, created_at DESC LIMIT 500",
+    )
+    .bind(ctx.tenant_id)
+    .bind(period)
+    .bind(status)
+    .fetch_all(&state.pool)
+    .await?;
+
+    let list = rows
+        .into_iter()
+        .enumerate()
+        .map(|(idx, r)| {
+            let uuid: Uuid = r.get("uuid");
+            let meter_uuid: Uuid = r.get("meter_uuid");
+            let hh_uuid: Uuid = r.get("household_uuid");
             let c: DateTime<Utc> = r.get("created_at");
             let u: DateTime<Utc> = r.get("updated_at");
             let va: Option<DateTime<Utc>> = r.get("voided_at");
@@ -184,8 +267,10 @@ pub async fn list_bills(
                 "uuid": uuid.to_string(),
                 "bill_no": r.get::<String, _>("bill_no"),
                 "meter_id": 0,
+                "meter_uuid": meter_uuid.to_string(),
                 "meter_code": r.get::<String, _>("meter_code_snapshot"),
                 "household_id": 0,
+                "household_uuid": hh_uuid.to_string(),
                 "house_no_snapshot": r.get::<String, _>("house_no_snapshot"),
                 "zone_name_snapshot": r.get::<String, _>("zone_name_snapshot"),
                 "owner_name_snapshot": r.get::<String, _>("owner_name_snapshot"),

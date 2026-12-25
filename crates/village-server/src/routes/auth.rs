@@ -19,9 +19,36 @@ use crate::state::ServerState;
 #[derive(Deserialize)]
 pub struct BootstrapInput {
     pub village_name: String,
+    #[serde(default)]
+    pub moo_no: String,
+    #[serde(default)]
+    pub subdistrict: String,
+    #[serde(default)]
+    pub district: String,
+    #[serde(default)]
+    pub province: String,
+    #[serde(default)]
+    pub head_name: String,
+    #[serde(default)]
+    pub cert_prefix: Option<String>,
+    #[serde(default)]
+    pub first_zone_code: Option<String>,
+    #[serde(default)]
+    pub first_zone_name: Option<String>,
     pub admin_username: String,
     pub admin_full_name: String,
     pub admin_password: String,
+}
+
+#[derive(Deserialize)]
+pub struct ChangePasswordInput {
+    pub current_password: String,
+    pub new_password: String,
+}
+
+#[derive(Deserialize)]
+pub struct LogoutInput {
+    pub refresh_token: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -111,11 +138,45 @@ pub async fn bootstrap(
         .execute(&mut *tx)
         .await?;
 
-    sqlx::query("INSERT INTO village_settings (tenant_id, village_name) VALUES ($1, $2)")
+    let cert_prefix = input
+        .cert_prefix
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("CERT")
+        .to_uppercase();
+
+    sqlx::query(
+        "INSERT INTO village_settings (tenant_id, village_name, moo_no, subdistrict, district, province, head_name, cert_prefix)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+    )
+    .bind(tenant_id)
+    .bind(&village_name)
+    .bind(input.moo_no.trim())
+    .bind(input.subdistrict.trim())
+    .bind(input.district.trim())
+    .bind(input.province.trim())
+    .bind(input.head_name.trim())
+    .bind(&cert_prefix)
+    .execute(&mut *tx)
+    .await?;
+
+    if let (Some(zc), Some(zn)) = (
+        input.first_zone_code.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+        input.first_zone_name.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+    ) {
+        let z_uuid = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO zones (uuid, tenant_id, origin_device_id, version, code, name, is_active)
+             VALUES ($1, $2, 'CLOUD', 1, $3, $4, TRUE)",
+        )
+        .bind(z_uuid)
         .bind(tenant_id)
-        .bind(&village_name)
+        .bind(zc.to_uppercase())
+        .bind(zn)
         .execute(&mut *tx)
         .await?;
+    }
 
     for (rid, code, name, is_super, perms) in [
         (super_role_id, "super_admin", "ผู้ดูแลระบบสูงสุด", true, all_permission_keys()),
@@ -381,4 +442,83 @@ pub async fn me(AuthContextAllowPasswordChange(ctx): AuthContextAllowPasswordCha
         must_change_password: ctx.must_change_password,
         permissions: ctx.permissions,
     })
+}
+
+/// Allows any authenticated user to change their own password even when Web View is Read-Only,
+/// ensuring accounts flagged `must_change_password = TRUE` can complete onboarding on Web.
+pub async fn change_password(
+    State(state): State<ServerState>,
+    AuthContextAllowPasswordChange(ctx): AuthContextAllowPasswordChange,
+    Json(input): Json<ChangePasswordInput>,
+) -> ApiResult<Json<UserProfileDto>> {
+    if input.new_password.len() < 6 {
+        return Err(ApiError::bad_request(
+            "รหัสผ่านใหม่ต้องมีความยาวอย่างน้อย 6 ตัวอักษร",
+        ));
+    }
+
+    let current_hash: String = sqlx::query_scalar(
+        "SELECT password_hash FROM users WHERE id = $1 AND tenant_id = $2",
+    )
+    .bind(ctx.user_id)
+    .bind(ctx.tenant_id)
+    .fetch_one(&state.pool)
+    .await?;
+
+    if !verify_password(&input.current_password, &current_hash) {
+        return Err(ApiError::unauthorized("รหัสผ่านปัจจุบันไม่ถูกต้อง"));
+    }
+
+    let new_hash = hash_password(&input.new_password)?;
+    let mut tx = state.pool.begin().await?;
+    sqlx::query(
+        "UPDATE users SET password_hash = $1, must_change_password = FALSE, version = version + 1, updated_at = NOW()
+         WHERE id = $2 AND tenant_id = $3",
+    )
+    .bind(&new_hash)
+    .bind(ctx.user_id)
+    .bind(ctx.tenant_id)
+    .execute(&mut *tx)
+    .await?;
+
+    crate::services::cloud_write::write_audit_log(
+        &mut tx,
+        ctx.tenant_id,
+        &ctx.username,
+        "CHANGE_PASSWORD",
+        "user",
+        &ctx.user_id.to_string(),
+        None,
+        Some(&serde_json::json!({ "username": ctx.username, "via": "web" })),
+    )
+    .await?;
+    tx.commit().await?;
+
+    Ok(Json(UserProfileDto {
+        id: ctx.user_id,
+        tenant_id: ctx.tenant_id,
+        username: ctx.username,
+        full_name: ctx.full_name,
+        role_code: ctx.role_code,
+        role_name: ctx.role_name,
+        is_super_admin: ctx.is_super_admin,
+        must_change_password: false,
+        permissions: ctx.permissions,
+    }))
+}
+
+pub async fn logout(
+    State(state): State<ServerState>,
+    Json(input): Json<LogoutInput>,
+) -> ApiResult<Json<serde_json::Value>> {
+    if let Some(raw) = input.refresh_token.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let hash = hash_refresh_token(raw);
+        let _ = sqlx::query(
+            "UPDATE refresh_tokens SET revoked_at = NOW() WHERE token_hash = $1 AND revoked_at IS NULL",
+        )
+        .bind(&hash)
+        .execute(&state.pool)
+        .await;
+    }
+    Ok(Json(serde_json::json!({ "ok": true })))
 }

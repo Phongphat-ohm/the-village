@@ -99,6 +99,17 @@ export default function App() {
   }, [loadBootData]);
 
   useEffect(() => {
+    if (isTauriRuntime()) return;
+    const onExpired = () => {
+      setUser(null);
+      setActiveTab("dashboard");
+      swal.toastError("เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่อีกครั้ง");
+    };
+    window.addEventListener("the-village:auth-expired", onExpired);
+    return () => window.removeEventListener("the-village:auth-expired", onExpired);
+  }, []);
+
+  useEffect(() => {
     if (!isTauriRuntime()) return;
     let unlisten: (() => void) | null = null;
     listen<PublicSyncStatus>("sync:status", (event) => {

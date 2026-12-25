@@ -9,7 +9,7 @@ pub mod state;
 use axum::http::{header, HeaderValue, Method};
 use axum::middleware::Next;
 use axum::response::Response;
-use axum::routing::{get, post};
+use axum::routing::{delete, get, patch, post, put};
 use axum::Router;
 use sqlx::migrate::Migrator;
 use tower_http::compression::CompressionLayer;
@@ -48,6 +48,7 @@ pub fn build_router(state: ServerState) -> Router {
                 Method::GET,
                 Method::POST,
                 Method::PUT,
+                Method::PATCH,
                 Method::DELETE,
                 Method::OPTIONS,
             ])
@@ -65,6 +66,7 @@ pub fn build_router(state: ServerState) -> Router {
                 Method::GET,
                 Method::POST,
                 Method::PUT,
+                Method::PATCH,
                 Method::DELETE,
                 Method::OPTIONS,
             ])
@@ -81,27 +83,136 @@ pub fn build_router(state: ServerState) -> Router {
         .route("/api/v1/web/config", get(routes::health::web_config))
         .route("/api/v1/setup/bootstrap", post(routes::auth::bootstrap))
         .route("/api/v1/auth/login", post(routes::auth::login))
+        .route("/api/v1/auth/logout", post(routes::auth::logout))
         .route("/api/v1/auth/refresh", post(routes::auth::refresh))
         .route("/api/v1/auth/me", get(routes::auth::me))
+        .route("/api/v1/auth/change-password", post(routes::auth::change_password))
         .route("/api/v1/sync/push", post(routes::sync::push_batch))
         .route("/api/v1/sync/pull", get(routes::sync::pull_events))
         .route("/api/v1/sync/stream", get(routes::sync::sse_stream))
         .route("/api/v1/dashboard", get(routes::domain::get_dashboard))
-        .route("/api/v1/zones", get(routes::domain::list_zones))
-        .route("/api/v1/households", get(routes::domain::list_households))
-        .route("/api/v1/residents", get(routes::domain::list_residents))
+        .route("/api/v1/permissions", get(routes::rbac::list_permissions))
+        .route(
+            "/api/v1/roles",
+            get(routes::rbac::list_roles).post(routes::rbac::create_role),
+        )
+        .route(
+            "/api/v1/roles/{uuid}",
+            put(routes::rbac::update_role).delete(routes::rbac::delete_role),
+        )
+        .route(
+            "/api/v1/users",
+            get(routes::rbac::list_users).post(routes::rbac::create_user),
+        )
+        .route("/api/v1/users/{uuid}", put(routes::rbac::update_user))
+        .route(
+            "/api/v1/users/{uuid}/reset-password",
+            post(routes::rbac::reset_user_password),
+        )
+        .route(
+            "/api/v1/zones",
+            get(routes::domain::list_zones).post(routes::zones_households::create_zone),
+        )
+        .route(
+            "/api/v1/zones/{uuid}",
+            put(routes::zones_households::update_zone),
+        )
+        .route(
+            "/api/v1/zones/{uuid}/active",
+            patch(routes::zones_households::toggle_zone_active),
+        )
+        .route(
+            "/api/v1/households",
+            get(routes::domain::list_households).post(routes::zones_households::create_household),
+        )
+        .route(
+            "/api/v1/households/{uuid}",
+            get(routes::domain::get_household_detail).put(routes::zones_households::update_household),
+        )
+        .route(
+            "/api/v1/households/{uuid}/active",
+            patch(routes::zones_households::toggle_household_active),
+        )
+        .route(
+            "/api/v1/residents",
+            get(routes::domain::list_residents).post(routes::residents_certs::create_resident),
+        )
+        .route(
+            "/api/v1/residents/{uuid}",
+            put(routes::residents_certs::update_resident),
+        )
+        .route(
+            "/api/v1/residents/{uuid}/movements",
+            post(routes::residents_certs::record_resident_movement),
+        )
         .route(
             "/api/v1/residents/{uuid}/reveal-national-id",
             post(routes::domain::reveal_resident_national_id),
         )
         .route("/api/v1/movements", get(routes::domain::list_movements))
-        .route("/api/v1/certificates", get(routes::domain::list_certificates))
+        .route(
+            "/api/v1/certificates",
+            get(routes::domain::list_certificates).post(routes::residents_certs::issue_certificate),
+        )
+        .route(
+            "/api/v1/certificates/{uuid}/void",
+            post(routes::residents_certs::void_certificate),
+        )
         .route("/api/v1/reports/demographics", get(routes::domain::get_demographics))
-        .route("/api/v1/settings", get(routes::domain::get_settings))
-        .route("/api/v1/water/sizes", get(routes::water::list_sizes))
-        .route("/api/v1/water/rates", get(routes::water::list_rates))
-        .route("/api/v1/water/meters", get(routes::water::list_meters))
-        .route("/api/v1/water/bills", get(routes::water::list_bills))
+        .route(
+            "/api/v1/settings",
+            get(routes::domain::get_settings).put(routes::domain::update_settings),
+        )
+        .route("/api/v1/audit-logs", get(routes::domain::list_audit_logs))
+        .route(
+            "/api/v1/water/sizes",
+            get(routes::water::list_sizes).post(routes::water_write::save_size),
+        )
+        .route(
+            "/api/v1/water/sizes/{uuid}",
+            delete(routes::water_write::delete_size),
+        )
+        .route(
+            "/api/v1/water/rates",
+            get(routes::water::list_rates).post(routes::water_write::create_rate_plan),
+        )
+        .route(
+            "/api/v1/water/rates/{uuid}",
+            put(routes::water_write::update_rate_plan).delete(routes::water_write::delete_rate_plan),
+        )
+        .route(
+            "/api/v1/water/meters",
+            get(routes::water::list_meters).post(routes::water_write::create_meter),
+        )
+        .route(
+            "/api/v1/water/meters/{uuid}",
+            put(routes::water_write::update_meter),
+        )
+        .route(
+            "/api/v1/water/meters/{uuid}/status",
+            patch(routes::water_write::toggle_meter_status),
+        )
+        .route(
+            "/api/v1/water/meters/{uuid}/replace",
+            post(routes::water_write::replace_meter),
+        )
+        .route("/api/v1/water/replacements", get(routes::water::list_replacements))
+        .route(
+            "/api/v1/water/bills",
+            get(routes::water::list_bills).post(routes::water_write::create_bill),
+        )
+        .route(
+            "/api/v1/water/bills/bulk",
+            post(routes::water_write::bulk_create_bills),
+        )
+        .route(
+            "/api/v1/water/bills/{uuid}/pay",
+            post(routes::water_write::pay_bill),
+        )
+        .route(
+            "/api/v1/water/bills/{uuid}/void",
+            post(routes::water_write::void_bill),
+        )
         .route("/api/v1/water/reports/monthly", get(routes::water::get_monthly_report))
         .route("/api/v1/water/scan/lookup", get(routes::water_scan::lookup_scan))
         .route("/api/v1/water/scan/record-reading", post(routes::water_scan::record_reading_scan))

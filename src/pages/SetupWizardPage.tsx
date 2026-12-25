@@ -13,6 +13,7 @@ import type { PublicSyncStatus, SessionUser } from "../types/models";
 import { api } from "../lib/api";
 import { extractErrorMessage } from "../lib/format";
 import { swal } from "../lib/swal";
+import { isTauriRuntime } from "../lib/transport/runtime";
 import { AppLogo } from "../components/AppLogo";
 import { Spinner } from "../components/Loading";
 import { TitleBar } from "../components/TitleBar";
@@ -26,7 +27,8 @@ interface SetupWizardPageProps {
 type SetupMode = "choose" | "offline" | "cloud";
 
 export function SetupWizardPage({ syncStatus, onComplete }: SetupWizardPageProps) {
-  const [mode, setMode] = useState<SetupMode>("choose");
+  const isDesktop = isTauriRuntime();
+  const [mode, setMode] = useState<SetupMode>(isDesktop ? "choose" : "offline");
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [saving, setSaving] = useState(false);
 
@@ -166,7 +168,9 @@ export function SetupWizardPage({ syncStatus, onComplete }: SetupWizardPageProps
                   ? "เลือกรูปแบบการเริ่มต้นใช้งานโปรแกรมสำหรับเครื่องนี้"
                   : mode === "cloud"
                     ? "เชื่อมต่อ Cloud Server เพื่อดึงการตั้งค่าหมู่บ้านและข้อมูลทั้งหมดอัตโนมัติ"
-                    : "ตั้งค่าข้อมูลหมู่บ้านและสร้างบัญชีผู้ดูแลระบบสูงสุดก่อนเริ่มใช้งาน"}
+                    : isDesktop
+                      ? "ตั้งค่าข้อมูลหมู่บ้านและสร้างบัญชีผู้ดูแลระบบสูงสุดก่อนเริ่มใช้งาน"
+                      : "ตั้งค่าข้อมูลหมู่บ้านและสร้างบัญชีผู้ดูแลระบบสูงสุดบน Cloud Server"}
               </p>
             </div>
           </div>
@@ -535,18 +539,22 @@ export function SetupWizardPage({ syncStatus, onComplete }: SetupWizardPageProps
                 )}
 
                 <div className="flex items-center justify-between border-t border-slate-200/80 pt-4">
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => {
-                      if (step === 1) setMode("choose");
-                      else setStep((s) => (s === 3 ? 2 : 1));
-                    }}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-                  >
-                    <ArrowLeft className="h-4 w-4" />
-                    <span>ย้อนกลับ</span>
-                  </button>
+                  {step > 1 || isDesktop ? (
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => {
+                        if (step === 1) setMode("choose");
+                        else setStep((s) => (s === 3 ? 2 : 1));
+                      }}
+                      className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                    >
+                      <ArrowLeft className="h-4 w-4" />
+                      <span>ย้อนกลับ</span>
+                    </button>
+                  ) : (
+                    <span />
+                  )}
 
                   <button
                     type="submit"
