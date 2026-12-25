@@ -322,6 +322,78 @@ pub fn restore_backup(state: State<'_, AppState>, source_path: String) -> AppRes
     Ok(())
 }
 
+fn reset_local_tables_in_tx(
+    tx: &rusqlite::Transaction<'_>,
+    tier: &str,
+    username: &str,
+) -> AppResult<()> {
+    // Always detach local device from Online Sync first so local reset NEVER pushes deletes to Cloud.
+    tx.execute(
+        "UPDATE device_config
+         SET mode = 'offline',
+             server_url = '',
+             tenant_id = 'local',
+             access_token = '',
+             refresh_token = '',
+             last_cursor = 0,
+             last_sync_at = NULL,
+             last_error = NULL
+         WHERE id = 1",
+        [],
+    )?;
+
+    // Delete in strict child-to-parent order (including all waterworks tables) so FK constraints never fail.
+    tx.execute_batch(
+        "DELETE FROM water_bills;
+         DELETE FROM water_meter_replacements;
+         DELETE FROM water_meters;
+         DELETE FROM certificates;
+         DELETE FROM resident_movements;
+         DELETE FROM residents;
+         DELETE FROM households;
+         DELETE FROM station_sequences;
+         DELETE FROM sync_outbox;
+         DELETE FROM sync_conflicts;",
+    )?;
+
+    if tier == "factory" {
+        tx.execute_batch(
+            "DELETE FROM water_rate_plans;
+             DELETE FROM water_meter_sizes;
+             DELETE FROM zones;
+             DELETE FROM audit_logs;
+             DELETE FROM error_logs;",
+        )?;
+    }
+
+    // Best-effort reset of AUTOINCREMENT counters for cleared tables
+    let _ = tx.execute_batch(
+        "DELETE FROM sqlite_sequence WHERE name IN (
+            'water_bills', 'water_meter_replacements', 'water_meters',
+            'certificates', 'resident_movements', 'residents', 'households',
+            'sync_outbox', 'sync_conflicts'
+         );",
+    );
+    if tier == "factory" {
+        let _ = tx.execute_batch(
+            "DELETE FROM sqlite_sequence WHERE name IN (
+                'water_rate_plans', 'water_meter_sizes', 'zones', 'audit_logs', 'error_logs'
+             );",
+        );
+    }
+
+    write_audit_log(
+        tx,
+        username,
+        "reset_system",
+        "system",
+        tier,
+        None,
+        Some(&serde_json::json!({ "tier": tier, "scope": "local_only_force" }).to_string()),
+    )?;
+    Ok(())
+}
+
 #[tauri::command]
 pub fn reset_system(state: State<'_, AppState>, input: ResetSystemInput) -> AppResult<()> {
     if input.confirmation_phrase.trim() != "RESET" {
@@ -338,7 +410,6 @@ pub fn reset_system(state: State<'_, AppState>, input: ResetSystemInput) -> AppR
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "settings.reset")?;
-    ensure_offline_mode(&conn)?;
 
     let stored_hash: String = conn.query_row(
         "SELECT password_hash FROM users WHERE id = ?1",
@@ -362,36 +433,83 @@ pub fn reset_system(state: State<'_, AppState>, input: ResetSystemInput) -> AppR
         &state.paths.logs_dir,
         "reset_system",
         &user.username,
-        |tx| {
-            tx.execute_batch(
-                "DELETE FROM certificates;
-                 DELETE FROM resident_movements;
-                 DELETE FROM residents;
-                 DELETE FROM households;
-                 DELETE FROM station_sequences;
-                 DELETE FROM sync_outbox;
-                 DELETE FROM sync_conflicts;",
-            )?;
-            if input.tier == "factory" {
-                tx.execute_batch(
-                    "DELETE FROM zones;
-                     DELETE FROM audit_logs;
-                     DELETE FROM error_logs;",
-                )?;
-            }
-            write_audit_log(
-                tx,
-                &user.username,
-                "reset_system",
-                "system",
-                &input.tier,
-                None,
-                Some(&serde_json::json!({ "tier": input.tier }).to_string()),
-            )?;
-            Ok(())
-        },
+        |tx| reset_local_tables_in_tx(tx, &input.tier, &user.username),
     )?;
 
     migrations::run_migrations(&conn)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::migrations::run_migrations;
+    use uuid::Uuid;
+
+    #[test]
+    fn force_local_reset_wipes_all_domain_and_water_tables_and_detaches_online_sync() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+        run_migrations(&conn).unwrap();
+
+        let now = Utc::now().to_rfc3339();
+        conn.execute(
+            "UPDATE device_config SET mode = 'online', server_url = 'https://example.com' WHERE id = 1",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO zones (uuid, code, name, is_active, created_at, updated_at) VALUES (?1, 'Z01', 'คุ้ม 1', 1, ?2, ?2)",
+            params![Uuid::now_v7().to_string(), now],
+        )
+        .unwrap();
+        let zid = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO households (uuid, household_code, house_no, zone_id, house_type, is_active, created_at, updated_at) VALUES (?1, 'HH-0001', '1/1', ?2, 'owned', 1, ?3, ?3)",
+            params![Uuid::now_v7().to_string(), zid, now],
+        )
+        .unwrap();
+        let hhid = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO water_meter_sizes (uuid, code, label, monthly_fee, is_active, created_at, updated_at)
+             VALUES (?1, 'HALF', '1/2 นิ้ว', 10.0, 1, ?2, ?2)",
+            params![Uuid::now_v7().to_string(), now],
+        )
+        .unwrap();
+        let size_id = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO water_rate_plans (uuid, code, name, pricing_mode, flat_rate_per_unit, fixed_monthly_amount, min_charge, tiers_json, is_active, created_at, updated_at)
+             VALUES (?1, 'STD', 'อัตราทดสอบ', 'flat_per_unit', 5.0, 0.0, 0.0, '[]', 1, ?2, ?2)",
+            params![Uuid::now_v7().to_string(), now],
+        )
+        .unwrap();
+        let rate_id = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO water_meters (uuid, meter_code, household_id, meter_size_id, rate_plan_id, last_reading, status, created_at, updated_at)
+             VALUES (?1, 'MTR-0001', ?2, ?3, ?4, 10, 'active', ?5, ?5)",
+            params![Uuid::now_v7().to_string(), hhid, size_id, rate_id, now],
+        )
+        .unwrap();
+
+        let tx = conn.transaction().unwrap();
+        reset_local_tables_in_tx(&tx, "factory", "admin").unwrap();
+        tx.commit().unwrap();
+
+        let mode: String = conn
+            .query_row("SELECT mode FROM device_config WHERE id = 1", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(mode, "offline");
+        let hh_cnt: i64 = conn
+            .query_row("SELECT COUNT(*) FROM households", [], |r| r.get(0))
+            .unwrap();
+        let mtr_cnt: i64 = conn
+            .query_row("SELECT COUNT(*) FROM water_meters", [], |r| r.get(0))
+            .unwrap();
+        let zone_cnt: i64 = conn
+            .query_row("SELECT COUNT(*) FROM zones", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(hh_cnt, 0);
+        assert_eq!(mtr_cnt, 0);
+        assert_eq!(zone_cnt, 0);
+    }
 }

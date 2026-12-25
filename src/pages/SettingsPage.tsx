@@ -575,9 +575,9 @@ export function SettingsPage({ user, onSettingsUpdated }: SettingsPageProps) {
           {section === "reset" && (
             <form onSubmit={handleReset} className="max-w-lg space-y-4">
               <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-900">
-                <div className="font-bold">คำเตือน: พื้นที่อันตราย (Two-Tier System Reset)</div>
+                <div className="font-bold">คำเตือน: ล้างข้อมูลบนเครื่องนี้เท่านั้น (Local Force Reset)</div>
                 <p className="mt-1">
-                  การล้างข้อมูลไม่สามารถย้อนกลับได้จากหน้าจอ ระบบจะสร้างไฟล์ Safety Snapshot อัตโนมัติก่อนลบข้อมูล
+                  ล้างข้อมูลบนเครื่องนี้ทั้งหมดและตัดการเชื่อมต่อ Online Sync อัตโนมัติ (ไม่ส่งคำสั่งลบไปยัง Cloud Server) พร้อมสร้างไฟล์ Safety Snapshot ก่อนลบทุกครั้ง
                 </p>
               </div>
               <div>
@@ -588,10 +588,10 @@ export function SettingsPage({ user, onSettingsUpdated }: SettingsPageProps) {
                   className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm focus:border-red-600 focus:outline-none"
                 >
                   <option value="operational">
-                    ระดับ 1: ล้างข้อมูลทะเบียนบ้าน ประชากร ประวัติย้าย และหนังสือรับรอง (เก็บข้อมูลคุ้มและผู้ใช้ไว้)
+                    ระดับ 1: ล้างข้อมูลทะเบียนบ้าน ประชากร ประวัติย้าย หนังสือรับรอง มิเตอร์และบิลค่าน้ำ (เก็บคุ้ม อัตราค่าน้ำ และผู้ใช้ไว้)
                   </option>
                   <option value="factory">
-                    ระดับ 2: ล้างข้อมูลทั้งหมดรวมถึงคุ้มและประวัติ Audit (คงบัญชีผู้ใช้ไว้)
+                    ระดับ 2: ล้างข้อมูลบนเครื่องใหม่ทั้งหมด (รวมคุ้ม อัตราค่าน้ำ ขนาดมิเตอร์ และประวัติ Audit — คงบัญชีผู้ใช้ไว้)
                   </option>
                 </select>
               </div>
