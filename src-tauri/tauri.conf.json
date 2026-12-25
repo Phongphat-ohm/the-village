@@ -48,7 +48,8 @@
         "headerImage": "nsis/header.bmp",
         "sidebarImage": "nsis/sidebar.bmp",
         "customLanguageFiles": {
-          "Thai": "nsis/thai-strings.nsh"
+          "Thai": "nsis/thai-strings.nsh",
+          "English": "nsis/english-strings.nsh"
         }
       }
     }
