@@ -44,7 +44,9 @@
       "nsis": {
         "installMode": "currentUser",
         "languages": ["Thai", "English"],
-        "compression": "lzma"
+        "compression": "lzma",
+        "headerImage": "nsis/header.bmp",
+        "sidebarImage": "nsis/sidebar.bmp"
       }
     }
   }
