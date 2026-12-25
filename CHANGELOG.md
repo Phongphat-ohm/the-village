@@ -4,6 +4,31 @@
 
 ---
 
+## [1.1.0] — 2026-12-25
+
+อัปเดตมาตรฐานโปรเจกต์ ความปลอดภัยข้อมูลส่วนบุคคล (PDPA) โลโก้/NSIS Branding สคริปต์ติดตั้งแบบขออนุญาตผู้ใช้ และอัปเดต dependencies รุ่นเสถียรล่าสุดให้สอดคล้องกับ `the-project-blueprint`
+
+### เพิ่มใหม่ (Added)
+- **PDPA On-Demand National ID Reveal**:
+  - เพิ่มคำสั่ง `reveal_resident_national_id` (Desktop Tauri IPC) และ `POST /api/v1/residents/{uuid}/reveal-national-id` (Cloud Server) ตรวจสิทธิ์ `residents.view_national_id` และบันทึก `PII_REVEAL` ลง `audit_logs` ทุกครั้ง
+  - เพิ่มปุ่มเปิด/ซ่อนเลขบัตรประชาชนแบบ On-Demand ในหน้าทะเบียนประชากร (`ResidentsPage`) โดยเก็บค่าที่เปิดดูไว้เฉพาะในหน่วยความจำชั่วคราวเท่านั้น
+- **Windows NSIS Installer Branding**:
+  - สร้างภาพ `src-tauri/nsis/header.bmp` (`150×57`) และ `src-tauri/nsis/sidebar.bmp` (`164×314`) โทน Deep Blue และเชื่อมใน `src-tauri/tauri.conf.json`
+  - เพิ่มไฟล์ `logo.png` ที่ root ของโปรเจกต์ขนาด `256×256` RGBA
+
+### ปรับปรุง (Changed)
+- **ปรับขนาดโลโก้ Squircle**: ลดขนาด `public/logo.png` จาก `2048×2048` เป็น `256×256` 32-bit RGBA เพื่อลดเวลาโหลดบน Splash Screen และ Web View (คงไอคอน Tauri ความละเอียดสูงใน `src-tauri/icons/`)
+- **One-Stop GitHub Installers (`deploy/install.sh` และ `deploy/install.ps1`)**:
+  - แยกขั้นตอนตรวจสอบความพร้อมระบบแบบ Read-Only (`[OK]`/`[MISS]`) แสดงรายการที่ขาดทั้งหมดก่อน และ **ขออนุญาตผู้ใช้ (`[Y/n]`) ก่อนติดตั้งโปรแกรมที่ขาดอัตโนมัติทุกครั้ง** หากผู้ใช้ปฏิเสธจะแสดงคำสั่งติดตั้งเองและออกอย่างปลอดภัยโดยไม่เปลี่ยนแปลงเครื่อง
+- **เอกสารและแผนงาน**: อัปเดต `plans.html` (ครบ Phase 0–13), `AGENTS.md`, `DESIGN.md`, `docs/README.md`, `docs/architecture-and-api.md`, `docs/operations-guide.md`, และ `docs/hosting-guide.md`
+- **Dependencies**: อัปเดต patch/minor dependencies ของ npm (`pnpm-lock.yaml`) และ Rust (`Cargo.lock`) เป็นรุ่นเสถียรล่าสุด
+
+### ความปลอดภัย (Security)
+- บังคับให้ `list_residents` (ทั้ง Desktop และ Cloud API) ส่งคืนเฉพาะเลขบัตรประชาชนแบบปิดบัง (`x-xxxx-xxxxx-12-3`) เสมอ ไม่ส่งเลขบัตรเต็มในรายการแบบกลุ่ม (Bulk List) เพื่อยกระดับการปฏิบัติตาม พ.ร.บ. คุ้มครองข้อมูลส่วนบุคคล (PDPA)
+- ยืนยันการคัดกรองข้อมูลส่วนบุคคล (`redact_pii`) ใน `audit_logs`, `error_logs`, และ `logs/error.log` พร้อม unit test ตรวจสอบการบันทึก `PII_REVEAL` โดยไม่หลุดเลขบัตรจริงลงใน log
+
+---
+
 ## [1.0.0] — 2026-12-24
 
 เวอร์ชันเสถียรแรก (Initial Production Release) ครอบคลุมงานทะเบียนบ้าน ประชากร เอกสารราชการ ระบบประปาหมู่บ้าน ระบบสแกน QR จดมิเตอร์/รับชำระค่าน้ำ และระบบ Cloud Sync
