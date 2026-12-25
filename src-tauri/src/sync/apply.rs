@@ -217,12 +217,22 @@ pub fn apply_remote_event(
                 .get("vulnerability_flags")
                 .map(|v| v.to_string())
                 .unwrap_or_else(|| "[]".into());
+            // Security (Zero-Plaintext-on-Wire): prefer hashed/encrypted/masked fields from sync payload.
+            // If an older peer ever sends raw `national_id`, immediately protect it at rest and never store plaintext.
             let (nid_enc, nid_hash, nid_masked) = match opt_s(p, "national_id") {
                 Some(plain) => match cipher.protect_national_id(&plain) {
                     Ok(prot) => (Some(prot.encrypted), Some(prot.blind_index), Some(prot.masked)),
-                    Err(_) => (None, None, opt_s(p, "national_id_masked")),
+                    Err(_) => (
+                        opt_s(p, "national_id_encrypted"),
+                        opt_s(p, "national_id_hash"),
+                        opt_s(p, "national_id_masked"),
+                    ),
                 },
-                None => (None, None, opt_s(p, "national_id_masked")),
+                None => (
+                    opt_s(p, "national_id_encrypted"),
+                    opt_s(p, "national_id_hash"),
+                    opt_s(p, "national_id_masked"),
+                ),
             };
             tx.execute(
                 "INSERT INTO residents (

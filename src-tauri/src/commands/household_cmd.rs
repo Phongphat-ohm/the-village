@@ -6,7 +6,7 @@ use uuid::Uuid;
 use village_core::demographics::calculate_age_years;
 use village_core::models::{HouseholdDto, MovementDto, ResidentDto};
 use village_core::validation::{
-    format_thai_national_id, mask_thai_national_id, require_trimmed, validate_enum,
+    mask_thai_national_id, require_trimmed, validate_enum,
 };
 
 use crate::db::{next_running_code, outbox, with_transaction, write_audit_log};
@@ -143,8 +143,7 @@ pub fn get_household_detail(state: State<'_, AppState>, id: i64) -> AppResult<Ho
         .conn
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
-    let user = require_permission(&state, &conn, "households.view")?;
-    let can_view_nid = user.has_permission("residents.view_national_id");
+    let _user = require_permission(&state, &conn, "households.view")?;
 
     let household = query_household_by_id(&conn, id)?;
     let today = Local::now().date_naive();
@@ -174,32 +173,18 @@ pub fn get_household_detail(state: State<'_, AppState>, id: i64) -> AppResult<Ho
         let birth_date: Option<String> = r.get(13)?;
         let flags_raw: String = r.get(18)?;
         let flags: Vec<String> = serde_json::from_str(&flags_raw).unwrap_or_default();
-        let (nid_display, masked, has_nid) = if let Some(enc) = nid_enc.as_deref().filter(|s| !s.is_empty()) {
-            if can_view_nid {
-                match state.pii_cipher.reveal_national_id(enc) {
-                    Ok(plain) => (format_thai_national_id(&plain), false, true),
-                    Err(_) => (
-                        nid_masked.unwrap_or_else(|| "x-xxxx-xxxxx-xx-x".to_string()),
-                        true,
-                        true,
-                    ),
-                }
-            } else {
-                (
-                    nid_masked.unwrap_or_else(|| "x-xxxx-xxxxx-xx-x".to_string()),
-                    true,
-                    true,
-                )
-            }
+        // PDPA: Always return masked National ID in detail/list endpoints; unmasked reveal is on-demand only.
+        let (nid_display, masked, has_nid) = if nid_enc.as_deref().is_some_and(|s| !s.is_empty()) {
+            (
+                nid_masked
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| "x-xxxx-xxxxx-xx-x".to_string()),
+                true,
+                true,
+            )
         } else {
             match nid.as_deref() {
-                Some(d) if !d.is_empty() => {
-                    if can_view_nid {
-                        (format_thai_national_id(d), false, true)
-                    } else {
-                        (mask_thai_national_id(d), true, true)
-                    }
-                }
+                Some(d) if !d.is_empty() => (mask_thai_national_id(d), true, true),
                 _ => ("-".to_string(), false, false),
             }
         };

@@ -128,18 +128,13 @@ async fn run_sync_cycle(app: &AppHandle, client: &reqwest::Client) -> Result<(),
             break;
         }
 
-        // Decrypt Desktop-encrypted national_id only in memory for TLS transit to Cloud Server
+        // Security (Zero-Plaintext-on-Wire): NEVER decrypt or transmit raw plaintext national_id.
+        // Strip any legacy raw `national_id` field before sending over the network;
+        // only `national_id_hash` (HMAC-SHA256), `national_id_masked`, and `national_id_encrypted` (AEAD) are synced.
         for item in &mut pending {
             if item.entity_type == "residents" {
                 if let Some(obj) = item.payload_json.as_object_mut() {
-                    if let Some(enc_val) = obj
-                        .remove("national_id_encrypted")
-                        .and_then(|v| v.as_str().map(ToString::to_string))
-                    {
-                        if let Ok(plain) = state.pii_cipher.reveal_national_id(&enc_val) {
-                            obj.insert("national_id".into(), serde_json::Value::String(plain));
-                        }
-                    }
+                    obj.remove("national_id");
                 }
             }
         }

@@ -159,10 +159,6 @@ pub async fn pull_events(
     .fetch_all(&state.pool)
     .await?;
 
-    let can_sync_nid = ctx.device_id.is_some()
-        || ctx.is_super_admin
-        || ctx.permissions.iter().any(|p| p == "residents.view_national_id");
-
     let events = rows
         .into_iter()
         .map(|r| {
@@ -170,19 +166,9 @@ pub async fn pull_events(
             let mut payload_json: serde_json::Value = r.get("payload_json");
             if entity_type == "residents" {
                 if let Some(obj) = payload_json.as_object_mut() {
-                    let enc = obj
-                        .remove("national_id_encrypted")
-                        .and_then(|v| v.as_str().map(ToString::to_string));
-                    obj.remove("national_id_hash");
-                    if can_sync_nid {
-                        if let Some(enc_val) = enc {
-                            if let Ok(plain) = state.pii_cipher.reveal_national_id(&enc_val) {
-                                obj.insert("national_id".into(), serde_json::Value::String(plain));
-                            }
-                        }
-                    } else {
-                        obj.remove("national_id");
-                    }
+                    // Security (Zero-Plaintext-on-Wire): NEVER decrypt or return raw `national_id` in sync pull.
+                    // Clients receive only `national_id_hash` (HMAC), `national_id_masked`, and `national_id_encrypted` (AEAD).
+                    obj.remove("national_id");
                 }
             }
             SyncEventDto {
