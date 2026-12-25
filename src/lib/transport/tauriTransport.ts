@@ -3,6 +3,7 @@ import type {
   AuditLogDto,
   BackupFileDto,
   CertificateDto,
+  CloudInitialSetupInput,
   ConnectOnlineSyncInput,
   CreateUserInput,
   DashboardSummaryDto,
@@ -53,6 +54,8 @@ export const tauriTransport: ApiTransport = {
   getPublicSyncStatus: () => invoke<PublicSyncStatus>("get_public_sync_status"),
   completeInitialSetup: (input: InitialSetupInput) =>
     invoke<SessionUser>("complete_initial_setup", { input }),
+  completeCloudInitialSetup: (input: CloudInitialSetupInput) =>
+    invoke<SessionUser>("complete_cloud_initial_setup", { input }),
   login: (username: string, password: string) =>
     invoke<SessionUser>("login", { input: { username, password } }),
   logout: () => invoke<void>("logout"),

@@ -4,6 +4,26 @@
 
 ---
 
+## [1.2.0] — 2026-12-25
+
+เพิ่มโหมดเชื่อมต่อ Cloud Server ในหน้า Setup Wizard เพื่อดึงการตั้งค่าและข้อมูลเริ่มต้นจากเซิร์ฟเวอร์อัตโนมัติ และปรับปรุง Factory Reset ให้ล้างคืนค่าเริ่มต้นทั้งหมดกลับไปหน้า Setup Wizard
+
+### เพิ่มใหม่ (Added)
+- **Cloud-First Setup Wizard (`SetupWizardPage` + `complete_cloud_initial_setup`)**:
+  - เพิ่มหน้าเลือกโหมดเริ่มต้นระหว่าง **เชื่อมต่อ Cloud Server (Online Station)** และ **ใช้งานออฟไลน์ในเครื่อง (Offline)**
+  - เมื่อเลือกเชื่อมต่อ Cloud Server ระบบจะยืนยันตัวตน ดึงการตั้งค่าหมู่บ้าน (`/api/v1/settings`) สร้างบัญชีออฟไลน์ด้วยรหัสผ่านเดียวกัน (Argon2id) และดึงข้อมูลเริ่มต้นทั้งหมด (`/api/v1/sync/pull`) ลง SQLite อัตโนมัติ พร้อมเปิด Online Sync ทันที
+
+### ปรับปรุงและแก้ไข (Changed & Fixed)
+- **Full Local Factory Reset (`reset_system` ระดับ `factory`)**:
+  - ล้างข้อมูลบนเครื่องครบทุกตารางรวม `users`, `user_permission_overrides`, custom `roles` (`is_system = 0`), `audit_logs`, `error_logs` และรีเซ็ต `village_settings` + `device_config` กลับเป็นค่าเริ่มต้นทั้งหมด (โดยไม่กระทบข้อมูลบน Cloud Server และยังคงสร้าง Safety Snapshot ก่อนลบ)
+  - เคลียร์ session ทันทีหลังล้างข้อมูล เพื่อให้แอปเด้งกลับสู่หน้า **Setup Wizard** โดยอัตโนมัติ
+- **Sync Pull UUID Reconciliation (`sync/apply.rs`, `sync/worker.rs`, `sync_cmd.rs`)**:
+  - ปรับ `uuid` ให้ตรงกับ Cloud อัตโนมัติเมื่อรหัสหลักซ้ำ (`zones.code`, `households.house_no`, `water_meter_sizes.code`, `water_rate_plans.code`)
+  - แยก apply รายการขาลงด้วย `SAVEPOINT` ต่อรายการไม่ให้ข้อมูลชุดอื่นถูก rollback
+  - เมื่อกด **ใช้ค่าจาก Cloud** (`resolved_remote`) ระบบจะรีเซ็ต `last_cursor = 0` และสั่งซิงค์ดึงข้อมูลใหม่ทันที
+
+---
+
 ## [1.1.4] — 2026-12-25
 
 ออกแบบระบบ Windows NSIS Installer ใหม่ทั้งหมดให้ทำงานแบบ Direct In-Place Update & Repair ในคลิกเดียวโดยไม่เด้งหน้าต่าง Uninstaller

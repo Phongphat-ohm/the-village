@@ -44,6 +44,7 @@ pub fn run() {
             commands::setup_cmd::get_public_branding,
             commands::setup_cmd::get_public_sync_status,
             commands::setup_cmd::complete_initial_setup,
+            commands::setup_cmd::complete_cloud_initial_setup,
             commands::auth_cmd::login,
             commands::auth_cmd::logout,
             commands::auth_cmd::get_current_user,

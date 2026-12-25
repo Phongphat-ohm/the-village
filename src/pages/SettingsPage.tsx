@@ -577,7 +577,7 @@ export function SettingsPage({ user, onSettingsUpdated }: SettingsPageProps) {
               <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-900">
                 <div className="font-bold">คำเตือน: ล้างข้อมูลบนเครื่องนี้เท่านั้น (Local Force Reset)</div>
                 <p className="mt-1">
-                  ล้างข้อมูลบนเครื่องนี้ทั้งหมดและตัดการเชื่อมต่อ Online Sync อัตโนมัติ (ไม่ส่งคำสั่งลบไปยัง Cloud Server) พร้อมสร้างไฟล์ Safety Snapshot ก่อนลบทุกครั้ง
+                  ล้างข้อมูลบนเครื่องนี้เท่านั้นและตัดการเชื่อมต่อ Online Sync อัตโนมัติ (ไม่ส่งคำสั่งลบไปยัง Cloud Server) พร้อมสร้างไฟล์ Safety Snapshot ก่อนลบทุกครั้ง
                 </p>
               </div>
               <div>
@@ -591,7 +591,7 @@ export function SettingsPage({ user, onSettingsUpdated }: SettingsPageProps) {
                     ระดับ 1: ล้างข้อมูลทะเบียนบ้าน ประชากร ประวัติย้าย หนังสือรับรอง มิเตอร์และบิลค่าน้ำ (เก็บคุ้ม อัตราค่าน้ำ และผู้ใช้ไว้)
                   </option>
                   <option value="factory">
-                    ระดับ 2: ล้างข้อมูลบนเครื่องใหม่ทั้งหมด (รวมคุ้ม อัตราค่าน้ำ ขนาดมิเตอร์ และประวัติ Audit — คงบัญชีผู้ใช้ไว้)
+                    ระดับ 2: ล้างข้อมูลทั้งหมดกลับเป็นค่าเริ่มต้น (รวมบัญชีผู้ใช้และการตั้งค่าหมู่บ้าน — กลับสู่หน้า Setup Wizard)
                   </option>
                 </select>
               </div>

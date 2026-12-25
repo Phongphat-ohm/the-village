@@ -327,10 +327,12 @@ fn reset_local_tables_in_tx(
     tier: &str,
     username: &str,
 ) -> AppResult<()> {
+    let now = Utc::now().to_rfc3339();
     // Always detach local device from Online Sync first so local reset NEVER pushes deletes to Cloud.
     tx.execute(
         "UPDATE device_config
          SET mode = 'offline',
+             station_code = CASE WHEN ?1 = 'factory' THEN 'S1' ELSE station_code END,
              server_url = '',
              tenant_id = 'local',
              access_token = '',
@@ -339,7 +341,7 @@ fn reset_local_tables_in_tx(
              last_sync_at = NULL,
              last_error = NULL
          WHERE id = 1",
-        [],
+        params![tier],
     )?;
 
     // Delete in strict child-to-parent order (including all waterworks tables) so FK constraints never fail.
@@ -362,7 +364,31 @@ fn reset_local_tables_in_tx(
              DELETE FROM water_meter_sizes;
              DELETE FROM zones;
              DELETE FROM audit_logs;
-             DELETE FROM error_logs;",
+             DELETE FROM error_logs;
+             DELETE FROM user_permission_overrides;
+             DELETE FROM users;
+             DELETE FROM roles WHERE is_system = 0;",
+        )?;
+        tx.execute(
+            "UPDATE village_settings
+             SET village_name = 'หมู่บ้านของฉัน',
+                 moo_no = '',
+                 subdistrict = '',
+                 district = '',
+                 province = '',
+                 postal_code = '',
+                 phone = '',
+                 head_name = '',
+                 head_title = 'ผู้ใหญ่บ้าน',
+                 cert_prefix = 'CERT',
+                 promptpay_id = '',
+                 promptpay_account_name = '',
+                 tenant_id = 'local',
+                 origin_device_id = 'LOCAL',
+                 version = 1,
+                 updated_at = ?1
+             WHERE id = 1",
+            params![now],
         )?;
     }
 
@@ -377,20 +403,21 @@ fn reset_local_tables_in_tx(
     if tier == "factory" {
         let _ = tx.execute_batch(
             "DELETE FROM sqlite_sequence WHERE name IN (
-                'water_rate_plans', 'water_meter_sizes', 'zones', 'audit_logs', 'error_logs'
+                'water_rate_plans', 'water_meter_sizes', 'zones',
+                'audit_logs', 'error_logs', 'users'
              );",
         );
+    } else {
+        write_audit_log(
+            tx,
+            username,
+            "reset_system",
+            "system",
+            tier,
+            None,
+            Some(&serde_json::json!({ "tier": tier, "scope": "local_only_force" }).to_string()),
+        )?;
     }
-
-    write_audit_log(
-        tx,
-        username,
-        "reset_system",
-        "system",
-        tier,
-        None,
-        Some(&serde_json::json!({ "tier": tier, "scope": "local_only_force" }).to_string()),
-    )?;
     Ok(())
 }
 
@@ -437,6 +464,13 @@ pub fn reset_system(state: State<'_, AppState>, input: ResetSystemInput) -> AppR
     )?;
 
     migrations::run_migrations(&conn)?;
+    if input.tier == "factory" {
+        let mut current = state
+            .current_user_id
+            .lock()
+            .map_err(|_| AppError::Database("session lock poisoned".into()))?;
+        *current = None;
+    }
     Ok(())
 }
 
@@ -454,8 +488,28 @@ mod tests {
 
         let now = Utc::now().to_rfc3339();
         conn.execute(
-            "UPDATE device_config SET mode = 'online', server_url = 'https://example.com' WHERE id = 1",
+            "UPDATE device_config SET mode = 'online', station_code = 'S9', server_url = 'https://example.com' WHERE id = 1",
             [],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE village_settings SET village_name = 'บ้านทดสอบเดิม', moo_no = '5' WHERE id = 1",
+            [],
+        )
+        .unwrap();
+        let super_role_id: i64 = conn
+            .query_row("SELECT id FROM roles WHERE code = 'super_admin'", [], |r| r.get(0))
+            .unwrap();
+        conn.execute(
+            "INSERT INTO roles (uuid, code, name, description, is_system, is_super_admin, created_at, updated_at)
+             VALUES (?1, 'custom_clerk', 'เสมียนพิเศษ', '', 0, 0, ?2, ?2)",
+            params![Uuid::now_v7().to_string(), now],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO users (uuid, username, password_hash, full_name, role_id, is_active, must_change_password, created_at, updated_at)
+             VALUES (?1, 'admin', 'hash', 'ผู้ดูแลระบบ', ?2, 1, 0, ?3, ?3)",
+            params![Uuid::now_v7().to_string(), super_role_id, now],
         )
         .unwrap();
         conn.execute(
@@ -495,10 +549,26 @@ mod tests {
         reset_local_tables_in_tx(&tx, "factory", "admin").unwrap();
         tx.commit().unwrap();
 
-        let mode: String = conn
-            .query_row("SELECT mode FROM device_config WHERE id = 1", [], |r| r.get(0))
+        let (mode, station_code): (String, String) = conn
+            .query_row("SELECT mode, station_code FROM device_config WHERE id = 1", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
             .unwrap();
         assert_eq!(mode, "offline");
+        assert_eq!(station_code, "S1");
+        let v_name: String = conn
+            .query_row("SELECT village_name FROM village_settings WHERE id = 1", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(v_name, "หมู่บ้านของฉัน");
+        let user_cnt: i64 = conn
+            .query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))
+            .unwrap();
+        let custom_role_cnt: i64 = conn
+            .query_row("SELECT COUNT(*) FROM roles WHERE is_system = 0", [], |r| r.get(0))
+            .unwrap();
+        let audit_cnt: i64 = conn
+            .query_row("SELECT COUNT(*) FROM audit_logs", [], |r| r.get(0))
+            .unwrap();
         let hh_cnt: i64 = conn
             .query_row("SELECT COUNT(*) FROM households", [], |r| r.get(0))
             .unwrap();
@@ -508,6 +578,9 @@ mod tests {
         let zone_cnt: i64 = conn
             .query_row("SELECT COUNT(*) FROM zones", [], |r| r.get(0))
             .unwrap();
+        assert_eq!(user_cnt, 0);
+        assert_eq!(custom_role_cnt, 0);
+        assert_eq!(audit_cnt, 0);
         assert_eq!(hh_cnt, 0);
         assert_eq!(mtr_cnt, 0);
         assert_eq!(zone_cnt, 0);

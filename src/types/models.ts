@@ -67,6 +67,13 @@ export interface InitialSetupInput {
   first_zone_name?: string;
 }
 
+export interface CloudInitialSetupInput {
+  server_url: string;
+  station_code: string;
+  username: string;
+  password: string;
+}
+
 export interface ZoneDto {
   id: number;
   uuid: string;

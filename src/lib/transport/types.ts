@@ -2,6 +2,7 @@ import type {
   AuditLogDto,
   BackupFileDto,
   CertificateDto,
+  CloudInitialSetupInput,
   ConnectOnlineSyncInput,
   CreateUserInput,
   DashboardSummaryDto,
@@ -59,6 +60,7 @@ export interface ApiTransport {
   getPublicBranding(): Promise<PublicBranding>;
   getPublicSyncStatus(): Promise<PublicSyncStatus>;
   completeInitialSetup(input: InitialSetupInput): Promise<SessionUser>;
+  completeCloudInitialSetup(input: CloudInitialSetupInput): Promise<SessionUser>;
   login(username: string, password: string): Promise<SessionUser>;
   logout(): Promise<void>;
   getCurrentUser(): Promise<SessionUser | null>;

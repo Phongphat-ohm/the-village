@@ -306,6 +306,14 @@
           { id: "P13-01", title: "Safe Patch/Minor Dependency Updates (npm & Cargo)", layer: "Deploy/CI", desc: "อัปเดต patch/minor dependencies ที่เสถียรล่าสุดพร้อมอัปเดต pnpm-lock.yaml และ Cargo.lock", files: ["package.json", "pnpm-lock.yaml", "Cargo.lock"], status: "done" },
           { id: "P13-02", title: "Sync SemVer 1.1.0, Update CHANGELOG.md & Pass Full Verification Gate", layer: "Docs", desc: "ซิงก์เวอร์ชัน 1.1.0 ใน package.json, Cargo.toml, tauri.conf.json, บันทึก CHANGELOG.md, และผ่าน pnpm build + pnpm build:web + cargo test --workspace", files: ["package.json", "Cargo.toml", "src-tauri/tauri.conf.json", "CHANGELOG.md", "plans.html"], status: "done" }
         ]
+      },
+      {
+        id: "P14",
+        name: "Phase 14: Full Factory Reset & Cloud-First Setup Wizard",
+        tasks: [
+          { id: "P14-01", title: "Full Local Factory Reset Back to Initial Defaults & Setup Wizard", layer: "Tauri IPC", desc: "ล้างข้อมูลบนเครื่องครบทุกตารางรวมบัญชีผู้ใช้, custom roles, village_settings และ device_config แล้วเคลียร์ session กลับหน้า SetupWizardPage (ไม่กระทบ Cloud)", files: ["src-tauri/src/commands/system_cmd.rs", "src/pages/SettingsPage.tsx"], status: "done" },
+          { id: "P14-02", title: "Cloud-First Initial Setup Wizard (Offline vs Cloud Server)", layer: "UI/UX", desc: "เพิ่มหน้าเลือกโหมดใน SetupWizardPage และคำสั่ง complete_cloud_initial_setup ดึงตั้งค่าหมู่บ้าน + สร้าง Local Argon2id User + ดึงข้อมูลเริ่มต้นทั้งหมดจาก Cloud Server", files: ["src-tauri/src/commands/setup_cmd.rs", "src-tauri/src/lib.rs", "src/pages/SetupWizardPage.tsx", "src/types/models.ts", "src/lib/transport/types.ts", "src/lib/transport/tauriTransport.ts", "src/lib/api.ts"], status: "done" }
+        ]
       }
     ];
 

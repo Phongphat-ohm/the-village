@@ -29,6 +29,9 @@ const fallbackWebTransport: ApiTransport = {
   completeInitialSetup: async () => {
     throw new Error("กรุณาเชื่อมต่อ Cloud Server ในเฟส 6 สำหรับโหมด Web View");
   },
+  completeCloudInitialSetup: async () => {
+    throw new Error("ฟังก์ชันนี้ใช้ได้เฉพาะบนแอป Desktop เท่านั้น");
+  },
   login: async () => {
     throw new Error("กรุณาเชื่อมต่อ Cloud Server ในเฟส 6 สำหรับโหมด Web View");
   },

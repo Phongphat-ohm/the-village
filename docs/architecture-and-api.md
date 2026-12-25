@@ -40,7 +40,7 @@
 
 | กลุ่มคำสั่ง | Tauri IPC (`src-tauri/src/commands/`) | Cloud REST (`crates/village-server/src/routes/`) |
 | :--- | :--- | :--- |
-| **Setup & Branding** | `get_setup_status`, `get_public_branding`, `complete_initial_setup` | `GET /health`, `GET /api/v1/web/config`, `POST /api/v1/setup/bootstrap` |
+| **Setup & Branding** | `get_setup_status`, `get_public_branding`, `complete_initial_setup`, `complete_cloud_initial_setup` | `GET /health`, `GET /api/v1/web/config`, `POST /api/v1/setup/bootstrap` |
 | **Auth** | `login`, `logout`, `get_current_user`, `change_password` | `POST /api/v1/auth/login`, `/refresh`, `/logout`, `GET /me`, `POST /change-password` |
 | **Roles & Users** | `list_permissions`, `list_roles`, `create_role`, `update_role`, `delete_role`, `list_users`, `create_user`, `update_user`, `reset_user_password` | `/api/v1/roles/*`, `/api/v1/users/*` |
 | **Zones** | `list_zones`, `create_zone`, `update_zone`, `toggle_zone_active` | `/api/v1/zones/*` |
