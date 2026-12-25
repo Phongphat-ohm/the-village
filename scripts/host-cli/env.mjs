@@ -117,6 +117,60 @@ export function writeEnvDocker(config, filePath = ENV_FILE) {
   return safeConfig;
 }
 
+/**
+ * Extracts and cleans a Cloudflare Tunnel token even if the user pasted the
+ * full `docker run ... --token eyJ...` or `cloudflared service install eyJ...` command.
+ */
+export function normalizeCloudflareTunnelToken(raw) {
+  if (!raw) return "";
+  let s = String(raw).trim();
+  // Match `--token <value>` or `--token=<value>`
+  const flagMatch = s.match(/--token(?:=|\s+)(['"]?)([^\s'"]+)\1/);
+  if (flagMatch && flagMatch[2]) {
+    s = flagMatch[2];
+  } else if (/\s/.test(s)) {
+    // Fallback: pick a whitespace-separated token that looks like base64 JSON (`eyJ...`)
+    const parts = s.split(/\s+/).map((p) => p.replace(/^['"]|['"]$/g, ""));
+    const ey = parts.find((p) => p.startsWith("eyJ") && p.length > 40);
+    if (ey) s = ey;
+  }
+  return s.replace(/^['"]|['"]$/g, "").trim();
+}
+
+/**
+ * Validates that a Cloudflare Tunnel token decodes to `{ a, t, s }` JSON
+ * (rejecting UUIDs / Replica IDs / truncated strings before starting Docker).
+ */
+export function validateCloudflareTunnelToken(raw) {
+  const token = normalizeCloudflareTunnelToken(raw);
+  if (!token) {
+    return "กรุณาระบุ CLOUDFLARE_TUNNEL_TOKEN";
+  }
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(token)) {
+    return "ค่านี้คือ UUID / Replica ID ไม่ใช่ Tunnel Token — กรุณาคัดลอกสตริงยาวๆ หลัง --token (ขึ้นต้นด้วย eyJ...)";
+  }
+  try {
+    const normalizedB64 = token.replace(/-/g, "+").replace(/_/g, "/");
+    const decoded = Buffer.from(normalizedB64, "base64").toString("utf8");
+    const parsed = JSON.parse(decoded);
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      typeof parsed.a === "string" &&
+      typeof parsed.t === "string" &&
+      typeof parsed.s === "string" &&
+      parsed.a.length > 0 &&
+      parsed.t.length > 0 &&
+      parsed.s.length > 0
+    ) {
+      return undefined;
+    }
+  } catch {
+    // fall through to error message
+  }
+  return "Tunnel Token ไม่ถูกต้อง — กรุณาคัดลอกเฉพาะข้อความหลัง --token (ขึ้นต้นด้วย eyJ...) จาก Cloudflare Zero Trust → Tunnels → Configure → Docker";
+}
+
 export function maskDatabaseUrl(url) {
   if (!url) return "";
   try {

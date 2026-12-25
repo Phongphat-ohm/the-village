@@ -5,9 +5,11 @@ import {
   getHealthCheckUrl,
   getLocalBaseUrl,
   maskDatabaseUrl,
+  normalizeCloudflareTunnelToken,
   randomSecret,
   readEnvDocker,
   renderCaddyfile,
+  validateCloudflareTunnelToken,
   writeEnvDocker,
 } from "./env.mjs";
 import { getLanIps } from "./network.mjs";
@@ -109,6 +111,7 @@ async function editSingleSetting(env) {
       { value: "AUTO_BACKUP_ENABLED", label: `สำรอง DB อัตโนมัติ (ปัจจุบัน: ${env.AUTO_BACKUP_ENABLED !== "false" ? "เปิด" : "ปิด"})` },
       { value: "HOST_PORT", label: `พอร์ต HTTP (ปัจจุบัน: ${env.HOST_PORT || "8080"})` },
       { value: "DOMAIN_NAME", label: `ชื่อโดเมน Caddy HTTPS (ปัจจุบัน: ${env.DOMAIN_NAME || "-"})` },
+      { value: "CLOUDFLARE_TUNNEL_TOKEN", label: `แก้ไข CLOUDFLARE_TUNNEL_TOKEN (ปัจจุบัน: ${env.CLOUDFLARE_TUNNEL_TOKEN ? "ตั้งค่าแล้ว" : "-"})` },
       { value: "CORS_ORIGINS", label: `CORS_ORIGINS (ปัจจุบัน: ${env.CORS_ORIGINS || "-"})` },
       { value: "ROTATE_JWT", label: "สุ่ม JWT_SECRET ใหม่ (ผู้ใช้ทุกเครื่องต้องล็อกอินใหม่)" },
       { value: "LOG_FORMAT", label: `รูปแบบ Log (ปัจจุบัน: ${env.LOG_FORMAT || "json"})` },
@@ -132,6 +135,17 @@ async function editSingleSetting(env) {
     if (p.isCancel(val)) return env;
     updated.DOMAIN_NAME = val.trim();
     if (updated.DOMAIN_NAME) renderCaddyfile(updated.DOMAIN_NAME);
+  } else if (field === "CLOUDFLARE_TUNNEL_TOKEN") {
+    p.log.info(
+      "คัดลอกเฉพาะข้อความหลัง --token (ขึ้นต้นด้วย eyJ..., ไม่ใช่ Replica ID) จาก Cloudflare Zero Trust → Tunnels → Configure → Docker"
+    );
+    const val = await p.text({
+      message: "ระบุ CLOUDFLARE_TUNNEL_TOKEN ใหม่ (วางเฉพาะ eyJ... หรือทั้งคำสั่ง docker run ก็ได้)",
+      validate: (v) => validateCloudflareTunnelToken(v),
+    });
+    if (p.isCancel(val)) return env;
+    updated.CLOUDFLARE_TUNNEL_TOKEN = normalizeCloudflareTunnelToken(val);
+    updated.PROXY_MODE = "tunnel";
   } else if (field === "CORS_ORIGINS") {
     const val = await p.text({ message: "ระบุ CORS_ORIGINS", initialValue: env.CORS_ORIGINS || "" });
     if (p.isCancel(val)) return env;

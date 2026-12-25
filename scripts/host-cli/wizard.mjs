@@ -4,10 +4,12 @@ import {
   getHealthCheckUrl,
   getLocalBaseUrl,
   maskDatabaseUrl,
+  normalizeCloudflareTunnelToken,
   randomSecret,
   readEnvDocker,
   renderCaddyfile,
   rewriteLocalhostForDocker,
+  validateCloudflareTunnelToken,
   writeEnvDocker,
 } from "./env.mjs";
 import {
@@ -260,13 +262,16 @@ export async function runSetupWizard() {
     }
     renderCaddyfile(domainName);
   } else if (proxyMode === "tunnel") {
+    p.log.info(
+      "วิธีเอา Token: Cloudflare Zero Trust → Networks → Tunnels → เลือก Tunnel → Configure → Docker → คัดลอกค่าหลัง --token (ขึ้นต้นด้วย eyJ..., ไม่ใช่ Replica ID) และตั้ง Public Hostname ชี้มาที่ http://web:80"
+    );
     const t = await p.text({
-      message: "ระบุ CLOUDFLARE_TUNNEL_TOKEN (ชี้ Public Hostname ไปที่ http://web:80)",
+      message: "ระบุ CLOUDFLARE_TUNNEL_TOKEN (วางเฉพาะ eyJ... หรือทั้งคำสั่ง docker run ก็ได้)",
       initialValue: existing.CLOUDFLARE_TUNNEL_TOKEN || "",
-      validate: (v) => (!v?.trim() ? "กรุณาระบุ Tunnel Token" : undefined),
+      validate: (v) => validateCloudflareTunnelToken(v),
     });
     if (p.isCancel(t)) return null;
-    tunnelToken = t.trim();
+    tunnelToken = normalizeCloudflareTunnelToken(t);
     const pu = await p.text({
       message: "ระบุ Public URL ของ Tunnel (เช่น https://village.example.com)",
       initialValue: existing.PUBLIC_URL || "",

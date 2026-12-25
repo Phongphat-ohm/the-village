@@ -5,8 +5,10 @@ import {
   buildPostgresUrl,
   ensureRequiredSecrets,
   maskDatabaseUrl,
+  normalizeCloudflareTunnelToken,
   parseEnvContent,
   rewriteLocalhostForDocker,
+  validateCloudflareTunnelToken,
 } from "./env.mjs";
 
 test("buildComposeArgs includes --env-file .env.docker and exact overlays/profiles", () => {
@@ -68,4 +70,35 @@ test("parseEnvContent parses key=value and ignores comments", () => {
   const parsed = parseEnvContent("# comment\nJWT_SECRET=abcdef\nWEB_WRITE_ENABLED=false\n");
   assert.equal(parsed.JWT_SECRET, "abcdef");
   assert.equal(parsed.WEB_WRITE_ENABLED, "false");
+});
+
+test("normalizeCloudflareTunnelToken & validateCloudflareTunnelToken extract valid token and reject Replica ID", () => {
+  const validPayload = JSON.stringify({
+    a: "1234567890abcdef1234567890abcdef",
+    t: "11111111-2222-3333-4444-555555555555",
+    s: "c2VjcmV0X2Jhc2U2NF9zdHJpbmc=",
+  });
+  const validToken = Buffer.from(validPayload, "utf8").toString("base64");
+
+  assert.equal(validateCloudflareTunnelToken(validToken), undefined);
+  assert.equal(
+    normalizeCloudflareTunnelToken(
+      `docker run cloudflare/cloudflared:latest tunnel --no-autoupdate run --token "${validToken}"`
+    ),
+    validToken
+  );
+  assert.equal(
+    validateCloudflareTunnelToken(
+      `docker run cloudflare/cloudflared:latest tunnel --no-autoupdate run --token ${validToken}`
+    ),
+    undefined
+  );
+
+  // Reject Replica ID / UUID
+  const uuidErr = validateCloudflareTunnelToken("550e8400-e29b-41d4-a716-446655440000");
+  assert.ok(typeof uuidErr === "string" && uuidErr.includes("Replica ID"));
+
+  // Reject arbitrary invalid text
+  const badErr = validateCloudflareTunnelToken("not-a-valid-token");
+  assert.ok(typeof badErr === "string");
 });
