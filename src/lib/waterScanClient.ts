@@ -55,15 +55,18 @@ async function getAccessTokenFromRefresh(baseUrl: string): Promise<string | null
 async function serverFetch<T>(
   baseUrl: string,
   path: string,
-  init: RequestInit = {}
+  init: RequestInit = {},
+  withAuth = true
 ): Promise<T> {
   const headers = new Headers(init.headers);
   if (!headers.has("Content-Type") && init.body) {
     headers.set("Content-Type", "application/json");
   }
-  const token = await getAccessTokenFromRefresh(baseUrl);
-  if (token) {
-    headers.set("Authorization", `Bearer ${token}`);
+  if (withAuth) {
+    const token = await getAccessTokenFromRefresh(baseUrl);
+    if (token) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
   }
   const res = await fetch(`${baseUrl}${path}`, { ...init, headers });
   if (!res.ok) {
@@ -90,11 +93,12 @@ export async function fetchWaterScanServerConfig(
       promptpay_configured: false,
     };
   }
+  // Public endpoint: do NOT rotate refresh token on boot config check
   const cfg = await serverFetch<{
     public_base_url?: string | null;
     water_scan_enabled?: boolean;
     promptpay_configured?: boolean;
-  }>(baseUrl, "/api/v1/web/config");
+  }>(baseUrl, "/api/v1/web/config", {}, false);
 
   return {
     public_base_url: cfg.public_base_url ?? null,

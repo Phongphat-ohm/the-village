@@ -38,13 +38,23 @@ test("buildComposeArgs includes --env-file .env.docker and exact overlays/profil
   assert.ok(!httpsExtNoBackup.includes("auto-backup"));
 });
 
-test("ensureRequiredSecrets generates strong JWT and PDPA PII keys", () => {
-  const cfg = ensureRequiredSecrets({ DB_MODE: "local" });
+test("ensureRequiredSecrets generates strong JWT and PDPA PII keys and syncs PUBLIC_BASE_URL", () => {
+  const cfg = ensureRequiredSecrets({
+    DB_MODE: "local",
+    PUBLIC_URL: "https://the-village.ppkxb.space/",
+  });
   assert.ok(cfg.JWT_SECRET.length >= 32);
   assert.ok(cfg.PII_ENCRYPTION_KEY.length >= 32);
   assert.ok(cfg.PII_HMAC_KEY.length >= 32);
   assert.ok(cfg.POSTGRES_PASSWORD.length >= 16);
   assert.notEqual(cfg.PII_ENCRYPTION_KEY, cfg.PII_HMAC_KEY);
+  assert.equal(cfg.PUBLIC_BASE_URL, "https://the-village.ppkxb.space");
+
+  const fromDomain = ensureRequiredSecrets({
+    DB_MODE: "local",
+    DOMAIN_NAME: "village.example.com",
+  });
+  assert.equal(fromDomain.PUBLIC_BASE_URL, "https://village.example.com");
 });
 
 test("maskDatabaseUrl and rewriteLocalhostForDocker handle credentials safely", () => {

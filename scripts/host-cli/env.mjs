@@ -62,6 +62,15 @@ export function ensureRequiredSecrets(config) {
   if ((next.DB_MODE || "local") === "local" && !next.POSTGRES_PASSWORD) {
     next.POSTGRES_PASSWORD = randomSecret(24);
   }
+  // Keep PUBLIC_BASE_URL synchronized with PUBLIC_URL / DOMAIN_NAME for Water Scan HTTPS detection
+  if (!next.PUBLIC_BASE_URL) {
+    if (next.PUBLIC_URL && /^https:\/\//i.test(next.PUBLIC_URL.trim())) {
+      next.PUBLIC_BASE_URL = next.PUBLIC_URL.trim().replace(/\/+$/, "");
+    } else if (next.DOMAIN_NAME && next.DOMAIN_NAME.trim()) {
+      const d = next.DOMAIN_NAME.trim().replace(/\/+$/, "");
+      next.PUBLIC_BASE_URL = /^https?:\/\//i.test(d) ? d : `https://${d}`;
+    }
+  }
   return next;
 }
 

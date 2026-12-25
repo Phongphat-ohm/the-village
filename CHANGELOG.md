@@ -21,6 +21,10 @@
   - ปรับ `uuid` ให้ตรงกับ Cloud อัตโนมัติเมื่อรหัสหลักซ้ำ (`zones.code`, `households.house_no`, `water_meter_sizes.code`, `water_rate_plans.code`)
   - แยก apply รายการขาลงด้วย `SAVEPOINT` ต่อรายการไม่ให้ข้อมูลชุดอื่นถูก rollback
   - เมื่อกด **ใช้ค่าจาก Cloud** (`resolved_remote`) ระบบจะรีเซ็ต `last_cursor = 0` และสั่งซิงค์ดึงข้อมูลใหม่ทันที
+- **Web & Mobile Water Scan Readiness (`village-server`, `WaterScanPage`, `pnpm host`)**:
+  - ตรวจจับ Public HTTPS Domain อัตโนมัติจาก `PUBLIC_BASE_URL` → `PUBLIC_URL` → `DOMAIN_NAME` และ Reverse Proxy Headers (`X-Forwarded-Proto`/`CF-Visitor` + `Host`) พร้อมซิงก์ `PUBLIC_BASE_URL` ใน `.env.docker` อัตโนมัติ
+  - อนุญาตให้เจ้าหน้าที่ที่มีสิทธิ์ประปา (`water.readings.create` / `water.bills.pay`) สแกนจดและรับชำระค่าน้ำบนเว็บได้ทันทีโดยไม่ขึ้นแจ้งเตือน `WEB_WRITE_ENABLED=true` / `PUBLIC_BASE_URL` (หน้าแอดมินอื่นยังคง Read-Only ตามค่าเริ่มต้น)
+  - หยุดการหมุน refresh token โดยไม่จำเป็นตอนเรียก public endpoint `/api/v1/web/config`
 
 ---
 

@@ -1,8 +1,9 @@
 use axum::extract::State;
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::Json;
 use serde::Serialize;
 
+use crate::config::resolve_effective_public_base_url;
 use crate::error::ApiResult;
 use crate::state::ServerState;
 
@@ -50,7 +51,10 @@ pub async fn health(State(state): State<ServerState>) -> (StatusCode, Json<Healt
     }
 }
 
-pub async fn web_config(State(state): State<ServerState>) -> ApiResult<Json<WebConfigResponse>> {
+pub async fn web_config(
+    State(state): State<ServerState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<WebConfigResponse>> {
     let admin_count: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM users u JOIN roles r ON r.id = u.role_id WHERE r.is_super_admin = TRUE",
     )
@@ -66,14 +70,15 @@ pub async fn web_config(State(state): State<ServerState>) -> ApiResult<Json<WebC
     let (village_name, promptpay_id) = row
         .unwrap_or_else(|| ("The Village".into(), String::new()));
 
-    let water_scan_enabled =
-        state.config.web_write_enabled && state.config.public_base_url.is_some();
+    let effective_public_url =
+        resolve_effective_public_base_url(state.config.public_base_url.as_deref(), &headers);
+    let water_scan_enabled = effective_public_url.is_some();
 
     Ok(Json(WebConfigResponse {
         is_initialized: admin_count > 0,
         village_name,
         read_only_mode: !state.config.web_write_enabled,
-        public_base_url: state.config.public_base_url.clone(),
+        public_base_url: effective_public_url,
         water_scan_enabled,
         promptpay_configured: !promptpay_id.trim().is_empty(),
         version: env!("CARGO_PKG_VERSION"),

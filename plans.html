@@ -314,6 +314,14 @@
           { id: "P14-01", title: "Full Local Factory Reset Back to Initial Defaults & Setup Wizard", layer: "Tauri IPC", desc: "ล้างข้อมูลบนเครื่องครบทุกตารางรวมบัญชีผู้ใช้, custom roles, village_settings และ device_config แล้วเคลียร์ session กลับหน้า SetupWizardPage (ไม่กระทบ Cloud)", files: ["src-tauri/src/commands/system_cmd.rs", "src/pages/SettingsPage.tsx"], status: "done" },
           { id: "P14-02", title: "Cloud-First Initial Setup Wizard (Offline vs Cloud Server)", layer: "UI/UX", desc: "เพิ่มหน้าเลือกโหมดใน SetupWizardPage และคำสั่ง complete_cloud_initial_setup ดึงตั้งค่าหมู่บ้าน + สร้าง Local Argon2id User + ดึงข้อมูลเริ่มต้นทั้งหมดจาก Cloud Server", files: ["src-tauri/src/commands/setup_cmd.rs", "src-tauri/src/lib.rs", "src/pages/SetupWizardPage.tsx", "src/types/models.ts", "src/lib/transport/types.ts", "src/lib/transport/tauriTransport.ts", "src/lib/api.ts"], status: "done" }
         ]
+      },
+      {
+        id: "P15",
+        name: "Phase 15: Web & Mobile Water Scan Readiness & Auto Public HTTPS Detection",
+        tasks: [
+          { id: "P15-01", title: "Auto-Resolve Public HTTPS Origin & Allow RBAC Water Scan on Web", layer: "Server/PG", desc: "รองรับ fallback PUBLIC_BASE_URL -> PUBLIC_URL -> DOMAIN_NAME และ Reverse Proxy Headers (X-Forwarded-Proto/CF-Visitor + Host) และอนุญาตให้เจ้าหน้าที่ที่มีสิทธิ์ประปาจด/รับชำระบนเว็บได้โดยไม่ต้องเปิด WEB_WRITE_ENABLED=true ทั้งระบบ", files: ["crates/village-server/src/config.rs", "crates/village-server/src/routes/health.rs", "crates/village-server/src/routes/water_scan.rs"], status: "done" },
+          { id: "P15-02", title: "Remove Blocking Web Guard in WaterScanPage & Sync PUBLIC_BASE_URL in pnpm host", layer: "UI/UX", desc: "แก้ WaterScanPage ไม่ให้บล็อกบน Public HTTPS Web, ไม่หมุน refresh token ตอนเรียก /api/v1/web/config, และซิงก์ PUBLIC_BASE_URL อัตโนมัติใน scripts/host-cli/env.mjs", files: ["src/pages/WaterScanPage.tsx", "src/lib/waterScanClient.ts", "scripts/host-cli/env.mjs", "scripts/host-cli/env.test.mjs"], status: "done" }
+        ]
       }
     ];
 

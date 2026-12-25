@@ -1,5 +1,58 @@
 use std::env;
 
+use axum::http::HeaderMap;
+use village_core::domain_guard::validate_public_https_domain;
+
+/// Resolves the effective Public HTTPS base URL from server config or reverse-proxy headers
+/// (`Origin`, `X-Forwarded-Proto`/`CF-Visitor` + `X-Forwarded-Host`/`Host`).
+pub fn resolve_effective_public_base_url(
+    configured: Option<&str>,
+    headers: &HeaderMap,
+) -> Option<String> {
+    if let Some(url) = configured.map(str::trim).filter(|s| !s.is_empty()) {
+        if let Ok(valid) = validate_public_https_domain(url) {
+            return Some(valid);
+        }
+    }
+
+    if let Some(origin) = headers
+        .get("origin")
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        if let Ok(valid) = validate_public_https_domain(origin) {
+            return Some(valid);
+        }
+    }
+
+    let proto_is_https = headers
+        .get("x-forwarded-proto")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|p| p.split(',').next().unwrap_or("").trim().eq_ignore_ascii_case("https"))
+        || headers
+            .get("cf-visitor")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.contains("\"https\""));
+
+    if proto_is_https {
+        let host = headers
+            .get("x-forwarded-host")
+            .and_then(|v| v.to_str().ok())
+            .or_else(|| headers.get("host").and_then(|v| v.to_str().ok()))
+            .map(|h| h.split(',').next().unwrap_or("").trim())
+            .filter(|h| !h.is_empty());
+        if let Some(h) = host {
+            let candidate = format!("https://{h}");
+            if let Ok(valid) = validate_public_https_domain(&candidate) {
+                return Some(valid);
+            }
+        }
+    }
+
+    None
+}
+
 #[derive(Debug, Clone)]
 pub struct ServerConfig {
     pub database_url: String,
@@ -115,13 +168,39 @@ impl ServerConfig {
             .map(|v| v.to_lowercase() == "true" || v == "1")
             .unwrap_or(false);
 
-        let public_base_url = match env::var("PUBLIC_BASE_URL") {
-            Ok(raw) if !raw.trim().is_empty() => {
-                let validated = village_core::domain_guard::validate_public_https_domain(&raw)
-                    .map_err(|e| format!("PUBLIC_BASE_URL ไม่ถูกต้อง: {e}"))?;
-                Some(validated)
-            }
-            _ => None,
+        let raw_public_url = env::var("PUBLIC_BASE_URL")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .or_else(|| {
+                env::var("PUBLIC_URL")
+                    .ok()
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+            })
+            .or_else(|| {
+                env::var("DOMAIN_NAME")
+                    .ok()
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .map(|d| {
+                        if d.starts_with("http://") || d.starts_with("https://") {
+                            d
+                        } else {
+                            format!("https://{d}")
+                        }
+                    })
+            });
+
+        let public_base_url = match raw_public_url {
+            Some(raw) => match validate_public_https_domain(&raw) {
+                Ok(validated) => Some(validated),
+                Err(e) => {
+                    tracing::warn!("ข้าม PUBLIC_BASE_URL/PUBLIC_URL ที่ไม่ใช่ Public HTTPS ({raw}): {e}");
+                    None
+                }
+            },
+            None => None,
         };
 
         let log_format = env::var("LOG_FORMAT").unwrap_or_else(|_| "pretty".to_string());
@@ -144,5 +223,34 @@ impl ServerConfig {
             public_base_url,
             log_format,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::HeaderValue;
+
+    #[test]
+    fn resolves_public_base_url_from_config_or_proxy_headers() {
+        let empty = HeaderMap::new();
+        assert_eq!(
+            resolve_effective_public_base_url(Some("https://the-village.ppkxb.space/"), &empty)
+                .as_deref(),
+            Some("https://the-village.ppkxb.space")
+        );
+
+        let mut proxy_headers = HeaderMap::new();
+        proxy_headers.insert("x-forwarded-proto", HeaderValue::from_static("https"));
+        proxy_headers.insert("host", HeaderValue::from_static("the-village.ppkxb.space"));
+        assert_eq!(
+            resolve_effective_public_base_url(None, &proxy_headers).as_deref(),
+            Some("https://the-village.ppkxb.space")
+        );
+
+        let mut lan_headers = HeaderMap::new();
+        lan_headers.insert("x-forwarded-proto", HeaderValue::from_static("http"));
+        lan_headers.insert("host", HeaderValue::from_static("192.168.1.10:8080"));
+        assert_eq!(resolve_effective_public_base_url(None, &lan_headers), None);
     }
 }

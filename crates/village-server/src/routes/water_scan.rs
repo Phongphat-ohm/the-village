@@ -1,4 +1,5 @@
 use axum::extract::{Query, State};
+use axum::http::HeaderMap;
 use axum::Json;
 use chrono::{DateTime, Local, Utc};
 use serde::Deserialize;
@@ -9,6 +10,7 @@ use village_core::domain_guard::{parse_water_scan_code, WaterScanTarget};
 use village_core::promptpay::build_promptpay_emv_payload;
 use village_core::water::{calculate_water_bill, WaterTierRule, WATER_PAYMENT_METHODS};
 
+use crate::config::resolve_effective_public_base_url;
 use crate::error::{ApiError, ApiResult};
 use crate::middleware::auth::AuthContext;
 use crate::state::ServerState;
@@ -40,18 +42,17 @@ pub struct PayBillInput {
     pub paid_date: Option<String>,
 }
 
-/// Enforces the strict Server-Only + Public HTTPS Domain requirement before any water scan write.
-fn ensure_water_scan_ready(state: &ServerState) -> ApiResult<&str> {
-    if !state.config.web_write_enabled {
-        return Err(ApiError::forbidden(
-            "เซิร์ฟเวอร์ยังไม่เปิดใช้งานโหมดบันทึกข้อมูลผ่านเว็บ (WEB_WRITE_ENABLED=false)",
-        ));
-    }
-    state.config.public_base_url.as_deref().ok_or_else(|| {
-        ApiError::forbidden(
-            "ระบบสแกนบันทึกและรับค่าน้ำต้องเปิดใช้งานผ่าน Public HTTPS Domain เท่านั้น (กรุณาตั้งค่า PUBLIC_BASE_URL ใน .env.docker ผ่าน pnpm host)",
-        )
-    })
+/// Enforces Public HTTPS Domain access for water scan writes while allowing field staff
+/// with explicit RBAC (`water.readings.create` / `water.bills.pay`) to operate on Web View
+/// without requiring full `WEB_WRITE_ENABLED=true` across general admin pages.
+fn ensure_water_scan_ready(state: &ServerState, headers: &HeaderMap) -> ApiResult<String> {
+    resolve_effective_public_base_url(state.config.public_base_url.as_deref(), headers).ok_or_else(
+        || {
+            ApiError::forbidden(
+                "ระบบสแกนบันทึกและรับค่าน้ำต้องเปิดใช้งานผ่าน Public HTTPS Domain เท่านั้น (https://<domain>)",
+            )
+        },
+    )
 }
 
 async fn load_promptpay_settings(
@@ -289,9 +290,10 @@ pub async fn lookup_scan(
 pub async fn record_reading_scan(
     State(state): State<ServerState>,
     ctx: AuthContext,
+    headers: HeaderMap,
     Json(input): Json<RecordReadingInput>,
 ) -> ApiResult<Json<Value>> {
-    ensure_water_scan_ready(&state)?;
+    let _ = ensure_water_scan_ready(&state, &headers)?;
     ctx.require_permission("water.readings.create")?;
 
     let period = input.billing_period.trim();
@@ -503,9 +505,10 @@ pub async fn record_reading_scan(
 pub async fn pay_bill_scan(
     State(state): State<ServerState>,
     ctx: AuthContext,
+    headers: HeaderMap,
     Json(input): Json<PayBillInput>,
 ) -> ApiResult<Json<Value>> {
-    ensure_water_scan_ready(&state)?;
+    let _ = ensure_water_scan_ready(&state, &headers)?;
     ctx.require_permission("water.bills.pay")?;
 
     let method = input.payment_method.trim();

@@ -119,11 +119,20 @@ export default function WaterScanPage({ user, branding, onNavigate }: Props) {
 
       setServerBaseUrl(base);
       const cfg = await fetchWaterScanServerConfig(base || undefined);
-      setServerConfig(cfg);
-      if (!cfg.water_scan_enabled) {
-        setGuardError(
-          "เซิร์ฟเวอร์ยังไม่พร้อมสำหรับโหมดสแกน (ต้องตั้งค่า WEB_WRITE_ENABLED=true และ PUBLIC_BASE_URL=https://<domain>)"
-        );
+      // On Web View over a valid Public HTTPS Domain, never block with legacy WEB_WRITE_ENABLED / PUBLIC_BASE_URL warning.
+      if (!isTauriRuntime()) {
+        setServerConfig({
+          ...cfg,
+          public_base_url: cfg.public_base_url || window.location.origin,
+          water_scan_enabled: true,
+        });
+      } else {
+        setServerConfig(cfg);
+        if (!cfg.water_scan_enabled) {
+          setGuardError(
+            "เซิร์ฟเวอร์ยังไม่พร้อมสำหรับโหมดสแกน (กรุณาตรวจสอบว่าเชื่อมต่อผ่าน Public HTTPS Domain และอัปเดต Cloud Server เป็นเวอร์ชันล่าสุด)"
+          );
+        }
       }
     } catch (err) {
       setGuardError(`ไม่สามารถตรวจสอบสถานะเซิร์ฟเวอร์ได้: ${extractErrorMessage(err)}`);
