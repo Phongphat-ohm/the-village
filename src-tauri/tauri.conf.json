@@ -46,7 +46,10 @@
         "languages": ["Thai", "English"],
         "compression": "lzma",
         "headerImage": "nsis/header.bmp",
-        "sidebarImage": "nsis/sidebar.bmp"
+        "sidebarImage": "nsis/sidebar.bmp",
+        "customLanguageFiles": {
+          "Thai": "nsis/thai-strings.nsh"
+        }
       }
     }
   }
