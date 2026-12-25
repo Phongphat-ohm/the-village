@@ -9,6 +9,13 @@
 - **Surface Mode**: **Operate** — ออกแบบเพื่อการปฏิบัติงานทะเบียนบ้านและประชากรที่ต้องอ่านข้อมูลจำนวนมากได้อย่างรวดเร็ว แม่นยำ ลดความล้าสายตา และตรวจสอบตัวเลข/สถานะได้ทันที
 - **Brand Theme**: **Cool Slate + Deep Blue** (ทางการ สะอาดตา ทันสมัย เชื่อถือได้)
 
+### 1.1 Brand Logo, Squircle Artwork & Desktop Icon Standard
+- **รูปทรงและสัดส่วน**: โลโก้แนว **macOS/iOS Squircle** (`32-bit RGBA PNG`, มุมนอกโปร่งใส, มุมโค้ง ~22–24%, พื้น gradient Deep Blue ไล่เฉดบน→ล่าง + ขอบ inner bevel บาง + สัญลักษณ์ศาลาไทย/ใบไม้สีครีมออฟไวท์กลางภาพพร้อม safe padding 16–18%)
+- **ขนาดไฟล์มาตรฐาน**:
+  - `logo.png` (root) และ `public/logo.png`: **`256×256` RGBA PNG** สำหรับ UI, `#app-splash` และ `<AppLogo size={16..64} />`
+  - `src-tauri/icons/`: ครบชุด Tauri (`32x32.png`, `128x128.png`, `128x128@2x.png`, `icon.png`, `icon.ico`, `icon.icns`)
+  - `src-tauri/nsis/`: ภาพ Windows NSIS Installer Branding โทน Deep Blue (`header.bmp` **`150×57`**, `sidebar.bmp` **`164×314`**)
+
 ---
 
 ## 2. Color Tokens

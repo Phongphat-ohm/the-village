@@ -27,14 +27,19 @@ cargo test --workspace
   - `db/the_village.db` (SQLite WAL)
   - `backups/` (สำรองอัตโนมัติรายวัน `village_auto_YYYYMMDD_HHMMSS.db` และ Safety Snapshots ก่อน Restore/Reset)
   - `exports/` (ไฟล์ `.pdf`, `.xlsx`, `.csv` ที่บันทึกจากระบบ)
-  - `logs/error.log` (Dual Error Log ที่ทำงานได้แม้ฐานข้อมูลถูกล็อก)
+  - `logs/error.log` (Dual Error Log ที่ทำงานได้แม้ฐานข้อมูลถูกล็อก พร้อมคัดกรอง PII)
+  - `vault/` (พื้นที่เก็บไฟล์เอกสารความลับแบบเข้ารหัสแยกจาก `public/` สำหรับรองรับมาตรฐาน PDPA)
 
-## 3. การสร้างตัวติดตั้ง Windows NSIS Installer
+## 3. การสร้างตัวติดตั้ง Windows NSIS Installer และการออกเวอร์ชัน
+
+ก่อนสร้างตัวติดตั้งทุกครั้งต้อง:
+1. ซิงก์เลขเวอร์ชัน SemVer ให้ตรงกันทั้ง `package.json`, `Cargo.toml`, และ `src-tauri/tauri.conf.json`
+2. บันทึกรายการเปลี่ยนแปลง (เพิ่มใหม่ / ปรับปรุง / แก้ไขบั๊ก / ความปลอดภัย) ลงใน `CHANGELOG.md`
 
 ```bash
 pnpm build:installer
 ```
-ตัวติดตั้งจะถูกสร้างภายใต้ `src-tauri/target/release/bundle/nsis/` รองรับภาษาไทยและอังกฤษ (`currentUser`, `lzma`)
+ตัวติดตั้งจะถูกสร้างภายใต้ `src-tauri/target/release/bundle/nsis/` รองรับภาษาไทยและอังกฤษ (`currentUser`, `lzma`) พร้อมภาพ Branding (`src-tauri/nsis/header.bmp` และ `sidebar.bmp`)
 
 ## 4. การสำรอง กู้คืน และล้างระบบ (Backup, Restore & Two-Tier Reset)
 

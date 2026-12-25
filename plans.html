@@ -258,6 +258,54 @@
           { id: "P7-01", title: "Full Security, UX/UI, Anti-Slop & Accessibility Audit", layer: "UI/UX", desc: "ตรวจครบทุกข้อใน Security & UX/UI Guardrails Checklist, contrast, PDPA masking, keyboard shortcuts, และ zero-flash chrome", files: ["DESIGN.md", "AGENTS.md"], status: "done" },
           { id: "P7-02", title: "Docs Sync & Final Release Build/Test Gate", layer: "Docs", desc: "อัปเดต plans.html (100%) และ docs/*.md ให้ตรงโค้ดจริง พร้อมผ่าน pnpm build, pnpm build:web, และ cargo test --workspace", files: ["plans.html", "docs/README.md", "docs/architecture-and-api.md", "docs/database-schema.md"], status: "done" }
         ]
+      },
+      {
+        id: "P8",
+        name: "Phase 8: Village Waterworks Module",
+        tasks: [
+          { id: "P8-01", title: "Waterworks Core Calculator, SQLite/PG Tables & IPC/REST APIs", layer: "Core", desc: "เพิ่มระบบประปาหมู่บ้าน (ขนาดมิเตอร์, แผนอัตราค่าน้ำ 3 รูปแบบ, ทะเบียนมิเตอร์, ประวัติเปลี่ยนมิเตอร์ Append-Only, ออกบิล/รับชำระ/ยกเลิกบิล)", files: ["crates/village-core/src/water.rs", "crates/village-server/migrations/0004_waterworks.sql", "src-tauri/src/commands/water_cmd.rs"], status: "done" },
+          { id: "P8-02", title: "Waterworks UI Pages, OFL Thai PDFs & Monthly Reports", layer: "PDF/Reports", desc: "สร้างหน้าประปาหมู่บ้าน, ใบจดมิเตอร์ A4, ใบแจ้งหนี้/ใบเสร็จ A5 พร้อมฟอนต์ Sarabun/IBM Plex Sans Thai แบบ OFL และรายงานประจำเดือน", files: ["src/pages/WaterMetersPage.tsx", "src/pages/WaterBillsPage.tsx", "src/lib/pdfWaterBill.ts", "src/lib/pdfWaterReadingSheet.ts"], status: "done" }
+        ]
+      },
+      {
+        id: "P9",
+        name: "Phase 9: Server-Only Water QR Scan & PromptPay EMVCo",
+        tasks: [
+          { id: "P9-01", title: "Domain Guard, PromptPay EMVCo & Server Scan Endpoints", layer: "Server/PG", desc: "บังคับ Public HTTPS domain, สร้าง PromptPay EMVCo QR, และเพิ่ม Cloud API สแกนจดมิเตอร์/รับชำระพร้อม PostgreSQL FOR UPDATE", files: ["crates/village-core/src/domain_guard.rs", "crates/village-core/src/promptpay.rs", "crates/village-server/src/routes/water_scan.rs"], status: "done" },
+          { id: "P9-02", title: "WaterScanPage (Camera + USB) & Meter QR Stickers PDF", layer: "UI/UX", desc: "สร้างหน้า WaterScanPage (Alt+S) รองรับกล้อง html5-qrcode และ USB scanner พร้อมพิมพ์สติกเกอร์ QR มิเตอร์ A4", files: ["src/pages/WaterScanPage.tsx", "src/lib/pdfWaterMeterQr.ts"], status: "done" }
+        ]
+      },
+      {
+        id: "P10",
+        name: "Phase 10: Project Charter, Docs, AGENTS & DESIGN Alignment",
+        tasks: [
+          { id: "P10-01", title: "Sync AGENTS.md, DESIGN.md & docs/ with Latest Blueprint", layer: "Docs", desc: "อัปเดตกฎ Companion Skills, ask_question, Latest Stable Deps, CHANGELOG/SemVer, Squircle 256x256 + NSIS spec, PDPA On-Demand Reveal และ vault/", files: ["AGENTS.md", "DESIGN.md", "docs/README.md", "docs/operations-guide.md"], status: "done" },
+          { id: "P10-02", title: "Update plans.html Roadmap (Phase 8–13)", layer: "Docs", desc: "บันทึกประวัติ Phase 8–9 และวางแผน Phase 10–13 ให้ตรงกับงานจริง", files: ["plans.html"], status: "done" }
+        ]
+      },
+      {
+        id: "P11",
+        name: "Phase 11: Logo 256×256 Squircle & NSIS Installer Branding",
+        tasks: [
+          { id: "P11-01", title: "Optimize Root logo.png & public/logo.png to 256×256 RGBA", layer: "UI/UX", desc: "ปรับขนาดโลโก้ Squircle เป็น 256×256 32-bit RGBA ทั้งที่ root และ public/ เพื่อลดขนาดไฟล์บน Web/Splash", files: ["logo.png", "public/logo.png"], status: "pending" },
+          { id: "P11-02", title: "Generate NSIS Branding Bitmaps & Wire tauri.conf.json", layer: "Deploy/CI", desc: "สร้าง src-tauri/nsis/header.bmp (150×57) และ sidebar.bmp (164×314) โทน Deep Blue พร้อมเชื่อมใน tauri.conf.json", files: ["src-tauri/nsis/header.bmp", "src-tauri/nsis/sidebar.bmp", "src-tauri/tauri.conf.json"], status: "pending" }
+        ]
+      },
+      {
+        id: "P12",
+        name: "Phase 12: PDPA On-Demand Reveal & Consented GitHub Installers",
+        tasks: [
+          { id: "P12-01", title: "PDPA Masked-by-Default List, On-Demand Reveal & Audit Redaction", layer: "Tauri IPC", desc: "ให้ list_residents ส่งเลขบัตรแบบปิดบังเสมอ + เพิ่ม reveal_resident_national_id (Desktop + Cloud) บันทึก PII_REVEAL ใน audit_logs และ redact PII ใน audit_logs", files: ["src-tauri/src/db/mod.rs", "src-tauri/src/commands/resident_cmd.rs", "crates/village-server/src/routes/residents.rs", "src/lib/transport/types.ts", "src/pages/ResidentsPage.tsx"], status: "pending" },
+          { id: "P12-02", title: "Add System Readiness Gate & Explicit User Consent to Installers", layer: "Deploy/CI", desc: "ปรับ deploy/install.sh และ deploy/install.ps1 ให้แสดงรายงานความพร้อม [OK]/[MISS] และขออนุญาตผู้ใช้ก่อนติดตั้งโปรแกรมที่ขาดทุกครั้ง", files: ["deploy/install.sh", "deploy/install.ps1", "docs/hosting-guide.md"], status: "pending" }
+        ]
+      },
+      {
+        id: "P13",
+        name: "Phase 13: Latest Stable Deps, SemVer 1.1.0, Changelog & Final Gate",
+        tasks: [
+          { id: "P13-01", title: "Safe Patch/Minor Dependency Updates (npm & Cargo)", layer: "Deploy/CI", desc: "อัปเดต patch/minor dependencies ที่เสถียรล่าสุดพร้อมอัปเดต pnpm-lock.yaml และ Cargo.lock", files: ["package.json", "pnpm-lock.yaml", "Cargo.lock"], status: "pending" },
+          { id: "P13-02", title: "Sync SemVer 1.1.0, Update CHANGELOG.md & Pass Full Verification Gate", layer: "Docs", desc: "ซิงก์เวอร์ชัน 1.1.0 ใน package.json, Cargo.toml, tauri.conf.json, บันทึก CHANGELOG.md, และผ่าน pnpm build + pnpm build:web + cargo test --workspace", files: ["package.json", "Cargo.toml", "src-tauri/tauri.conf.json", "CHANGELOG.md", "plans.html"], status: "pending" }
+        ]
       }
     ];
 
