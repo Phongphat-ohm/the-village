@@ -84,6 +84,21 @@ pub fn apply_remote_event(
             Ok(true)
         }
         "zones" => {
+            let code = s(p, "code");
+            // Reconcile natural key (`code`): if local has same zone code under a different UUID,
+            // adopt Cloud's canonical UUID so `ON CONFLICT(uuid)` succeeds without UNIQUE constraint failure.
+            if !code.is_empty() {
+                if let Ok(local_id) = tx.query_row(
+                    "SELECT id FROM zones WHERE code = ?1 AND uuid <> ?2",
+                    params![code, ev.entity_uuid],
+                    |r| r.get::<_, i64>(0),
+                ) {
+                    tx.execute(
+                        "UPDATE zones SET uuid = ?1 WHERE id = ?2",
+                        params![ev.entity_uuid, local_id],
+                    )?;
+                }
+            }
             let existing: Option<(String, String)> = tx
                 .query_row(
                     "SELECT updated_at, origin_device_id FROM zones WHERE uuid = ?1",
@@ -139,6 +154,18 @@ pub fn apply_remote_event(
             else {
                 return Ok(false);
             };
+            let hh_code = s(p, "household_code");
+            let house_no = s(p, "house_no");
+            if let Ok(local_id) = tx.query_row(
+                "SELECT id FROM households WHERE (house_no = ?1 OR household_code = ?2) AND uuid <> ?3 LIMIT 1",
+                params![house_no, hh_code, ev.entity_uuid],
+                |r| r.get::<_, i64>(0),
+            ) {
+                tx.execute(
+                    "UPDATE households SET uuid = ?1 WHERE id = ?2",
+                    params![ev.entity_uuid, local_id],
+                )?;
+            }
             let existing: Option<(String, String)> = tx
                 .query_row(
                     "SELECT updated_at, origin_device_id FROM households WHERE uuid = ?1",
@@ -416,6 +443,19 @@ pub fn apply_remote_event(
                 )?;
                 return Ok(true);
             }
+            let code = s(p, "code");
+            if !code.is_empty() {
+                if let Ok(local_id) = tx.query_row(
+                    "SELECT id FROM water_meter_sizes WHERE code = ?1 AND uuid <> ?2",
+                    params![code, ev.entity_uuid],
+                    |r| r.get::<_, i64>(0),
+                ) {
+                    tx.execute(
+                        "UPDATE water_meter_sizes SET uuid = ?1 WHERE id = ?2",
+                        params![ev.entity_uuid, local_id],
+                    )?;
+                }
+            }
             let is_active = if p.get("is_active").and_then(|b| b.as_bool()).unwrap_or(true) {
                 1
             } else {
@@ -451,6 +491,19 @@ pub fn apply_remote_event(
                     params![ev.entity_uuid],
                 )?;
                 return Ok(true);
+            }
+            let code = s(p, "code");
+            if !code.is_empty() {
+                if let Ok(local_id) = tx.query_row(
+                    "SELECT id FROM water_rate_plans WHERE code = ?1 AND uuid <> ?2",
+                    params![code, ev.entity_uuid],
+                    |r| r.get::<_, i64>(0),
+                ) {
+                    tx.execute(
+                        "UPDATE water_rate_plans SET uuid = ?1 WHERE id = ?2",
+                        params![ev.entity_uuid, local_id],
+                    )?;
+                }
             }
             let is_active = if p.get("is_active").and_then(|b| b.as_bool()).unwrap_or(true) {
                 1

@@ -358,7 +358,7 @@ async fn run_sync_cycle(app: &AppHandle, client: &reqwest::Client) -> Result<(),
 
     {
         let mut conn = state.conn.lock().map_err(|_| "db lock poisoned".to_string())?;
-        let _ = with_transaction(&mut conn, &state.paths.logs_dir, "sync_pull", "sync", |tx| {
+        let pull_res = with_transaction(&mut conn, &state.paths.logs_dir, "sync_pull", "sync", |tx| {
             for ev in &events {
                 if ev.seq > max_seq {
                     max_seq = ev.seq;
@@ -366,8 +366,32 @@ async fn run_sync_cycle(app: &AppHandle, client: &reqwest::Client) -> Result<(),
                 if ev.origin_device_id == device_id {
                     continue;
                 }
-                if apply_remote_event(tx, ev, &state.pii_cipher)? {
-                    applied_any = true;
+                // Use a per-event SAVEPOINT so one incompatible/duplicate event never rolls back valid Cloud data
+                tx.execute_batch("SAVEPOINT sp_sync_ev;")?;
+                match apply_remote_event(tx, ev, &state.pii_cipher) {
+                    Ok(applied) => {
+                        tx.execute_batch("RELEASE SAVEPOINT sp_sync_ev;")?;
+                        if applied {
+                            applied_any = true;
+                        }
+                    }
+                    Err(err) => {
+                        let _ = tx.execute_batch(
+                            "ROLLBACK TO SAVEPOINT sp_sync_ev; RELEASE SAVEPOINT sp_sync_ev;",
+                        );
+                        let _ = tx.execute(
+                            "INSERT INTO sync_conflicts (uuid, entity_type, entity_uuid, local_json, remote_json, reason, status, created_at)
+                             VALUES (?1, ?2, ?3, '{}', ?4, ?5, 'open', ?6)",
+                            params![
+                                uuid::Uuid::now_v7().to_string(),
+                                ev.entity_type,
+                                ev.entity_uuid,
+                                ev.payload_json.to_string(),
+                                format!("ดึงข้อมูลจาก Cloud ไม่สำเร็จ: {err}"),
+                                now
+                            ],
+                        );
+                    }
                 }
             }
             tx.execute(
@@ -376,6 +400,10 @@ async fn run_sync_cycle(app: &AppHandle, client: &reqwest::Client) -> Result<(),
             )?;
             Ok(())
         });
+        if let Err(err) = pull_res {
+            drop(conn);
+            return Err(record_sync_error(&state, app, &format!("Pull apply failed: {err}")));
+        }
     }
 
     emit_sync_status(&state, app, &mode, &station_code);

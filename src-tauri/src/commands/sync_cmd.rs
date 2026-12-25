@@ -323,6 +323,13 @@ pub fn resolve_sync_conflict(
             if affected == 0 {
                 return Err(AppError::NotFound("ไม่พบรายการข้อขัดแย้งที่เปิดอยู่".into()));
             }
+            // If admin chose Cloud truth, reset sync cursor so the worker immediately re-pulls and reconciles from Cloud
+            if resolution == "resolved_remote" {
+                tx.execute(
+                    "UPDATE device_config SET last_cursor = 0, last_error = NULL WHERE id = 1",
+                    [],
+                )?;
+            }
             write_audit_log(
                 tx,
                 &user.username,
@@ -334,5 +341,8 @@ pub fn resolve_sync_conflict(
             )?;
             Ok(())
         },
-    )
+    )?;
+
+    state.sync_notify.notify_one();
+    Ok(())
 }
