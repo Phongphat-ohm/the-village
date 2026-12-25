@@ -267,15 +267,46 @@ export function findLocalPostgresVolume() {
     return out
       .split(/\r?\n/)
       .map((s) => s.trim())
-      .find((name) => name.endsWith("village_pgdata")) || null;
+      .find((name) => name === "the-village_village_pgdata" || name.endsWith("village_pgdata")) || null;
   } catch {
     return null;
   }
 }
 
+export function findAllLocalPostgresVolumes() {
+  try {
+    const out = execSync('docker volume ls --format "{{.Name}}"', { encoding: "utf8" });
+    return out
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter((name) => name.endsWith("village_pgdata"));
+  } catch {
+    return [];
+  }
+}
+
 export function removeDockerVolume(volumeName) {
+  // Stop & remove postgres container first so `docker volume rm` never fails with "volume is in use"
+  spawnSync("docker", ["rm", "-f", "thevillage-postgres"], { stdio: "ignore" });
   const res = spawnSync("docker", ["volume", "rm", volumeName], { stdio: "inherit" });
   return res.status === 0;
+}
+
+/**
+ * Removes containers belonging to compose profiles that are currently inactive
+ * (Docker Compose `--remove-orphans` does not remove declared profiled services).
+ */
+export function cleanupInactiveProfileContainers(env) {
+  const proxy = env.PROXY_MODE || "http";
+  const toRemove = [];
+  if (proxy !== "tunnel") toRemove.push("thevillage-tunnel");
+  if (proxy !== "https") toRemove.push("thevillage-caddy");
+  if (env.AUTO_BACKUP_ENABLED === "false") toRemove.push("thevillage-backup");
+  if ((env.DB_MODE || "local") !== "local") toRemove.push("thevillage-postgres");
+
+  for (const name of toRemove) {
+    spawnSync("docker", ["rm", "-f", name], { stdio: "ignore" });
+  }
 }
 
 export function testExternalPostgres(databaseUrl) {
@@ -302,8 +333,34 @@ export function testExternalPostgres(databaseUrl) {
 }
 
 export function runCompose(env, extraArgs) {
+  if (extraArgs[0] === "up") {
+    cleanupInactiveProfileContainers(env);
+  }
   const args = ["compose", ...buildComposeArgs(env), ...extraArgs];
   const res = spawnSync("docker", args, { stdio: "inherit" });
+  return res.status === 0;
+}
+
+export function downAllProfiles(env) {
+  const args = [
+    "compose",
+    "--env-file",
+    ".env.docker",
+    "-f",
+    "docker-compose.yml",
+    "--profile",
+    "local-db",
+    "--profile",
+    "https",
+    "--profile",
+    "tunnel",
+    "--profile",
+    "auto-backup",
+    "down",
+    "--remove-orphans",
+  ];
+  const res = spawnSync("docker", args, { stdio: "inherit" });
+  void env;
   return res.status === 0;
 }
 

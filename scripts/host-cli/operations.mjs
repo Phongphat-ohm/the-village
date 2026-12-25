@@ -15,6 +15,9 @@ import {
 import { getLanIps } from "./network.mjs";
 import {
   createManualBackup,
+  downAllProfiles,
+  findAllLocalPostgresVolumes,
+  removeDockerVolume,
   restoreBackupFile,
   runCompose,
 } from "./docker.mjs";
@@ -106,6 +109,7 @@ async function editSingleSetting(env) {
   const field = await p.select({
     message: "เลือกการตั้งค่าที่ต้องการแก้ไข",
     options: [
+      { value: "PROXY_MODE", label: `สลับโหมดการเข้าถึง (ปัจจุบัน: ${env.PROXY_MODE || "http"})` },
       { value: "WEB_WRITE_ENABLED", label: `สลับโหมด Web View (ปัจจุบัน: ${env.WEB_WRITE_ENABLED === "true" ? "Read/Write" : "Read-Only"})` },
       { value: "IMAGE_SOURCE", label: `แหล่ง Docker Image (ปัจจุบัน: ${env.IMAGE_SOURCE || "prebuilt"})` },
       { value: "AUTO_BACKUP_ENABLED", label: `สำรอง DB อัตโนมัติ (ปัจจุบัน: ${env.AUTO_BACKUP_ENABLED !== "false" ? "เปิด" : "ปิด"})` },
@@ -120,7 +124,30 @@ async function editSingleSetting(env) {
   if (p.isCancel(field)) return env;
 
   const updated = { ...env };
-  if (field === "WEB_WRITE_ENABLED") {
+  if (field === "PROXY_MODE") {
+    const mode = await p.select({
+      message: "เลือกโหมดการเข้าถึงใหม่",
+      initialValue: env.PROXY_MODE || "http",
+      options: [
+        { value: "http", label: "http — LAN / Local HTTP (หรือใช้ร่วมกับ cloudflared บนเครื่อง Host)" },
+        { value: "https", label: "https — Public HTTPS อัตโนมัติด้วย Caddy" },
+        { value: "tunnel", label: "tunnel — Cloudflare Tunnel ใน Docker (ต้องใช้ Tunnel แยกเฉพาะ)" },
+      ],
+    });
+    if (p.isCancel(mode)) return env;
+    updated.PROXY_MODE = mode;
+    if (mode === "http") {
+      delete updated.CLOUDFLARE_TUNNEL_TOKEN;
+      if (!updated.HOST_PORT) updated.HOST_PORT = "8080";
+    } else if (mode === "tunnel" && !updated.CLOUDFLARE_TUNNEL_TOKEN) {
+      const val = await p.text({
+        message: "ระบุ CLOUDFLARE_TUNNEL_TOKEN (วางเฉพาะ eyJ... หรือทั้งคำสั่ง docker run ก็ได้)",
+        validate: (v) => validateCloudflareTunnelToken(v),
+      });
+      if (p.isCancel(val)) return env;
+      updated.CLOUDFLARE_TUNNEL_TOKEN = normalizeCloudflareTunnelToken(val);
+    }
+  } else if (field === "WEB_WRITE_ENABLED") {
     updated.WEB_WRITE_ENABLED = env.WEB_WRITE_ENABLED === "true" ? "false" : "true";
   } else if (field === "IMAGE_SOURCE") {
     updated.IMAGE_SOURCE = env.IMAGE_SOURCE === "build" ? "prebuilt" : "build";
@@ -282,7 +309,8 @@ export async function runOperationsMenu() {
           { value: "up", label: "Start (up -d)" },
           { value: "restart", label: "Restart" },
           { value: "stop", label: "Stop" },
-          { value: "down", label: "Down (หยุดและลบ Container — ข้อมูล DB Volume ยังคงอยู่)" },
+          { value: "down", label: "Down (หยุดและลบ Container ทุก Profile — ข้อมูล DB Volume ยังคงอยู่)" },
+          { value: "reset_db", label: "ล้างฐานข้อมูล Local PostgreSQL เริ่มใหม่ทั้งหมด (ลบ DB Volume!)" },
         ],
       });
       if (!p.isCancel(op)) {
@@ -291,10 +319,26 @@ export async function runOperationsMenu() {
         else if (op === "stop") runCompose(env, ["stop"]);
         else if (op === "down") {
           const ok = await p.confirm({
-            message: "ยืนยันหยุดและลบ Container? (Volume ฐานข้อมูลจะไม่ถูกลบ)",
+            message: "ยืนยันหยุดและลบ Container ทุก Profile? (Volume ฐานข้อมูลจะไม่ถูกลบ)",
             initialValue: false,
           });
-          if (!p.isCancel(ok) && ok) runCompose(env, ["down"]);
+          if (!p.isCancel(ok) && ok) downAllProfiles(env);
+        } else if (op === "reset_db") {
+          const vols = findAllLocalPostgresVolumes();
+          if (vols.length === 0) {
+            p.log.info("ไม่พบ Local PostgreSQL Volume ที่ต้องลบ");
+          } else {
+            const phrase = await p.text({
+              message: `พิมพ์คำว่า RESET เพื่อยืนยันการลบฐานข้อมูลทั้งหมด (${vols.join(", ")})`,
+              validate: (v) => (v?.trim() !== "RESET" ? "กรุณาพิมพ์ RESET ตัวพิมพ์ใหญ่เพื่อยืนยัน" : undefined),
+            });
+            if (!p.isCancel(phrase)) {
+              downAllProfiles(env);
+              for (const v of vols) removeDockerVolume(v);
+              p.log.success("ลบ Volume ฐานข้อมูลเดิมทั้งหมดแล้ว กำลังเปิดระบบใหม่แบบฐานข้อมูลว่างเปล่า...");
+              runCompose(env, ["up", "-d", "--force-recreate", "--remove-orphans"]);
+            }
+          }
         }
       }
     } else if (action === "backup") {

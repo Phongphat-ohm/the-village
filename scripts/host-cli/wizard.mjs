@@ -20,7 +20,7 @@ import {
   resolveDomainIpv4,
 } from "./network.mjs";
 import {
-  findLocalPostgresVolume,
+  findAllLocalPostgresVolumes,
   removeDockerVolume,
   runCompose,
   testExternalPostgres,
@@ -66,17 +66,22 @@ export async function runSetupWizard() {
   let finalDbMode = dbMode;
 
   if (dbMode === "local") {
-    const existingVol = findLocalPostgresVolume();
-    if (existingVol && !existing.POSTGRES_PASSWORD) {
+    const existingVols = findAllLocalPostgresVolumes();
+    if (existingVols.length > 0) {
       p.log.warn(
-        `ตรวจพบ Docker volume เดิม (${existingVol}) แต่ไม่มีรหัสผ่านเดิมใน .env.docker หากรหัสผ่านไม่ตรง Container api จะเชื่อมต่อ DB ไม่ได้`
+        `ตรวจพบฐานข้อมูล Local PostgreSQL เดิม (${existingVols.join(", ")}) — หากเก็บไว้ระบบจะใช้ข้อมูลเดิมต่อ`
       );
       const rmVol = await p.confirm({
-        message: `ต้องการลบ Volume เดิม (${existingVol}) เพื่อเริ่มฐานข้อมูลใหม่หรือไม่? (ข้อมูลเก่าจะหาย!)`,
-        initialValue: false,
+        message: `ต้องการล้าง Volume เดิม (${existingVols.join(", ")}) เพื่อเริ่มฐานข้อมูลเปล่าใหม่ทั้งหมดหรือไม่? (ข้อมูลเก่าจะหาย!)`,
+        initialValue: !existing.POSTGRES_PASSWORD,
       });
       if (!p.isCancel(rmVol) && rmVol) {
-        removeDockerVolume(existingVol);
+        for (const v of existingVols) {
+          removeDockerVolume(v);
+        }
+        pgPass = randomSecret(24);
+        databaseUrl = `postgres://${pgUser}:${pgPass}@postgres:5432/${pgDb}`;
+        p.log.success("ลบ Volume ฐานข้อมูลเดิมแล้ว ระบบจะสร้างฐานข้อมูลใหม่ว่างเปล่าเมื่อเริ่มรัน");
       }
     }
   } else {
