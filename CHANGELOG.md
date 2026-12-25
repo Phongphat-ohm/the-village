@@ -4,6 +4,20 @@
 
 ---
 
+## [1.1.4] — 2026-12-25
+
+ออกแบบระบบ Windows NSIS Installer ใหม่ทั้งหมดให้ทำงานแบบ Direct In-Place Update & Repair ในคลิกเดียวโดยไม่เด้งหน้าต่าง Uninstaller
+
+### ปรับปรุงและแก้ไข (Changed & Fixed)
+- **Direct In-Place Update & Repair (`src-tauri/nsis/installer.nsi` + `maintenance-page.nsh`)**:
+  - **แก้ไขปัญหาเด้งหน้า Uninstall เมื่อกดอัปเดต**: เปลี่ยนการทำงานของโหมด **อัปเดต (Update)** และ **ซ่อมแซม (Repair)** ให้เขียนทับไฟล์ระบบในโฟลเดอร์เดิม (`$INSTDIR`) โดยตรงผ่าน `Section Install` โดย **ไม่เรียกหน้าต่าง `uninstall.exe` ขึ้นมาคั่น** และไม่แตะต้องฐานข้อมูล SQLite / ไฟล์สำรองใน `%LOCALAPPDATA%\com.thevillage.app\`
+  - **ลดขั้นตอนที่ไม่จำเป็นเมื่อมีโปรแกรมในเครื่องแล้ว**: ตรวจจับการติดตั้งเดิมตั้งแต่ `.onInit` (`DetectExistingInstallation`) ข้ามหน้า Welcome และหน้าเลือกโฟลเดอร์อัตโนมัติ เข้าสู่หน้า **อัปเดต / ซ่อมแซม / ถอนการติดตั้ง** ทันทีตั้งแต่หน้าแรก และเปลี่ยนข้อความปุ่มหลักตามตัวเลือก (`อัปเดตทันที >`, `ซ่อมแซม >`, `ถอนการติดตั้ง >`)
+  - **ติดตั้งครั้งแรก (Fresh Install)**: ยังคงแสดงหน้า Welcome → เลือกโฟลเดอร์ → ติดตั้ง → Finish พร้อมสร้าง Desktop Shortcut และเปิดแอปตามปกติ
+  - **ถอนการติดตั้ง (Uninstall)**: เรียก Uninstaller เฉพาะเมื่อผู้ใช้เลือก "ถอนการติดตั้ง" เท่านั้น ถ้ายกเลิกจะย้อนกลับมาหน้าบำรุงรักษา และถ้าถอนเสร็จจะปิดตัวติดตั้งทันที (`Quit`)
+  - เพิ่ม `installerIcon` (`icons/icon.ico`) และภาพ Header ให้ทั้งฝั่ง Installer และ Uninstaller
+
+---
+
 ## [1.1.3] — 2026-12-25
 
 ติดตั้งระบบ NSIS Custom Template (`installer.nsi`) และหน้าบำรุงรักษา (`maintenance-page.nsh`) ตามมาตรฐาน `the-project-blueprint` ครบชุด 5 ไฟล์

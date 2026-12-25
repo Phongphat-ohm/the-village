@@ -205,15 +205,21 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
   !define MUI_HEADERIMAGE_BITMAP "${HEADERIMAGE}"
 !endif
 
-; Uninstaller header image
+; Uninstaller header image (fall back to HEADERIMAGE for cohesive branding)
 !if "${UNINSTALLERHEADERIMAGE}" != ""
   !define MUI_HEADERIMAGE_UNBITMAP "${UNINSTALLERHEADERIMAGE}"
+!else if "${HEADERIMAGE}" != ""
+  !define MUI_HEADERIMAGE_UNBITMAP "${HEADERIMAGE}"
 !endif
 
 ; Uninstaller icon, unless an installer hook already defined one
 !if "${UNINSTALLERICON}" != ""
   !ifndef MUI_UNICON
     !define MUI_UNICON "${UNINSTALLERICON}"
+  !endif
+!else if "${INSTALLERICON}" != ""
+  !ifndef MUI_UNICON
+    !define MUI_UNICON "${INSTALLERICON}"
   !endif
 !endif
 
@@ -223,29 +229,29 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 !define MUI_LANGDLL_REGISTRY_VALUENAME "Installer Language"
 
 ; Installer pages, must be ordered as they appear
-; 1. Welcome Page
-!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
+; 1. Welcome Page (shown on fresh first-time install; skipped automatically when updating/maintaining)
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipWelcomeIfExistingOrPassive
 !insertmacro MUI_PAGE_WELCOME
 
 ; 2. License Page (if defined)
 !if "${LICENSE}" != ""
-  !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
+  !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipWelcomeIfExistingOrPassive
   !insertmacro MUI_PAGE_LICENSE "${LICENSE}"
 !endif
 
 ; 3. Install mode (if it is set to `both`)
 !if "${INSTALLMODE}" == "both"
-  !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
+  !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipWelcomeIfExistingOrPassive
   !insertmacro MULTIUSER_PAGE_INSTALLMODE
 !endif
 
 ; 4. Custom maintenance page (Update / Repair / Uninstall Only)
-;    shown whenever a previous installation is detected
+;    shown immediately as the first screen whenever a previous installation is detected
 !include "${TAURIDIR}\nsis\maintenance-page.nsh"
 Page custom PageReinstall PageLeaveReinstall
 
-; 5. Choose install directory page
-!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
+; 5. Choose install directory page (shown on fresh install; skipped during Update/Repair)
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipDirectoryIfExistingOrPassive
 !insertmacro MUI_PAGE_DIRECTORY
 
 ; 6. Start menu shortcut page
@@ -260,11 +266,7 @@ Page custom PageReinstall PageLeaveReinstall
 ; 7. Installation page
 !insertmacro MUI_PAGE_INSTFILES
 
-; 8. Finish page
-;
-; Don't auto jump to finish page after installation page,
-; because the installation page has useful info that can be used debug any issues with the installer.
-!define MUI_FINISHPAGE_NOAUTOCLOSE
+; 8. Finish page — auto-advance cleanly to Finish once installation reaches 100%
 ; Use show readme button in the finish page as a button create a desktop shortcut
 !define MUI_FINISHPAGE_SHOWREADME
 !define MUI_FINISHPAGE_SHOWREADME_TEXT "$(createDesktop)"
@@ -362,6 +364,10 @@ Function .onInit
   !if "${INSTALLMODE}" == "both"
     !insertmacro MULTIUSER_INIT
   !endif
+
+  ; Detect any existing installation upfront so Welcome & Directory pages
+  ; are skipped seamlessly during Update / Repair / Uninstall maintenance mode.
+  Call DetectExistingInstallation
 
   ; Abort downgrades if they are disabled, in the modes that skip the reinstall page choice:
   ; silent, passive and update
@@ -722,6 +728,30 @@ FunctionEnd
 Function SkipIfPassive
   ${IfThen} $PassiveMode = 1  ${|} Abort ${|}
 FunctionEnd
+
+Function SkipWelcomeIfExistingOrPassive
+  ${If} $PassiveMode = 1
+  ${OrIf} $UpdateMode = 1
+  ${OrIf} $HasExistingInstall = 1
+    Abort
+  ${EndIf}
+FunctionEnd
+
+Function SkipDirectoryIfExistingOrPassive
+  ${If} $PassiveMode = 1
+  ${OrIf} $UpdateMode = 1
+    Abort
+  ${EndIf}
+  ${If} $HasExistingInstall = 1
+  ${AndIf} $PreviousInstallDir != ""
+    StrCpy $INSTDIR $PreviousInstallDir
+    Abort
+  ${EndIf}
+FunctionEnd
+
 Function un.SkipIfPassive
-  ${IfThen} $PassiveMode = 1  ${|} Abort ${|}
+  ${If} $PassiveMode = 1
+  ${OrIf} $UpdateMode = 1
+    Abort
+  ${EndIf}
 FunctionEnd
