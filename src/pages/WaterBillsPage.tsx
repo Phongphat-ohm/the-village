@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Ban, Banknote, ClipboardList, Droplets, FileSpreadsheet, Printer } from "lucide-react";
 import { DataTable, type ColumnDef } from "../components/DataTable";
+import { WaterBatchPrintModal } from "../components/water/WaterBatchPrintModal";
 import { WaterBulkReadingModal } from "../components/water/WaterBulkReadingModal";
 import { WaterPayBillModal } from "../components/water/WaterPayBillModal";
 import { WaterReadingSheetModal } from "../components/water/WaterReadingSheetModal";
@@ -42,6 +43,7 @@ export function WaterBillsPage({ user, branding }: Props) {
   const [summary, setSummary] = useState<WaterMonthlyReportDto | null>(null);
 
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [batchPrintOpen, setBatchPrintOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [payTarget, setPayTarget] = useState<WaterBillDto | null>(null);
   const [receiptTarget, setReceiptTarget] = useState<WaterBillDto | null>(null);
@@ -247,6 +249,14 @@ export function WaterBillsPage({ user, branding }: Props) {
           >
             <FileSpreadsheet className="h-4 w-4" /> ใบจดมิเตอร์ (A4)
           </button>
+          <button
+            type="button"
+            disabled={bills.length === 0}
+            onClick={() => setBatchPrintOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+          >
+            <Printer className="h-4 w-4 text-blue-700" /> พิมพ์ใบแจ้งหนี้แบบชุด
+          </button>
           {canRead && (
             <button
               type="button"
@@ -302,6 +312,14 @@ export function WaterBillsPage({ user, branding }: Props) {
         onClose={() => setSheetOpen(false)}
         billingPeriod={period}
         meters={meters}
+        zones={zones}
+        branding={branding}
+      />
+      <WaterBatchPrintModal
+        open={batchPrintOpen}
+        onClose={() => setBatchPrintOpen(false)}
+        billingPeriod={period}
+        bills={bills}
         zones={zones}
         branding={branding}
       />

@@ -12,6 +12,9 @@
 - **Cloud-First Setup Wizard (`SetupWizardPage` + `complete_cloud_initial_setup`)**:
   - เพิ่มหน้าเลือกโหมดเริ่มต้นระหว่าง **เชื่อมต่อ Cloud Server (Online Station)** และ **ใช้งานออฟไลน์ในเครื่อง (Offline)**
   - เมื่อเลือกเชื่อมต่อ Cloud Server ระบบจะยืนยันตัวตน ดึงการตั้งค่าหมู่บ้าน (`/api/v1/settings`) สร้างบัญชีออฟไลน์ด้วยรหัสผ่านเดียวกัน (Argon2id) และดึงข้อมูลเริ่มต้นทั้งหมด (`/api/v1/sync/pull`) ลง SQLite อัตโนมัติ พร้อมเปิด Online Sync ทันที
+- **พิมพ์ใบแจ้งหนี้ค่าน้ำประปาแบบชุด (`WaterBatchPrintModal` + `buildWaterReceiptBatchPdfBytes`)**:
+  - เพิ่มปุ่ม **`พิมพ์ใบแจ้งหนี้แบบชุด`** ในหน้า `WaterBillsPage` รองรับพิมพ์ทั้งคุ้ม/ทั้งหมู่บ้าน (`<Autocomplete>`) หรือเลือกเฉพาะรายบุคคล/บ้านเลขที่ (Checkbox + ค้นหา)
+  - กรองสถานะบิล (ค่าเริ่มต้น: เฉพาะรอชำระ / ชำระแล้ว / ทั้งหมดไม่รวมยกเลิก) และเลือกรูปแบบกระดาษได้ 2 แบบ: **A4 แนวตั้ง (2 ใบ/หน้า พร้อมเส้นประตัดกระดาษ)** และ **A5 แนวนอน (1 ใบ/หน้า)**
 
 ### ปรับปรุงและแก้ไข (Changed & Fixed)
 - **Full Local Factory Reset (`reset_system` ระดับ `factory`)**:

@@ -322,6 +322,14 @@
           { id: "P15-01", title: "Auto-Resolve Public HTTPS Origin & Allow RBAC Water Scan on Web", layer: "Server/PG", desc: "รองรับ fallback PUBLIC_BASE_URL -> PUBLIC_URL -> DOMAIN_NAME และ Reverse Proxy Headers (X-Forwarded-Proto/CF-Visitor + Host) และอนุญาตให้เจ้าหน้าที่ที่มีสิทธิ์ประปาจด/รับชำระบนเว็บได้โดยไม่ต้องเปิด WEB_WRITE_ENABLED=true ทั้งระบบ", files: ["crates/village-server/src/config.rs", "crates/village-server/src/routes/health.rs", "crates/village-server/src/routes/water_scan.rs"], status: "done" },
           { id: "P15-02", title: "Remove Blocking Web Guard in WaterScanPage & Sync PUBLIC_BASE_URL in pnpm host", layer: "UI/UX", desc: "แก้ WaterScanPage ไม่ให้บล็อกบน Public HTTPS Web, ไม่หมุน refresh token ตอนเรียก /api/v1/web/config, และซิงก์ PUBLIC_BASE_URL อัตโนมัติใน scripts/host-cli/env.mjs", files: ["src/pages/WaterScanPage.tsx", "src/lib/waterScanClient.ts", "scripts/host-cli/env.mjs", "scripts/host-cli/env.test.mjs"], status: "done" }
         ]
+      },
+      {
+        id: "P16",
+        name: "Phase 16: Filtered Batch Water Bill Printing (Zone & Custom Selection)",
+        tasks: [
+          { id: "P16-01", title: "Refactor pdfWaterReceipt.ts & Add Batch A4 2-Up / A5 Landscape Generator", layer: "PDF/Reports", desc: "แยก buildSingleWaterReceiptBlocks และเพิ่ม buildWaterReceiptBatchPdfBytes รองรับเรียงตามคุ้ม/บ้านเลขที่, A4 2 ใบ/หน้า พร้อมเส้นประตัดกระดาษ และ A5 แนวนอน 1 ใบ/หน้า", files: ["src/lib/pdfWaterReceipt.ts"], status: "done" },
+          { id: "P16-02", title: "Add WaterBatchPrintModal & Integrate into WaterBillsPage", layer: "UI/UX", desc: "สร้างหน้าต่างกรองพิมพ์ใบแจ้งหนี้ทั้งคุ้ม/ทั้งหมู่บ้าน หรือเลือกเฉพาะรายบุคคล พร้อมกรองสถานะ (ค่าเริ่มต้นรอชำระ) และรูปแบบกระดาษ", files: ["src/components/water/WaterBatchPrintModal.tsx", "src/pages/WaterBillsPage.tsx"], status: "done" }
+        ]
       }
     ];
 
