@@ -48,6 +48,19 @@ struct CloudLoginResponse {
     refresh_token: String,
 }
 
+fn format_reqwest_error(e: &reqwest::Error) -> String {
+    let mut parts = vec![e.to_string()];
+    let mut cur: Option<&dyn std::error::Error> = std::error::Error::source(e);
+    while let Some(src) = cur {
+        let s = src.to_string();
+        if !s.is_empty() && !parts.iter().any(|p| p == &s) {
+            parts.push(s);
+        }
+        cur = src.source();
+    }
+    parts.join(" → ")
+}
+
 #[tauri::command]
 pub fn get_sync_config(state: State<'_, AppState>) -> AppResult<SyncConfigDto> {
     let conn = state
@@ -130,7 +143,8 @@ pub async fn configure_online_sync(
         .await
         .map_err(|e| {
             AppError::InvalidOperation(format!(
-                "ไม่สามารถเชื่อมต่อ Cloud Server ได้: {e}"
+                "ไม่สามารถเชื่อมต่อ Cloud Server ได้: {}",
+                format_reqwest_error(&e)
             ))
         })?;
 
