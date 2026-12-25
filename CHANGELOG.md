@@ -4,6 +4,21 @@
 
 ---
 
+## [1.1.1] — 2026-12-25
+
+แพตช์ความปลอดภัย PDPA (Zero-Plaintext-on-Wire), รองรับ Windows Native TLS Roots, แก้ไขปุ่มล้างข้อมูลเฉพาะบนเครื่อง และปรับปรุงเสถียรภาพ `pnpm host`
+
+### ความปลอดภัย (Security)
+- **Zero-Plaintext National ID บนเครือข่าย Sync**: ตัดการถอดรหัสและส่ง `national_id` แบบ plaintext ออกจาก `POST /api/v1/sync/push` (`src-tauri/src/sync/worker.rs`) และ `GET /api/v1/sync/pull` (`crates/village-server/src/routes/sync.rs`) ส่งเฉพาะ `national_id_hash` (HMAC-SHA256), `national_id_masked`, และ `national_id_encrypted` (AEAD ciphertext) เท่านั้น
+- ปิดการส่งเลขบัตรประชาชนแบบไม่ปิดบังใน `get_household_detail` ให้แสดงแบบปิดบัง (`x-xxxx-xxxxx-12-3`) เสมอเช่นเดียวกับ `list_residents`
+
+### แก้ไขบั๊ก (Fixed)
+- **Desktop Cloud Sync TLS**: เปิด `rustls-tls-native-roots` และ `http2` ใน `src-tauri/Cargo.toml` เพื่อให้แอป Desktop เชื่อถือใบรับรองจาก Windows Root Store (รองรับ Let's Encrypt `CN=YE2` / TLS 1.3) และแสดงสาเหตุละเอียดเมื่อเชื่อมต่อ Cloud ไม่ได้
+- **Local Force Reset (`reset_system`)**: ล้างข้อมูลครบทุกตารางรวมตารางประปาหมู่บ้าน (`water_bills`, `water_meter_replacements`, `water_meters`, `water_rate_plans`, `water_meter_sizes`) ตามลำดับ FK พร้อมตัด `device_config` กลับเป็น `offline` อัตโนมัติเพื่อลบเฉพาะบนเครื่องโดยไม่กระทบ Cloud Server
+- **Self-Hosting CLI (`pnpm host`)**: ตรวจสอบและแยก Cloudflare Tunnel Token อัตโนมัติ (ปฏิเสธ Replica ID/UUID), เพิ่มเมนูสลับ `PROXY_MODE`, เมนูแก้ `CLOUDFLARE_TUNNEL_TOKEN`, เมนูล้าง Local DB Volume และลบ container ของ profile ที่ไม่ได้ใช้งานอัตโนมัติ
+
+---
+
 ## [1.1.0] — 2026-12-25
 
 อัปเดตมาตรฐานโปรเจกต์ ความปลอดภัยข้อมูลส่วนบุคคล (PDPA) โลโก้/NSIS Branding สคริปต์ติดตั้งแบบขออนุญาตผู้ใช้ และอัปเดต dependencies รุ่นเสถียรล่าสุดให้สอดคล้องกับ `the-project-blueprint`
