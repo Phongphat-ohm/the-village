@@ -295,8 +295,8 @@
         id: "P12",
         name: "Phase 12: PDPA On-Demand Reveal & Consented GitHub Installers",
         tasks: [
-          { id: "P12-01", title: "PDPA Masked-by-Default List, On-Demand Reveal & Audit Redaction", layer: "Tauri IPC", desc: "ให้ list_residents ส่งเลขบัตรแบบปิดบังเสมอ + เพิ่ม reveal_resident_national_id (Desktop + Cloud) บันทึก PII_REVEAL ใน audit_logs และ redact PII ใน audit_logs", files: ["src-tauri/src/db/mod.rs", "src-tauri/src/commands/resident_cmd.rs", "crates/village-server/src/routes/residents.rs", "src/lib/transport/types.ts", "src/pages/ResidentsPage.tsx"], status: "pending" },
-          { id: "P12-02", title: "Add System Readiness Gate & Explicit User Consent to Installers", layer: "Deploy/CI", desc: "ปรับ deploy/install.sh และ deploy/install.ps1 ให้แสดงรายงานความพร้อม [OK]/[MISS] และขออนุญาตผู้ใช้ก่อนติดตั้งโปรแกรมที่ขาดทุกครั้ง", files: ["deploy/install.sh", "deploy/install.ps1", "docs/hosting-guide.md"], status: "pending" }
+          { id: "P12-01", title: "PDPA Masked-by-Default List, On-Demand Reveal & Audit Redaction", layer: "Tauri IPC", desc: "ให้ list_residents ส่งเลขบัตรแบบปิดบังเสมอ + เพิ่ม reveal_resident_national_id (Desktop + Cloud) บันทึก PII_REVEAL ใน audit_logs และ redact PII ใน audit_logs", files: ["src-tauri/src/db/mod.rs", "src-tauri/src/commands/resident_cmd.rs", "crates/village-server/src/routes/domain.rs", "src/lib/transport/types.ts", "src/pages/ResidentsPage.tsx"], status: "done" },
+          { id: "P12-02", title: "Add System Readiness Gate & Explicit User Consent to Installers", layer: "Deploy/CI", desc: "ปรับ deploy/install.sh และ deploy/install.ps1 ให้แสดงรายงานความพร้อม [OK]/[MISS] และขออนุญาตผู้ใช้ก่อนติดตั้งโปรแกรมที่ขาดทุกครั้ง", files: ["deploy/install.sh", "deploy/install.ps1", "docs/hosting-guide.md"], status: "done" }
         ]
       },
       {

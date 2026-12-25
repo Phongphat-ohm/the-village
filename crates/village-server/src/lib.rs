@@ -90,6 +90,10 @@ pub fn build_router(state: ServerState) -> Router {
         .route("/api/v1/zones", get(routes::domain::list_zones))
         .route("/api/v1/households", get(routes::domain::list_households))
         .route("/api/v1/residents", get(routes::domain::list_residents))
+        .route(
+            "/api/v1/residents/{uuid}/reveal-national-id",
+            post(routes::domain::reveal_resident_national_id),
+        )
         .route("/api/v1/movements", get(routes::domain::list_movements))
         .route("/api/v1/certificates", get(routes::domain::list_certificates))
         .route("/api/v1/reports/demographics", get(routes::domain::get_demographics))

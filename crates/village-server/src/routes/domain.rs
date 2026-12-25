@@ -1,15 +1,16 @@
 use std::collections::BTreeMap;
 
-use axum::extract::State;
+use axum::extract::{Path, State};
 use axum::Json;
 use chrono::{DateTime, Local, Utc};
 use serde_json::{json, Value};
 use sqlx::Row;
 use uuid::Uuid;
+use village_core::crypto::redact_pii;
 use village_core::demographics::{calculate_age_years, classify_age_band, AgeBand};
 use village_core::validation::{format_thai_national_id, mask_thai_national_id};
 
-use crate::error::ApiResult;
+use crate::error::{ApiError, ApiResult};
 use crate::middleware::auth::AuthContext;
 use crate::state::ServerState;
 
@@ -199,7 +200,6 @@ pub async fn list_residents(
     ctx: AuthContext,
 ) -> ApiResult<Json<Vec<Value>>> {
     ctx.require_permission("residents.view")?;
-    let can_view_nid = ctx.is_super_admin || ctx.permissions.iter().any(|p| p == "residents.view_national_id");
     let today = Local::now().date_naive();
 
     let rows = sqlx::query(
@@ -231,37 +231,21 @@ pub async fn list_residents(
             let nid_enc: Option<String> = r.get("national_id_encrypted");
             let nid_masked: Option<String> = r.get("national_id_masked");
             let birth_date: Option<String> = r.get("birth_date");
+            // PDPA: Bulk list endpoint ALWAYS returns masked National IDs.
+            // Unmasked IDs must be fetched on-demand via POST /api/v1/residents/:uuid/reveal-national-id.
             let (nid_display, masked, has_nid) =
-                if let Some(enc) = nid_enc.as_deref().filter(|s| !s.is_empty()) {
-                    if can_view_nid {
-                        match state.pii_cipher.reveal_national_id(enc) {
-                            Ok(plain) => (format_thai_national_id(&plain), false, true),
-                            Err(_) => (
-                                nid_masked
-                                    .clone()
-                                    .unwrap_or_else(|| "x-xxxx-xxxxx-xx-x".to_string()),
-                                true,
-                                true,
-                            ),
-                        }
-                    } else {
-                        (
-                            nid_masked
-                                .clone()
-                                .unwrap_or_else(|| "x-xxxx-xxxxx-xx-x".to_string()),
-                            true,
-                            true,
-                        )
-                    }
+                if nid_enc.as_deref().is_some_and(|s| !s.is_empty()) {
+                    (
+                        nid_masked
+                            .clone()
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or_else(|| "x-xxxx-xxxxx-xx-x".to_string()),
+                        true,
+                        true,
+                    )
                 } else {
                     match nid.as_deref() {
-                        Some(d) if !d.is_empty() => {
-                            if can_view_nid {
-                                (format_thai_national_id(d), false, true)
-                            } else {
-                                (mask_thai_national_id(d), true, true)
-                            }
-                        }
+                        Some(d) if !d.is_empty() => (mask_thai_national_id(d), true, true),
                         _ => ("-".to_string(), false, false),
                     }
                 };
@@ -300,6 +284,66 @@ pub async fn list_residents(
         })
         .collect();
     Ok(Json(list))
+}
+
+pub async fn reveal_resident_national_id(
+    State(state): State<ServerState>,
+    ctx: AuthContext,
+    Path(resident_uuid): Path<Uuid>,
+) -> ApiResult<Json<Value>> {
+    ctx.require_permission("residents.view_national_id")?;
+
+    let row = sqlx::query(
+        "SELECT resident_code, national_id, national_id_encrypted
+         FROM residents
+         WHERE tenant_id = $1 AND uuid = $2",
+    )
+    .bind(ctx.tenant_id)
+    .bind(resident_uuid)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or_else(|| ApiError::not_found("ไม่พบข้อมูลประชากรที่ระบุ"))?;
+
+    let resident_code: String = row.get("resident_code");
+    let legacy_plain: Option<String> = row.get("national_id");
+    let encrypted: Option<String> = row.get("national_id_encrypted");
+
+    let formatted = if let Some(enc) = encrypted.as_deref().filter(|s| !s.is_empty()) {
+        let plain = state
+            .pii_cipher
+            .reveal_national_id(enc)
+            .map_err(|e| ApiError::internal(format!("decrypt national_id failed: {e}")))?;
+        format_thai_national_id(&plain)
+    } else if let Some(plain) = legacy_plain.as_deref().filter(|s| !s.is_empty()) {
+        format_thai_national_id(plain)
+    } else {
+        return Err(ApiError::not_found(
+            "ลูกบ้านรายนี้ยังไม่มีข้อมูลเลขบัตรประชาชน",
+        ));
+    };
+
+    let audit_meta = redact_pii(
+        &json!({
+            "resident_code": resident_code,
+            "field": "national_id",
+            "action": "on_demand_reveal"
+        })
+        .to_string(),
+    );
+    let _ = sqlx::query(
+        "INSERT INTO audit_logs (uuid, tenant_id, username, action, entity_type, entity_id, before_json, after_json, created_at)
+         VALUES ($1, $2, $3, 'PII_REVEAL', 'resident', $4, NULL, $5, $6)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(ctx.tenant_id)
+    .bind(&ctx.username)
+    .bind(resident_uuid.to_string())
+    .bind(audit_meta)
+    .bind(Utc::now())
+    .execute(&state.pool)
+    .await;
+
+    Ok(Json(json!({ "national_id_display": formatted })))
 }
 
 pub async fn list_movements(

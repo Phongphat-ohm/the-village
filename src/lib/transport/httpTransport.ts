@@ -204,6 +204,13 @@ export function createHttpTransport(fallback: ApiTransport): ApiTransport {
     listZones: () => apiFetch<ZoneDto[]>("/api/v1/zones"),
     listHouseholds: () => apiFetch<HouseholdDto[]>("/api/v1/households"),
     listResidents: () => apiFetch<ResidentDto[]>("/api/v1/residents"),
+    revealResidentNationalId: async (_id: number, uuid: string) => {
+      const res = await apiFetch<{ national_id_display: string }>(
+        `/api/v1/residents/${encodeURIComponent(uuid)}/reveal-national-id`,
+        { method: "POST" }
+      );
+      return res.national_id_display;
+    },
     listResidentMovements: () => apiFetch<MovementDto[]>("/api/v1/movements"),
     listCertificates: () => apiFetch<CertificateDto[]>("/api/v1/certificates"),
     getDemographicReport: () => apiFetch<DemographicReportDto>("/api/v1/reports/demographics"),

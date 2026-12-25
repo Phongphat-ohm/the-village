@@ -45,7 +45,7 @@
 | **Roles & Users** | `list_permissions`, `list_roles`, `create_role`, `update_role`, `delete_role`, `list_users`, `create_user`, `update_user`, `reset_user_password` | `/api/v1/roles/*`, `/api/v1/users/*` |
 | **Zones** | `list_zones`, `create_zone`, `update_zone`, `toggle_zone_active` | `/api/v1/zones/*` |
 | **Households** | `list_households`, `get_household_detail`, `create_household`, `update_household`, `toggle_household_active` | `/api/v1/households/*` |
-| **Residents & Movements** | `list_residents`, `get_resident`, `create_resident`, `update_resident`, `record_resident_movement`, `list_resident_movements` | `/api/v1/residents/*`, `/api/v1/movements` |
+| **Residents & Movements** | `list_residents` (masked เสมอ), `reveal_resident_national_id` (On-Demand + `PII_REVEAL` audit), `create_resident`, `update_resident`, `record_resident_movement`, `list_resident_movements` | `GET /api/v1/residents` (masked), `POST /api/v1/residents/{uuid}/reveal-national-id`, `GET /api/v1/movements` |
 | **Certificates** | `list_certificates`, `issue_certificate`, `void_certificate` | `/api/v1/certificates/*` |
 | **Dashboard & Reports** | `get_dashboard_summary`, `get_demographic_report`, `save_export_file`, `open_file_in_os` | `GET /api/v1/reports/dashboard`, `GET /api/v1/reports/demographics` |
 | **System & Backup** | `get_settings`, `update_settings`, `list_audit_logs`, `list_error_logs`, `create_backup`, `list_backups`, `restore_backup`, `reset_system` | `GET/PUT /api/v1/settings`, `GET /api/v1/audit-logs` |

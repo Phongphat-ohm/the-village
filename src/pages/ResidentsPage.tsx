@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeftRight, Edit2, Plus, Shield } from "lucide-react";
+import { ArrowLeftRight, Edit2, Eye, EyeOff, Plus, Shield } from "lucide-react";
 import type { HouseholdDto, ResidentDto, SessionUser } from "../types/models";
 import { api } from "../lib/api";
 import { extractErrorMessage, formatThaiDate } from "../lib/format";
@@ -41,6 +41,32 @@ export function ResidentsPage({ user }: ResidentsPageProps) {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<ResidentDto | null>(null);
   const [moving, setMoving] = useState<ResidentDto | null>(null);
+  // PDPA: Unmasked National IDs are kept in-memory only and fetched on-demand with audit logging
+  const [revealedNids, setRevealedNids] = useState<Record<string, string>>({});
+  const [revealingUuid, setRevealingUuid] = useState<string | null>(null);
+
+  const handleToggleRevealNid = useCallback(
+    async (r: ResidentDto) => {
+      if (revealedNids[r.uuid]) {
+        setRevealedNids((prev) => {
+          const next = { ...prev };
+          delete next[r.uuid];
+          return next;
+        });
+        return;
+      }
+      setRevealingUuid(r.uuid);
+      try {
+        const fullNid = await api.revealResidentNationalId(r.id, r.uuid);
+        setRevealedNids((prev) => ({ ...prev, [r.uuid]: fullNid }));
+      } catch (err) {
+        swal.toastError(extractErrorMessage(err));
+      } finally {
+        setRevealingUuid(null);
+      }
+    },
+    [revealedNids]
+  );
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -144,12 +170,30 @@ export function ResidentsPage({ user }: ResidentsPageProps) {
       key: "national_id_display",
       header: "เลขบัตรประชาชน",
       className: "font-mono-num text-xs whitespace-nowrap",
-      searchValue: (r) => r.national_id_display,
-      render: (r) => (
-        <span className={r.national_id_masked ? "text-slate-500" : "font-medium text-slate-800"}>
-          {r.national_id_display}
-        </span>
-      ),
+      searchValue: (r) => revealedNids[r.uuid] ?? r.national_id_display,
+      render: (r) => {
+        const revealed = revealedNids[r.uuid];
+        const isBusy = revealingUuid === r.uuid;
+        return (
+          <div className="inline-flex items-center gap-1.5">
+            <span className={revealed ? "font-semibold text-blue-900" : "text-slate-500"}>
+              {revealed ?? r.national_id_display}
+            </span>
+            {canViewNid && r.has_national_id && (
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => handleToggleRevealNid(r)}
+                title={revealed ? "ซ่อนเลขบัตรประชาชน" : "เปิดดูเลขบัตรประชาชนเต็ม (บันทึก Audit Log)"}
+                aria-label={revealed ? "ซ่อนเลขบัตรประชาชน" : "เปิดดูเลขบัตรประชาชนเต็ม"}
+                className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-50"
+              >
+                {revealed ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              </button>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: "age_years",

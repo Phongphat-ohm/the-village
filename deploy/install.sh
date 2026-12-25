@@ -65,10 +65,86 @@ if [ "$ERRORS" -gt 0 ]; then
   exit 1
 fi
 
-# ── 2. Check & Auto-Install Missing System Tools ─────────────────────────────
+# ── 2. Read-Only Pre-Flight Check for Required Tools ─────────────────────────
 echo ""
-echo "2) ตรวจสอบและติดตั้งโปรแกรมที่จำเป็น (curl, git, Docker, Node.js, pnpm)"
+echo "2) ตรวจสอบความพร้อมของโปรแกรมที่จำเป็น (curl, git, Docker, Compose v2, Node.js, pnpm)"
 
+NEED_CURL=0
+NEED_GIT=0
+NEED_DOCKER=0
+NEED_COMPOSE=0
+NEED_DOCKER_START=0
+NEED_NODE=0
+NEED_PNPM=0
+MISSING_ACTIONS=()
+
+if command -v curl >/dev/null 2>&1; then
+  ok "curl พร้อมใช้งาน"
+else
+  miss "ไม่พบ curl"
+  NEED_CURL=1
+  MISSING_ACTIONS+=("ติดตั้ง curl ผ่าน package manager ของระบบ")
+fi
+
+if command -v git >/dev/null 2>&1; then
+  ok "Git พร้อมใช้งาน ($(git --version))"
+else
+  miss "ไม่พบ Git"
+  NEED_GIT=1
+  MISSING_ACTIONS+=("ติดตั้ง git ผ่าน package manager ของระบบ")
+fi
+
+if command -v docker >/dev/null 2>&1; then
+  ok "Docker พร้อมใช้งาน ($(docker --version))"
+else
+  miss "ไม่พบ Docker Engine"
+  NEED_DOCKER=1
+  MISSING_ACTIONS+=("ติดตั้ง Docker Engine (https://get.docker.com) และเพิ่ม $USER เข้ากลุ่ม docker")
+fi
+
+if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+  ok "Docker Compose v2 พร้อมใช้งาน ($(docker compose version --short 2>/dev/null || echo 'v2'))"
+elif [ "$NEED_DOCKER" -eq 0 ]; then
+  miss "ไม่พบ Docker Compose v2 plugin"
+  NEED_COMPOSE=1
+  MISSING_ACTIONS+=("ติดตั้ง docker-compose-plugin")
+fi
+
+if [ "$NEED_DOCKER" -eq 0 ]; then
+  if docker info >/dev/null 2>&1; then
+    ok "Docker Daemon กำลังทำงาน"
+  else
+    miss "Docker Daemon ยังไม่ทำงาน"
+    NEED_DOCKER_START=1
+    MISSING_ACTIONS+=("เปิดบริการ Docker service (systemctl enable --now docker)")
+  fi
+fi
+
+if command -v node >/dev/null 2>&1; then
+  NODE_VER=$(node -v | sed 's/^v//')
+  NODE_MAJOR=$(echo "$NODE_VER" | cut -d. -f1)
+  if [ "${NODE_MAJOR:-0}" -ge "$MIN_NODE_MAJOR" ]; then
+    ok "Node.js v${NODE_VER} (รองรับ >= ${MIN_NODE_MAJOR})"
+  else
+    miss "พบ Node.js v${NODE_VER} (ต่ำกว่าขั้นต่ำ ${MIN_NODE_MAJOR})"
+    NEED_NODE=1
+    MISSING_ACTIONS+=("อัปเกรดเป็น Node.js 22 LTS (NodeSource)")
+  fi
+else
+  miss "ไม่พบ Node.js"
+  NEED_NODE=1
+  MISSING_ACTIONS+=("ติดตั้ง Node.js 22 LTS (NodeSource)")
+fi
+
+if command -v pnpm >/dev/null 2>&1; then
+  ok "pnpm พร้อมใช้งาน ($(pnpm -v))"
+else
+  miss "ไม่พบ pnpm"
+  NEED_PNPM=1
+  MISSING_ACTIONS+=("เปิดใช้งาน pnpm รุ่นล่าสุดผ่าน corepack")
+fi
+
+# ── 2.5 Explicit User Consent Gate Before Installing Missing OS Packages ─────
 install_pkg() {
   local pkg="$1"
   if command -v apt-get >/dev/null 2>&1; then
@@ -87,84 +163,76 @@ install_pkg() {
   fi
 }
 
-if command -v curl >/dev/null 2>&1; then
-  ok "curl พร้อมใช้งาน"
-else
-  miss "ไม่พบ curl — กำลังติดตั้ง..."
-  install_pkg curl
-fi
+if [ "${#MISSING_ACTIONS[@]}" -gt 0 ]; then
+  echo ""
+  echo "----------------------------------------------------------"
+  echo "  พบส่วนประกอบที่ขาด ${#MISSING_ACTIONS[@]} รายการ สคริปต์จะดำเนินการดังนี้:"
+  for act in "${MISSING_ACTIONS[@]}"; do
+    echo "   • $act"
+  done
+  echo "----------------------------------------------------------"
 
-if command -v git >/dev/null 2>&1; then
-  ok "Git พร้อมใช้งาน ($(git --version))"
-else
-  miss "ไม่พบ Git — กำลังติดตั้ง..."
-  install_pkg git
-fi
-
-if command -v docker >/dev/null 2>&1; then
-  ok "Docker พร้อมใช้งาน ($(docker --version))"
-else
-  miss "ไม่พบ Docker Engine — กำลังติดตั้งอัตโนมัติ..."
-  curl -fsSL https://get.docker.com | sudo sh
-  sudo usermod -aG docker "$USER" || true
-  warn "เพิ่ม $USER เข้ากลุ่ม docker แล้ว (หากรัน docker โดยไม่มี sudo ไม่ได้ ให้ logout/login ใหม่)"
-fi
-
-if docker compose version >/dev/null 2>&1; then
-  ok "Docker Compose v2 พร้อมใช้งาน ($(docker compose version --short 2>/dev/null || echo 'v2'))"
-else
-  miss "ไม่พบ Docker Compose v2 — กำลังติดตั้ง plugin..."
-  if command -v apt-get >/dev/null 2>&1; then
-    sudo apt-get update -y && sudo apt-get install -y docker-compose-plugin
+  ANSWER=""
+  if [ -r /dev/tty ]; then
+    printf "ต้องการอนุญาตให้สคริปต์ติดตั้งรายการที่ขาดอัตโนมัติหรือไม่? [Y/n]: " > /dev/tty
+    read -r ANSWER < /dev/tty || ANSWER="n"
   else
-    warn "กรุณาตรวจสอบการติดตั้ง Docker Compose v2 plugin"
+    echo "ไม่พบหน้าจอแบบโต้ตอบ (/dev/tty) จึงยกเลิกการติดตั้งอัตโนมัติเพื่อความปลอดภัย"
+    ANSWER="n"
   fi
-fi
 
-# Start Docker service if stopped
-if ! docker info >/dev/null 2>&1; then
-  if command -v systemctl >/dev/null 2>&1; then
-    echo "  [INFO] กำลังเปิดบริการ Docker..."
-    sudo systemctl enable --now docker || true
-  fi
-  if ! docker info >/dev/null 2>&1; then
-    warn "Docker Daemon ยังไม่พร้อม (อาจต้องใช้ sudo หรือ logout/login เพื่อให้สิทธิ์กลุ่ม docker มีผล)"
-  fi
-fi
-
-NODE_OK=0
-if command -v node >/dev/null 2>&1; then
-  NODE_VER=$(node -v | sed 's/^v//')
-  NODE_MAJOR=$(echo "$NODE_VER" | cut -d. -f1)
-  if [ "${NODE_MAJOR:-0}" -ge "$MIN_NODE_MAJOR" ]; then
-    ok "Node.js v${NODE_VER} (รองรับ >= ${MIN_NODE_MAJOR})"
-    NODE_OK=1
-  else
-    warn "พบ Node.js v${NODE_VER} แต่ระบบต้องการ >= ${MIN_NODE_MAJOR} — กำลังติดตั้ง Node.js 22 LTS..."
-  fi
-else
-  miss "ไม่พบ Node.js — กำลังติดตั้ง Node.js 22 LTS..."
-fi
-
-if [ "$NODE_OK" -eq 0 ]; then
-  if command -v apt-get >/dev/null 2>&1; then
-    curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
-    sudo apt-get install -y nodejs
-  elif command -v dnf >/dev/null 2>&1 || command -v yum >/dev/null 2>&1; then
-    curl -fsSL https://rpm.nodesource.com/setup_22.x | sudo bash -
-    install_pkg nodejs
-  else
-    fail "กรุณาติดตั้ง Node.js >= ${MIN_NODE_MAJOR} ด้วยตนเอง"
-    exit 1
-  fi
-fi
-
-if command -v pnpm >/dev/null 2>&1; then
-  ok "pnpm พร้อมใช้งาน ($(pnpm -v))"
-else
-  miss "ไม่พบ pnpm — กำลังเปิดใช้งานผ่าน corepack..."
-  sudo corepack enable || corepack enable
-  corepack prepare pnpm@10 --activate
+  case "${ANSWER:-Y}" in
+    [Yy]*|"")
+      echo ""
+      echo "ได้รับอนุญาตจากผู้ใช้ — กำลังติดตั้งเฉพาะรายการที่ขาด..."
+      [ "$NEED_CURL" -eq 1 ] && install_pkg curl
+      [ "$NEED_GIT" -eq 1 ] && install_pkg git
+      if [ "$NEED_DOCKER" -eq 1 ]; then
+        curl -fsSL https://get.docker.com | sudo sh
+        sudo usermod -aG docker "$USER" || true
+        warn "เพิ่ม $USER เข้ากลุ่ม docker แล้ว (หากรัน docker โดยไม่มี sudo ไม่ได้ ให้ logout/login ใหม่)"
+      fi
+      if [ "$NEED_COMPOSE" -eq 1 ]; then
+        if command -v apt-get >/dev/null 2>&1; then
+          sudo apt-get update -y && sudo apt-get install -y docker-compose-plugin
+        else
+          warn "กรุณาตรวจสอบการติดตั้ง Docker Compose v2 plugin"
+        fi
+      fi
+      if [ "$NEED_DOCKER_START" -eq 1 ] || [ "$NEED_DOCKER" -eq 1 ]; then
+        if ! docker info >/dev/null 2>&1 && command -v systemctl >/dev/null 2>&1; then
+          sudo systemctl enable --now docker || true
+        fi
+      fi
+      if [ "$NEED_NODE" -eq 1 ]; then
+        if command -v apt-get >/dev/null 2>&1; then
+          curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+          sudo apt-get install -y nodejs
+        elif command -v dnf >/dev/null 2>&1 || command -v yum >/dev/null 2>&1; then
+          curl -fsSL https://rpm.nodesource.com/setup_22.x | sudo bash -
+          install_pkg nodejs
+        else
+          fail "กรุณาติดตั้ง Node.js >= ${MIN_NODE_MAJOR} ด้วยตนเอง"
+          exit 1
+        fi
+      fi
+      if [ "$NEED_PNPM" -eq 1 ]; then
+        sudo corepack enable || corepack enable
+        corepack prepare pnpm@latest --activate
+      fi
+      ;;
+    *)
+      echo ""
+      echo "ยกเลิกการติดตั้งอัตโนมัติ (ไม่มีการเปลี่ยนแปลงระบบ) สามารถติดตั้งด้วยตนเองดังนี้:"
+      [ "$NEED_CURL" -eq 1 ] && echo "  sudo apt-get install -y curl"
+      [ "$NEED_GIT" -eq 1 ] && echo "  sudo apt-get install -y git"
+      [ "$NEED_DOCKER" -eq 1 ] && echo "  curl -fsSL https://get.docker.com | sudo sh"
+      [ "$NEED_NODE" -eq 1 ] && echo "  curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt-get install -y nodejs"
+      [ "$NEED_PNPM" -eq 1 ] && echo "  corepack enable && corepack prepare pnpm@latest --activate"
+      echo "เมื่อติดตั้งครบแล้ว ให้รันคำสั่งเดิมอีกครั้งครับ"
+      exit 0
+      ;;
+  esac
 fi
 
 # ── 3. Clone / Update Repository ─────────────────────────────────────────────

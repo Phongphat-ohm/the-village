@@ -69,6 +69,9 @@ const fallbackWebTransport: ApiTransport = {
     recent_movements: [],
   }),
   listResidents: async () => [],
+  revealResidentNationalId: async () => {
+    throw new Error("กรุณาเชื่อมต่อ Cloud Server");
+  },
   createResident: async () => {
     throw new Error("กรุณาเชื่อมต่อ Cloud Server");
   },

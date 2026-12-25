@@ -59,6 +59,7 @@ pub fn run() {
             commands::household_cmd::toggle_household_active,
             commands::household_cmd::get_dashboard_summary,
             commands::resident_cmd::list_residents,
+            commands::resident_cmd::reveal_resident_national_id,
             commands::resident_cmd::create_resident,
             commands::resident_cmd::update_resident,
             commands::resident_cmd::record_resident_movement,

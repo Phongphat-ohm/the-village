@@ -80,6 +80,7 @@ export interface ApiTransport {
     zoneId?: number | null;
     status?: string | null;
   }): Promise<ResidentDto[]>;
+  revealResidentNationalId(id: number, uuid: string): Promise<string>;
   createResident(input: ResidentInput): Promise<ResidentDto>;
   updateResident(id: number, input: ResidentInput): Promise<ResidentDto>;
   recordResidentMovement(input: ResidentMovementInput): Promise<ResidentDto>;

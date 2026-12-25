@@ -54,6 +54,14 @@ impl ApiError {
         }
     }
 
+    pub fn not_found(msg: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::NOT_FOUND,
+            code: "NOT_FOUND",
+            message: msg.into(),
+        }
+    }
+
     pub fn too_many_requests() -> Self {
         Self {
             status: StatusCode::TOO_MANY_REQUESTS,

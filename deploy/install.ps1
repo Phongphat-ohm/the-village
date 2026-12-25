@@ -21,16 +21,12 @@ function Refresh-Path {
               [System.Environment]::GetEnvironmentVariable("Path", "User")
 }
 
-function Ensure-WingetPackage($cmd, $wingetId, $name) {
-  if (Get-Command $cmd -ErrorAction SilentlyContinue) {
-    Write-Ok "$name พร้อมใช้งาน"
-    return $true
-  }
-  Write-Miss "ไม่พบ $name — กำลังติดตั้งอัตโนมัติผ่าน winget..."
+function Install-WingetPackage($cmd, $wingetId, $name) {
   if (-not (Get-Command "winget" -ErrorAction SilentlyContinue)) {
     Write-Fail "ไม่พบ winget กรุณาติดตั้ง $name ด้วยตนเองแล้วรันคำสั่งนี้อีกครั้ง"
     return $false
   }
+  Write-Host "  [INFO] กำลังติดตั้ง $name ผ่าน winget..." -ForegroundColor Cyan
   winget install --id $wingetId -e --source winget --accept-package-agreements --accept-source-agreements
   Refresh-Path
   if (Get-Command $cmd -ErrorAction SilentlyContinue) {
@@ -85,40 +81,94 @@ if ($Errors -gt 0) {
   exit 1
 }
 
-# ── 2. Check & Auto-Install Tools ────────────────────────────────────────────
+# ── 2. Read-Only Pre-Flight Check for Required Tools ─────────────────────────
 Write-Host ""
-Write-Host "2) ตรวจสอบและติดตั้งโปรแกรมที่จำเป็น (Git, Node.js, Docker, pnpm)" -ForegroundColor White
+Write-Host "2) ตรวจสอบความพร้อมของโปรแกรมที่จำเป็น (Git, Node.js, Docker Desktop, pnpm)" -ForegroundColor White
 
-Ensure-WingetPackage "git" "Git.Git" "Git" | Out-Null
+$needGit = $false
+$needNode = $false
+$needDocker = $false
+$needPnpm = $false
+$missingActions = New-Object System.Collections.Generic.List[string]
 
-$needNode = $true
+if (Get-Command "git" -ErrorAction SilentlyContinue) {
+  Write-Ok "Git พร้อมใช้งาน ($(git --version))"
+} else {
+  Write-Miss "ไม่พบ Git"
+  $needGit = $true
+  $missingActions.Add("ติดตั้ง Git ผ่าน winget (Git.Git)")
+}
+
 if (Get-Command "node" -ErrorAction SilentlyContinue) {
   $nodeVerRaw = (node -v).Trim().TrimStart("v")
   $nodeMajor = [int]($nodeVerRaw.Split(".")[0])
   if ($nodeMajor -ge $MinNodeMajor) {
     Write-Ok "Node.js v$nodeVerRaw (รองรับ >= $MinNodeMajor)"
-    $needNode = $false
   } else {
-    Write-Warn "พบ Node.js v$nodeVerRaw แต่ระบบต้องการ >= $MinNodeMajor — กำลังอัปเกรด..."
+    Write-Miss "พบ Node.js v$nodeVerRaw (ต่ำกว่าขั้นต่ำ $MinNodeMajor)"
+    $needNode = $true
+    $missingActions.Add("อัปเกรดเป็น Node.js LTS ผ่าน winget (OpenJS.NodeJS.LTS)")
   }
-}
-if ($needNode) {
-  Ensure-WingetPackage "node" "OpenJS.NodeJS.LTS" "Node.js LTS" | Out-Null
+} else {
+  Write-Miss "ไม่พบ Node.js"
+  $needNode = $true
+  $missingActions.Add("ติดตั้ง Node.js LTS ผ่าน winget (OpenJS.NodeJS.LTS)")
 }
 
-Ensure-WingetPackage "docker" "Docker.DockerDesktop" "Docker Desktop" | Out-Null
-
-if (-not (Get-Command "pnpm" -ErrorAction SilentlyContinue)) {
-  Write-Miss "ไม่พบ pnpm — กำลังเปิดใช้งานผ่าน corepack..."
-  corepack enable
-  corepack prepare pnpm@10 --activate
-  Refresh-Path
+if (Get-Command "docker" -ErrorAction SilentlyContinue) {
+  Write-Ok "Docker พร้อมใช้งาน ($(docker --version))"
+} else {
+  Write-Miss "ไม่พบ Docker Desktop"
+  $needDocker = $true
+  $missingActions.Add("ติดตั้ง Docker Desktop ผ่าน winget (Docker.DockerDesktop)")
 }
+
 if (Get-Command "pnpm" -ErrorAction SilentlyContinue) {
   Write-Ok "pnpm พร้อมใช้งาน (v$(pnpm -v))"
 } else {
-  Write-Fail "ไม่สามารถเปิดใช้งาน pnpm ได้ กรุณาติดตั้งด้วยคำสั่ง: npm install -g pnpm"
-  exit 1
+  Write-Miss "ไม่พบ pnpm"
+  $needPnpm = $true
+  $missingActions.Add("เปิดใช้งาน pnpm รุ่นล่าสุดผ่าน corepack")
+}
+
+# ── 2.5 Explicit User Consent Gate Before Installing Missing Tools ───────────
+if ($missingActions.Count -gt 0) {
+  Write-Host ""
+  Write-Host "----------------------------------------------------------" -ForegroundColor Yellow
+  Write-Host "  พบส่วนประกอบที่ขาด $($missingActions.Count) รายการ สคริปต์จะดำเนินการดังนี้:" -ForegroundColor Yellow
+  foreach ($act in $missingActions) {
+    Write-Host "   • $act" -ForegroundColor White
+  }
+  Write-Host "----------------------------------------------------------" -ForegroundColor Yellow
+
+  $answer = Read-Host "ต้องการอนุญาตให้สคริปต์ติดตั้งรายการที่ขาดอัตโนมัติหรือไม่? [Y/n]"
+  if ($answer -match "^[Nn]") {
+    Write-Host ""
+    Write-Host "ยกเลิกการติดตั้งอัตโนมัติ (ไม่มีการเปลี่ยนแปลงระบบ) สามารถติดตั้งด้วยตนเองดังนี้:" -ForegroundColor Yellow
+    if ($needGit)    { Write-Host "  winget install --id Git.Git -e" }
+    if ($needNode)   { Write-Host "  winget install --id OpenJS.NodeJS.LTS -e" }
+    if ($needDocker) { Write-Host "  winget install --id Docker.DockerDesktop -e" }
+    if ($needPnpm)   { Write-Host "  corepack enable; corepack prepare pnpm@latest --activate" }
+    Write-Host "เมื่อติดตั้งครบแล้ว ให้รันคำสั่งเดิมอีกครั้งครับ" -ForegroundColor Cyan
+    exit 0
+  }
+
+  Write-Host ""
+  Write-Host "ได้รับอนุญาตจากผู้ใช้ — กำลังติดตั้งเฉพาะรายการที่ขาด..." -ForegroundColor Green
+  if ($needGit)    { Install-WingetPackage "git" "Git.Git" "Git" | Out-Null }
+  if ($needNode)   { Install-WingetPackage "node" "OpenJS.NodeJS.LTS" "Node.js LTS" | Out-Null }
+  if ($needDocker) { Install-WingetPackage "docker" "Docker.DockerDesktop" "Docker Desktop" | Out-Null }
+  if ($needPnpm) {
+    corepack enable
+    corepack prepare pnpm@latest --activate
+    Refresh-Path
+    if (Get-Command "pnpm" -ErrorAction SilentlyContinue) {
+      Write-Ok "pnpm พร้อมใช้งาน (v$(pnpm -v))"
+    } else {
+      Write-Fail "ไม่สามารถเปิดใช้งาน pnpm ได้ กรุณาติดตั้งด้วยคำสั่ง: npm install -g pnpm"
+      exit 1
+    }
+  }
 }
 
 # ── 3. Clone / Update Repository & Launch pnpm host ──────────────────────────

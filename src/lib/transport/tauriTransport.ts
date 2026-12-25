@@ -87,6 +87,8 @@ export const tauriTransport: ApiTransport = {
       zoneId: filter?.zoneId ?? null,
       status: filter?.status ?? null,
     }),
+  revealResidentNationalId: (id: number) =>
+    invoke<string>("reveal_resident_national_id", { id }),
   createResident: (input: ResidentInput) =>
     invoke<ResidentDto>("create_resident", { input }),
   updateResident: (id: number, input: ResidentInput) =>

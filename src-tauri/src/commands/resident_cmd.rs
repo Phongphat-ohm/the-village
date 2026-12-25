@@ -222,8 +222,7 @@ pub fn list_residents(
         .conn
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
-    let user = require_permission(&state, &conn, "residents.view")?;
-    let can_view_nid = user.has_permission("residents.view_national_id");
+    let _user = require_permission(&state, &conn, "residents.view")?;
     let today = Local::now().date_naive();
 
     let mut stmt = conn.prepare(
@@ -245,8 +244,10 @@ pub fn list_residents(
     )?;
 
     let status_param = status.filter(|s| !s.is_empty() && s != "all");
+    // PDPA: Bulk list endpoints ALWAYS return masked National IDs.
+    // Unmasked values must be requested on-demand via `reveal_resident_national_id`.
     let rows = stmt.query_map(params![household_id, zone_id, status_param], |r| {
-        map_resident_row(r, &state.pii_cipher, can_view_nid, today)
+        map_resident_row(r, &state.pii_cipher, false, today)
     })?;
 
     let mut list = Vec::new();
@@ -254,6 +255,70 @@ pub fn list_residents(
         list.push(row?);
     }
     Ok(list)
+}
+
+fn reveal_national_id_in_tx(
+    tx: &Transaction<'_>,
+    cipher: &PiiCipher,
+    resident_id: i64,
+    username: &str,
+) -> AppResult<String> {
+    let (resident_code, legacy_plain, encrypted): (String, Option<String>, Option<String>) = tx
+        .query_row(
+            "SELECT resident_code, national_id, national_id_encrypted FROM residents WHERE id = ?1",
+            params![resident_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .map_err(|_| AppError::NotFound("ไม่พบข้อมูลประชากรที่ระบุ".into()))?;
+
+    let formatted = if let Some(enc) = encrypted.as_deref().filter(|s| !s.is_empty()) {
+        let plain = cipher.reveal_national_id(enc)?;
+        format_thai_national_id(&plain)
+    } else if let Some(plain) = legacy_plain.as_deref().filter(|s| !s.is_empty()) {
+        format_thai_national_id(plain)
+    } else {
+        return Err(AppError::NotFound(
+            "ลูกบ้านรายนี้ยังไม่มีข้อมูลเลขบัตรประชาชน".into(),
+        ));
+    };
+
+    let audit_meta = serde_json::json!({
+        "resident_code": resident_code,
+        "field": "national_id",
+        "action": "on_demand_reveal"
+    })
+    .to_string();
+    write_audit_log(
+        tx,
+        username,
+        "PII_REVEAL",
+        "resident",
+        &resident_id.to_string(),
+        None,
+        Some(&audit_meta),
+    )?;
+
+    Ok(formatted)
+}
+
+#[tauri::command]
+pub fn reveal_resident_national_id(
+    state: State<'_, AppState>,
+    id: i64,
+) -> AppResult<String> {
+    let mut conn = state
+        .conn
+        .lock()
+        .map_err(|_| AppError::Database("db lock poisoned".into()))?;
+    let user = require_permission(&state, &conn, "residents.view_national_id")?;
+
+    with_transaction(
+        &mut conn,
+        &state.paths.logs_dir,
+        "reveal_resident_national_id",
+        &user.username,
+        |tx| reveal_national_id_in_tx(tx, &state.pii_cipher, id, &user.username),
+    )
 }
 
 #[tauri::command]
@@ -835,6 +900,21 @@ mod tests {
         let full = query_resident_by_id(&conn, &cipher, r1, true).unwrap();
         assert_eq!(full.national_id_display, "1-1007-00000-00-1");
         assert!(!full.national_id_masked);
+
+        // On-demand PII reveal must decrypt and record immutable PII_REVEAL audit log without plaintext NID
+        let tx_reveal = conn.transaction().unwrap();
+        let revealed = reveal_national_id_in_tx(&tx_reveal, &cipher, r1, "headman").unwrap();
+        tx_reveal.commit().unwrap();
+        assert_eq!(revealed, "1-1007-00000-00-1");
+        let (audit_action, audit_after): (String, String) = conn
+            .query_row(
+                "SELECT action, COALESCE(after_json, '') FROM audit_logs WHERE action = 'PII_REVEAL' AND entity_id = ?1",
+                params![r1.to_string()],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(audit_action, "PII_REVEAL");
+        assert!(!audit_after.contains("1100700000001"));
 
         // Demote existing head when new head arrives
         let tx = conn.transaction().unwrap();
