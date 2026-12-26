@@ -19,6 +19,7 @@ pub struct ShopMemberDto {
     pub resident_id: Option<i64>,
     pub resident_code: Option<String>,
     pub house_no: Option<String>,
+    pub zone_name: Option<String>,
     pub full_name: String,
     pub phone: String,
     pub address_note: String,
@@ -32,6 +33,17 @@ pub struct ShopMemberDto {
     pub note: String,
     pub created_at: String,
     pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ShopResidentCandidateDto {
+    pub id: i64,
+    pub resident_code: String,
+    pub full_name: String,
+    pub house_no: String,
+    pub zone_name: String,
+    pub phone: String,
+    pub address_summary: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -54,7 +66,7 @@ pub struct ShopShareTxDto {
 #[derive(Debug, Clone, Deserialize)]
 pub struct CreateShopMemberInput {
     pub resident_id: Option<i64>,
-    pub full_name: String,
+    pub full_name: Option<String>,
     pub phone: Option<String>,
     pub address_note: Option<String>,
     pub joined_date: Option<String>,
@@ -67,7 +79,8 @@ pub struct CreateShopMemberInput {
 #[derive(Debug, Clone, Deserialize)]
 pub struct UpdateShopMemberInput {
     pub id: i64,
-    pub full_name: String,
+    pub resident_id: Option<i64>,
+    pub full_name: Option<String>,
     pub phone: Option<String>,
     pub address_note: Option<String>,
     pub credit_limit: f64,
@@ -84,15 +97,72 @@ pub struct RecordShareTxInput {
     pub note: Option<String>,
 }
 
+fn resolve_resident_profile(
+    conn: &Connection,
+    resident_id: i64,
+    exclude_member_id: Option<i64>,
+) -> AppResult<(String, String, String)> {
+    let dup_exists: bool = match exclude_member_id {
+        Some(mid) => conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM shop_members WHERE resident_id = ?1 AND id <> ?2)",
+            params![resident_id, mid],
+            |r| r.get::<_, i64>(0),
+        )? != 0,
+        None => conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM shop_members WHERE resident_id = ?1)",
+            params![resident_id],
+            |r| r.get::<_, i64>(0),
+        )? != 0,
+    };
+    if dup_exists {
+        return Err(AppError::Conflict(
+            "ลูกบ้านรายนี้เป็นสมาชิกร้านค้าอยู่แล้ว".into(),
+        ));
+    }
+
+    let (full_name, phone, house_no, zone_name, status): (String, String, String, String, String) =
+        conn.query_row(
+            "SELECT TRIM(COALESCE(r.title_name, '') || r.first_name || ' ' || r.last_name),
+                    COALESCE(r.phone, ''),
+                    COALESCE(h.house_no, ''),
+                    COALESCE(z.name, ''),
+                    r.status
+             FROM residents r
+             LEFT JOIN households h ON h.id = r.household_id
+             LEFT JOIN zones z ON z.id = h.zone_id
+             WHERE r.id = ?1",
+            params![resident_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+        )
+        .map_err(|_| AppError::NotFound("ไม่พบข้อมูลประชากรที่เลือก".into()))?;
+
+    if status != "active" {
+        return Err(AppError::InvalidOperation(
+            "สามารถผูกสมาชิกร้านค้าได้เฉพาะลูกบ้านที่มีสถานะปกติเท่านั้น".into(),
+        ));
+    }
+    let address_summary = match (house_no.trim().is_empty(), zone_name.trim().is_empty()) {
+        (false, false) => format!("บ้านเลขที่ {} {}", house_no.trim(), zone_name.trim()),
+        (false, true) => format!("บ้านเลขที่ {}", house_no.trim()),
+        (true, false) => zone_name.trim().to_string(),
+        (true, true) => String::new(),
+    };
+    Ok((full_name, phone.trim().to_string(), address_summary))
+}
+
 fn fetch_member_by_id(conn: &Connection, id: i64) -> AppResult<ShopMemberDto> {
     conn.query_row(
-        "SELECT m.id, m.uuid, m.member_code, m.resident_id, r.resident_code, h.house_no,
-                m.full_name, m.phone, m.address_note, m.joined_date, m.registration_fee_paid,
+        "SELECT m.id, m.uuid, m.member_code, m.resident_id, r.resident_code, h.house_no, z.name,
+                CASE WHEN r.id IS NOT NULL THEN TRIM(COALESCE(r.title_name, '') || r.first_name || ' ' || r.last_name) ELSE m.full_name END,
+                CASE WHEN r.id IS NOT NULL AND TRIM(COALESCE(r.phone, '')) <> '' THEN r.phone ELSE m.phone END,
+                CASE WHEN r.id IS NOT NULL AND h.house_no IS NOT NULL THEN TRIM('บ้านเลขที่ ' || h.house_no || ' ' || COALESCE(z.name, '')) ELSE m.address_note END,
+                m.joined_date, m.registration_fee_paid,
                 m.share_units, m.share_capital, m.credit_limit, m.credit_balance,
                 m.status, m.note, m.created_at, m.updated_at
          FROM shop_members m
          LEFT JOIN residents r ON r.id = m.resident_id
          LEFT JOIN households h ON h.id = r.household_id
+         LEFT JOIN zones z ON z.id = h.zone_id
          WHERE m.id = ?1",
         params![id],
         |r| {
@@ -103,23 +173,76 @@ fn fetch_member_by_id(conn: &Connection, id: i64) -> AppResult<ShopMemberDto> {
                 resident_id: r.get(3)?,
                 resident_code: r.get(4)?,
                 house_no: r.get(5)?,
-                full_name: r.get(6)?,
-                phone: r.get(7)?,
-                address_note: r.get(8)?,
-                joined_date: r.get(9)?,
-                registration_fee_paid: r.get(10)?,
-                share_units: r.get(11)?,
-                share_capital: r.get(12)?,
-                credit_limit: r.get(13)?,
-                credit_balance: r.get(14)?,
-                status: r.get(15)?,
-                note: r.get(16)?,
-                created_at: r.get(17)?,
-                updated_at: r.get(18)?,
+                zone_name: r.get(6)?,
+                full_name: r.get(7)?,
+                phone: r.get(8)?,
+                address_note: r.get(9)?,
+                joined_date: r.get(10)?,
+                registration_fee_paid: r.get(11)?,
+                share_units: r.get(12)?,
+                share_capital: r.get(13)?,
+                credit_limit: r.get(14)?,
+                credit_balance: r.get(15)?,
+                status: r.get(16)?,
+                note: r.get(17)?,
+                created_at: r.get(18)?,
+                updated_at: r.get(19)?,
             })
         },
     )
     .map_err(AppError::from)
+}
+
+#[tauri::command]
+pub fn list_shop_resident_candidates(
+    state: State<'_, AppState>,
+    include_member_id: Option<i64>,
+) -> AppResult<Vec<ShopResidentCandidateDto>> {
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|_| AppError::Database("ไม่สามารถล็อกฐานข้อมูลได้".into()))?;
+    let _user = require_permission(&state, &conn, "shop.members.manage")?;
+
+    let mut stmt = conn.prepare(
+        "SELECT r.id, r.resident_code,
+                TRIM(COALESCE(r.title_name, '') || r.first_name || ' ' || r.last_name) AS full_name,
+                COALESCE(h.house_no, '') AS house_no,
+                COALESCE(z.name, '') AS zone_name,
+                COALESCE(r.phone, '') AS phone
+         FROM residents r
+         LEFT JOIN households h ON h.id = r.household_id
+         LEFT JOIN zones z ON z.id = h.zone_id
+         WHERE r.status = 'active'
+           AND NOT EXISTS (
+               SELECT 1 FROM shop_members sm
+               WHERE sm.resident_id = r.id
+                 AND (?1 IS NULL OR sm.id <> ?1)
+           )
+         ORDER BY h.house_no ASC, r.first_name ASC",
+    )?;
+    let rows = stmt
+        .query_map(params![include_member_id], |r| {
+            let house_no: String = r.get(3)?;
+            let zone_name: String = r.get(4)?;
+            let address_summary = match (house_no.trim().is_empty(), zone_name.trim().is_empty()) {
+                (false, false) => format!("บ้านเลขที่ {} {}", house_no.trim(), zone_name.trim()),
+                (false, true) => format!("บ้านเลขที่ {}", house_no.trim()),
+                (true, false) => zone_name.trim().to_string(),
+                (true, true) => String::new(),
+            };
+            Ok(ShopResidentCandidateDto {
+                id: r.get(0)?,
+                resident_code: r.get(1)?,
+                full_name: r.get(2)?,
+                house_no,
+                zone_name,
+                phone: r.get(5)?,
+                address_summary,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(rows)
 }
 
 #[tauri::command]
@@ -130,13 +253,17 @@ pub fn list_shop_members(state: State<'_, AppState>) -> AppResult<Vec<ShopMember
         .map_err(|_| AppError::Database("ไม่สามารถล็อกฐานข้อมูลได้".into()))?;
     let _user = require_permission(&state, &conn, "shop.members.view")?;
     let mut stmt = conn.prepare(
-        "SELECT m.id, m.uuid, m.member_code, m.resident_id, r.resident_code, h.house_no,
-                m.full_name, m.phone, m.address_note, m.joined_date, m.registration_fee_paid,
+        "SELECT m.id, m.uuid, m.member_code, m.resident_id, r.resident_code, h.house_no, z.name,
+                CASE WHEN r.id IS NOT NULL THEN TRIM(COALESCE(r.title_name, '') || r.first_name || ' ' || r.last_name) ELSE m.full_name END,
+                CASE WHEN r.id IS NOT NULL AND TRIM(COALESCE(r.phone, '')) <> '' THEN r.phone ELSE m.phone END,
+                CASE WHEN r.id IS NOT NULL AND h.house_no IS NOT NULL THEN TRIM('บ้านเลขที่ ' || h.house_no || ' ' || COALESCE(z.name, '')) ELSE m.address_note END,
+                m.joined_date, m.registration_fee_paid,
                 m.share_units, m.share_capital, m.credit_limit, m.credit_balance,
                 m.status, m.note, m.created_at, m.updated_at
          FROM shop_members m
          LEFT JOIN residents r ON r.id = m.resident_id
          LEFT JOIN households h ON h.id = r.household_id
+         LEFT JOIN zones z ON z.id = h.zone_id
          ORDER BY m.member_code ASC",
     )?;
     let rows = stmt
@@ -148,19 +275,20 @@ pub fn list_shop_members(state: State<'_, AppState>) -> AppResult<Vec<ShopMember
                 resident_id: r.get(3)?,
                 resident_code: r.get(4)?,
                 house_no: r.get(5)?,
-                full_name: r.get(6)?,
-                phone: r.get(7)?,
-                address_note: r.get(8)?,
-                joined_date: r.get(9)?,
-                registration_fee_paid: r.get(10)?,
-                share_units: r.get(11)?,
-                share_capital: r.get(12)?,
-                credit_limit: r.get(13)?,
-                credit_balance: r.get(14)?,
-                status: r.get(15)?,
-                note: r.get(16)?,
-                created_at: r.get(17)?,
-                updated_at: r.get(18)?,
+                zone_name: r.get(6)?,
+                full_name: r.get(7)?,
+                phone: r.get(8)?,
+                address_note: r.get(9)?,
+                joined_date: r.get(10)?,
+                registration_fee_paid: r.get(11)?,
+                share_units: r.get(12)?,
+                share_capital: r.get(13)?,
+                credit_limit: r.get(14)?,
+                credit_balance: r.get(15)?,
+                status: r.get(16)?,
+                note: r.get(17)?,
+                created_at: r.get(18)?,
+                updated_at: r.get(19)?,
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -178,10 +306,6 @@ pub fn create_shop_member(
         .map_err(|_| AppError::Database("ไม่สามารถล็อกฐานข้อมูลได้".into()))?;
     let user = require_permission(&state, &conn, "shop.members.manage")?;
 
-    let full_name = input.full_name.trim().to_string();
-    if full_name.is_empty() {
-        return Err(AppError::Validation("กรุณาระบุชื่อ-นามสกุลสมาชิก".into()));
-    }
     let initial_units = input.initial_share_units.unwrap_or(0);
     if initial_units < 0 {
         return Err(AppError::Validation("จำนวนหุ้นเริ่มต้นต้องไม่ติดลบ".into()));
@@ -200,6 +324,20 @@ pub fn create_shop_member(
         "create_shop_member",
         &user.username,
         |tx| {
+            let (full_name, phone, address_note) = if let Some(rid) = input.resident_id {
+                resolve_resident_profile(tx, rid, None)?
+            } else {
+                let name = input.full_name.unwrap_or_default().trim().to_string();
+                if name.is_empty() {
+                    return Err(AppError::Validation("กรุณาระบุชื่อ-นามสกุลสมาชิก".into()));
+                }
+                (
+                    name,
+                    input.phone.unwrap_or_default().trim().to_string(),
+                    input.address_note.unwrap_or_default().trim().to_string(),
+                )
+            };
+
             let settings = load_shop_settings(tx)?;
             let fee = round2(input.registration_fee_paid.unwrap_or(settings.registration_fee).max(0.0));
             let credit_limit = round2(input.credit_limit.unwrap_or(settings.default_credit_limit).max(0.0));
@@ -219,8 +357,8 @@ pub fn create_shop_member(
                     member_code,
                     input.resident_id,
                     full_name,
-                    input.phone.unwrap_or_default().trim(),
-                    input.address_note.unwrap_or_default().trim(),
+                    phone,
+                    address_note,
                     joined_date,
                     fee,
                     initial_units,
@@ -295,9 +433,6 @@ pub fn update_shop_member(
         .map_err(|_| AppError::Database("ไม่สามารถล็อกฐานข้อมูลได้".into()))?;
     let user = require_permission(&state, &conn, "shop.members.manage")?;
 
-    if input.full_name.trim().is_empty() {
-        return Err(AppError::Validation("กรุณาระบุชื่อ-นามสกุลสมาชิก".into()));
-    }
     if input.credit_limit < 0.0 {
         return Err(AppError::Validation("วงเงินเชื่อต้องไม่ติดลบ".into()));
     }
@@ -318,16 +453,32 @@ pub fn update_shop_member(
                     "ไม่สามารถบันทึกสมาชิกออกได้เนื่องจากยังมีหนี้เงินเชื่อคงค้าง".into(),
                 ));
             }
+
+            let (full_name, phone, address_note) = if let Some(rid) = input.resident_id {
+                resolve_resident_profile(tx, rid, Some(input.id))?
+            } else {
+                let name = input.full_name.unwrap_or_default().trim().to_string();
+                if name.is_empty() {
+                    return Err(AppError::Validation("กรุณาระบุชื่อ-นามสกุลสมาชิก".into()));
+                }
+                (
+                    name,
+                    input.phone.unwrap_or_default().trim().to_string(),
+                    input.address_note.unwrap_or_default().trim().to_string(),
+                )
+            };
+
             tx.execute(
                 "UPDATE shop_members
-                 SET full_name = ?1, phone = ?2, address_note = ?3,
-                     credit_limit = ?4, status = ?5, note = ?6,
-                     version = version + 1, updated_at = ?7
-                 WHERE id = ?8",
+                 SET resident_id = ?1, full_name = ?2, phone = ?3, address_note = ?4,
+                     credit_limit = ?5, status = ?6, note = ?7,
+                     version = version + 1, updated_at = ?8
+                 WHERE id = ?9",
                 params![
-                    input.full_name.trim(),
-                    input.phone.unwrap_or_default().trim(),
-                    input.address_note.unwrap_or_default().trim(),
+                    input.resident_id,
+                    full_name,
+                    phone,
+                    address_note,
                     round2(input.credit_limit),
                     input.status,
                     input.note.unwrap_or_default().trim(),

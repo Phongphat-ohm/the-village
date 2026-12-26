@@ -22,6 +22,7 @@ export interface ShopMemberDto {
   resident_id: number | null;
   resident_code: string | null;
   house_no: string | null;
+  zone_name: string | null;
   full_name: string;
   phone: string;
   address_note: string;
@@ -35,6 +36,16 @@ export interface ShopMemberDto {
   note: string;
   created_at: string;
   updated_at: string;
+}
+
+export interface ShopResidentCandidateDto {
+  id: number;
+  resident_code: string;
+  full_name: string;
+  house_no: string;
+  zone_name: string;
+  phone: string;
+  address_summary: string;
 }
 
 export interface ShopShareTxDto {

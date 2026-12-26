@@ -8,6 +8,7 @@ import type {
   ShopMemberDto,
   ShopProductDto,
   ShopReportSummary,
+  ShopResidentCandidateDto,
   ShopSaleDto,
   ShopSaleReturnDto,
   ShopSettings,
@@ -36,10 +37,14 @@ export const shopApi = {
     }),
 
   // Members & Shares
+  listResidentCandidates: (includeMemberId?: number | null) =>
+    invoke<ShopResidentCandidateDto[]>("list_shop_resident_candidates", {
+      includeMemberId: includeMemberId ?? null,
+    }),
   listMembers: () => invoke<ShopMemberDto[]>("list_shop_members"),
   createMember: (input: {
     resident_id: number | null;
-    full_name: string;
+    full_name?: string;
     phone?: string;
     address_note?: string;
     joined_date?: string;
@@ -50,7 +55,8 @@ export const shopApi = {
   }) => invoke<ShopMemberDto>("create_shop_member", { input }),
   updateMember: (input: {
     id: number;
-    full_name: string;
+    resident_id: number | null;
+    full_name?: string;
     phone?: string;
     address_note?: string;
     credit_limit: number;

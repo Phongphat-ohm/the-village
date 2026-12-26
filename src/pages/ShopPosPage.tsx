@@ -10,6 +10,7 @@ import type {
 import { shopApi } from "../lib/shopApi";
 import { buildThermalReceiptText, formatBaht } from "../lib/pdfShopReceipt";
 import { swal } from "../lib/swal";
+import { Autocomplete, type AutocompleteOption } from "../components/Autocomplete";
 import { Modal } from "../components/Modal";
 import { ShopModalFooter } from "../components/shop/ShopModalFooter";
 import { ShopWeightModal } from "../components/shop/ShopWeightModal";
@@ -221,6 +222,17 @@ export default function ShopPosPage() {
 
   const selectedMember = members.find((m) => m.id === selectedMemberId) ?? null;
 
+  const memberOptions: AutocompleteOption[] = useMemo(
+    () =>
+      members.map((m) => ({
+        value: m.id,
+        label: `${m.member_code} — ${m.full_name}`,
+        sublabel: [m.house_no ? `บ้าน ${m.house_no}` : "", m.phone].filter(Boolean).join(" • "),
+        keywords: `${m.member_code} ${m.full_name} ${m.house_no ?? ""} ${m.phone}`,
+      })),
+    [members]
+  );
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
       {/* Left: Scanner + Product Grid */}
@@ -310,17 +322,19 @@ export default function ShopPosPage() {
           </div>
 
           <div>
-            <label className="text-[11px] font-medium text-slate-500 flex items-center gap-1"><User className="h-3.5 w-3.5" /> สมาชิกร้านค้า (สะสมยอดซื้อปันผล/เงินเชื่อ)</label>
-            <select
-              value={selectedMemberId ?? ""}
-              onChange={(e) => setSelectedMemberId(e.target.value ? Number(e.target.value) : null)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
-            >
-              <option value="">ลูกค้าทั่วไป (ไม่ระบุสมาชิก)</option>
-              {members.map((m) => (
-                <option key={m.id} value={m.id}>{m.member_code} — {m.full_name}</option>
-              ))}
-            </select>
+            <label className="text-[11px] font-medium text-slate-500 flex items-center gap-1">
+              <User className="h-3.5 w-3.5" /> สมาชิกร้านค้า (สะสมยอดซื้อปันผล/เงินเชื่อ)
+            </label>
+            <div className="mt-1">
+              <Autocomplete
+                size="sm"
+                options={memberOptions}
+                value={selectedMemberId}
+                onChange={(v) => setSelectedMemberId(v ? Number(v) : null)}
+                placeholder="ค้นหาชื่อ / รหัสสมาชิก / บ้านเลขที่ (เว้นว่าง = ลูกค้าทั่วไป)"
+                emptyText="ไม่พบสมาชิกร้านค้า"
+              />
+            </div>
           </div>
 
           <div className="max-h-[280px] overflow-y-auto space-y-2 pr-1">

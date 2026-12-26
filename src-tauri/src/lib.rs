@@ -120,6 +120,7 @@ pub fn run() {
             commands::shop_settings_cmd::update_shop_settings,
             commands::shop_settings_cmd::list_system_printers,
             commands::shop_settings_cmd::print_thermal_receipt_silent,
+            commands::shop_member_cmd::list_shop_resident_candidates,
             commands::shop_member_cmd::list_shop_members,
             commands::shop_member_cmd::create_shop_member,
             commands::shop_member_cmd::update_shop_member,
