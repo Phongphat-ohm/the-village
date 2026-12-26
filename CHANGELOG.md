@@ -4,6 +4,32 @@
 
 ---
 
+## [1.2.1] — 2026-12-26
+
+เปิดใช้งานการจัดการข้อมูลเต็มรูปแบบบน Web View, แสดงเลขเวอร์ชันอัตโนมัติทั้ง Desktop และ Web, แก้ไข CORS หน้าสแกนค่าน้ำบน Desktop ผ่าน Native Rust IPC, และ Redesign เอกสาร PDF ทั้ง 5 แบบพร้อมโหมดพิมพ์เฉพาะตราประทับ "ชำระแล้ว" ทับ PromptPay QR
+
+### เพิ่มใหม่ (Added)
+- **Full Web View Management (`crates/village-server` + `httpTransport.ts` + `uuidRegistry.ts`)**:
+  - เพิ่ม Cloud REST Write APIs ครบทุกโมดูล (คุ้ม/บ้าน/ประชากร/ย้ายเข้า-ออก/หนังสือรับรอง/ประปาครบวงจร/ตั้งค่าหมู่บ้าน/RBAC ผู้ใช้และบทบาท) พร้อม `sync_events` + SSE broadcast ซิงค์กลับ Desktop อัตโนมัติและ `audit_logs` ที่คัดกรอง PDPA
+  - เพิ่ม BiMap `UUID <-> Numeric ID` (`src/lib/transport/uuidRegistry.ts`) ให้ตัวกรองและ `<Autocomplete>` บนเว็บทำงานตรงกัน 100%
+  - อนุญาตให้เปลี่ยนรหัสผ่านของตนเองได้เสมอแม้เว็บอยู่ในโหมด Read-Only (`WEB_WRITE_ENABLED=false`) และปรับ `SetupWizardPage` / `SettingsPage` / Session Expiry บนเว็บ
+- **Auto-Synced Version Display (`src/lib/version.ts` + `scripts/sync-version.mjs`)**:
+  - Inject `VITE_APP_VERSION` อัตโนมัติจาก `package.json` และแสดงเลขเวอร์ชัน (`.font-mono-num`) บน `Sidebar`, `LoginPage` และ `SyncStatusBar` พร้อมแจ้งเตือนสี amber เมื่อเวอร์ชันหน้าเว็บกับ Cloud API ไม่ตรงกัน
+  - เพิ่มคำสั่ง `pnpm version:sync` สำหรับซิงก์ SemVer ข้าม `package.json`, `Cargo.toml` และ `src-tauri/tauri.conf.json` อัตโนมัติ
+- **โหมดพิมพ์เฉพาะตราประทับ "ชำระแล้ว" ทับ PromptPay QR (`pdfWaterReceipt.ts` + `WaterReceiptModal.tsx`)**:
+  - จัดพิกัด Fixed Footer คงที่ (`WATER_BILL_COORDS`) ให้ทั้งใบแจ้งหนี้ A5 แนวนอน และ A4 2-Up วาง PromptPay QR ตรงตำแหน่งเดียวกันทุกใบ
+  - เพิ่มปุ่มสลับโหมด **"พิมพ์เฉพาะตราประทับ"** บนกระดาษว่างพร้อมตัวปรับชดเชยระยะเครื่องพิมพ์ X/Y (±0.5 มม., จำค่าใน `localStorage`) และพื้นขาวทึบ 96% เพื่อประทับทับ PromptPay QR ได้คมชัด
+
+### ปรับปรุงและแก้ไข (Changed & Fixed)
+- **แก้ไข CORS / CSP / Auth หน้าสแกนค่าน้ำบน Desktop (`water_scan_cmd.rs` + `waterScanClient.ts`)**:
+  - ย้ายการเรียก Cloud API จาก WebView `fetch()` ไปผ่าน Tauri Rust IPC (`reqwest`) ใช้ Token ที่เข้ารหัสอยู่ใน SQLite พร้อม auto-refresh, ตรวจสิทธิ์ `water.*` แทน `settings.sync`, และปลุก `sync_notify` ให้ซิงค์บิลลงเครื่องทันที
+- **Redesign เอกสาร PDF ทั้ง 5 แบบ (`pdfEngine.ts`, `pdfStamp.ts`, `pdfWaterReceipt.ts`, `pdfWaterMeterQrSheet.ts`, `pdfWaterReadingSheet.ts`, `pdfHouseholdRecord.ts`, `pdfResidencyCert.ts`)**:
+  - ใช้ภาษาออกแบบ Cool Slate + Deep Blue, `buildStatusBadge`, `buildStandardTableLayout`, `buildPageFooter`, เส้นประตัดสติกเกอร์ และแก้ให้ `/api/v1/web/config` ส่ง `promptpay_id` เพื่อให้ PDF บนเว็บแสดง PromptPay QR ได้ครบ
+- **แก้ไข Docker API Version (`Dockerfile`)**:
+  - เปลี่ยนจากการสร้าง `Cargo.toml` ปลอมที่ hardcode `version = "0.1.0"` มาเป็น `COPY Cargo.toml` จริงแล้วตัด `"src-tauri",` เพื่อให้ Docker API ดึงเวอร์ชันตรงกับ workspace อัตโนมัติ
+
+---
+
 ## [1.2.0] — 2026-12-25
 
 เพิ่มโหมดเชื่อมต่อ Cloud Server ในหน้า Setup Wizard เพื่อดึงการตั้งค่าและข้อมูลเริ่มต้นจากเซิร์ฟเวอร์อัตโนมัติ และปรับปรุง Factory Reset ให้ล้างคืนค่าเริ่มต้นทั้งหมดกลับไปหน้า Setup Wizard
