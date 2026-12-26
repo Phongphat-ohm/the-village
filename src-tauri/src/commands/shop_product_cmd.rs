@@ -33,6 +33,8 @@ pub struct ShopProductDto {
     pub category_id: i64,
     pub category_name: String,
     pub sale_mode: String,
+    pub measure_group: String,
+    pub base_unit: String,
     pub unit_name: String,
     pub cost_price: f64,
     pub sale_price: f64,
@@ -85,6 +87,8 @@ pub struct SaveProductInput {
     pub name: String,
     pub category_id: i64,
     pub sale_mode: String,
+    pub measure_group: Option<String>,
+    pub base_unit: Option<String>,
     pub unit_name: String,
     pub cost_price: f64,
     pub sale_price: f64,
@@ -135,6 +139,8 @@ fn build_product_row(
         days_since_last_sale: days_since,
         is_active: r.get::<_, i64>(15)? != 0,
         updated_at: r.get(16)?,
+        measure_group: r.get(17)?,
+        base_unit: r.get(18)?,
     })
 }
 
@@ -145,7 +151,8 @@ fn query_products(conn: &Connection, include_inactive: bool) -> AppResult<Vec<Sh
     let sql = format!(
         "SELECT p.id, p.uuid, p.sku, p.barcode, p.name, p.category_id, c.name,
                 p.sale_mode, p.unit_name, p.cost_price, p.stock_qty, p.min_stock,
-                p.stale_days_override, p.last_sold_at, p.sale_price, p.is_active, p.updated_at
+                p.stale_days_override, p.last_sold_at, p.sale_price, p.is_active, p.updated_at,
+                p.measure_group, p.base_unit
          FROM shop_products p
          JOIN shop_categories c ON c.id = p.category_id
          {where_clause}
@@ -331,7 +338,8 @@ pub fn lookup_shop_product_by_barcode(
     let res = conn.query_row(
         "SELECT p.id, p.uuid, p.sku, p.barcode, p.name, p.category_id, c.name,
                 p.sale_mode, p.unit_name, p.cost_price, p.stock_qty, p.min_stock,
-                p.stale_days_override, p.last_sold_at, p.sale_price, p.is_active, p.updated_at
+                p.stale_days_override, p.last_sold_at, p.sale_price, p.is_active, p.updated_at,
+                p.measure_group, p.base_unit
          FROM shop_products p
          JOIN shop_categories c ON c.id = p.category_id
          WHERE p.is_active = 1 AND (p.barcode = ?1 OR UPPER(p.sku) = UPPER(?1))
@@ -361,16 +369,38 @@ pub fn save_shop_product(
     if name.is_empty() {
         return Err(AppError::Validation("กรุณาระบุชื่อสินค้า".into()));
     }
-    if input.sale_mode != "unit" && input.sale_mode != "weight_kg" {
-        return Err(AppError::Validation("โหมดขายสินค้าต้องเป็น unit หรือ weight_kg".into()));
+    let measure_group = input
+        .measure_group
+        .clone()
+        .unwrap_or_else(|| if input.sale_mode == "weight_kg" { "weight".into() } else { "unit".into() });
+    if !["unit", "weight", "volume", "length"].contains(&measure_group.as_str()) {
+        return Err(AppError::Validation("กลุ่มหน่วยวัดไม่ถูกต้อง".into()));
     }
+    let base_unit = input.base_unit.clone().unwrap_or_else(|| match measure_group.as_str() {
+        "weight" => "kg".into(),
+        "volume" => "l".into(),
+        "length" => "m".into(),
+        _ => "unit".into(),
+    });
+    let (expected_group, _) = village_core::shop::measure_unit_factor(&base_unit)?;
+    if expected_group != measure_group {
+        return Err(AppError::Validation("หน่วยหลักไม่ตรงกับกลุ่มหน่วยวัดที่เลือก".into()));
+    }
+    let effective_sale_mode = if measure_group == "unit" { "unit" } else { "weight_kg" };
     if input.sale_price < 0.0 || input.cost_price < 0.0 || input.min_stock < 0.0 {
         return Err(AppError::Validation("ราคาและจุดสั่งซื้อขั้นต่ำต้องไม่ติดลบ".into()));
     }
-    let unit_name = if input.sale_mode == "weight_kg" && input.unit_name.trim().is_empty() {
-        "กก.".to_string()
-    } else if input.unit_name.trim().is_empty() {
-        "ชิ้น".to_string()
+    let unit_name = if input.unit_name.trim().is_empty() {
+        match base_unit.as_str() {
+            "kg" => "กก.".to_string(),
+            "kheed" => "ขีด".to_string(),
+            "g" => "กรัม".to_string(),
+            "l" => "ลิตร".to_string(),
+            "ml" => "มล.".to_string(),
+            "m" => "เมตร".to_string(),
+            "cm" => "ซม.".to_string(),
+            _ => "ชิ้น".to_string(),
+        }
     } else {
         input.unit_name.trim().to_string()
     };
@@ -390,14 +420,17 @@ pub fn save_shop_product(
                 tx.execute(
                     "UPDATE shop_products
                      SET barcode = ?1, name = ?2, category_id = ?3, sale_mode = ?4,
-                         unit_name = ?5, cost_price = ?6, sale_price = ?7, min_stock = ?8,
-                         stale_days_override = ?9, version = version + 1, updated_at = ?10
-                     WHERE id = ?11",
+                         measure_group = ?5, base_unit = ?6,
+                         unit_name = ?7, cost_price = ?8, sale_price = ?9, min_stock = ?10,
+                         stale_days_override = ?11, version = version + 1, updated_at = ?12
+                     WHERE id = ?13",
                     params![
                         barcode,
                         name,
                         input.category_id,
-                        input.sale_mode,
+                        effective_sale_mode,
+                        measure_group,
+                        base_unit,
                         unit_name,
                         round2(input.cost_price),
                         round2(input.sale_price),
@@ -414,17 +447,19 @@ pub fn save_shop_product(
                 let init_stock = round3(input.initial_stock.unwrap_or(0.0).max(0.0));
                 tx.execute(
                     "INSERT INTO shop_products (
-                        uuid, sku, barcode, name, category_id, sale_mode, unit_name,
+                        uuid, sku, barcode, name, category_id, sale_mode, measure_group, base_unit, unit_name,
                         cost_price, sale_price, stock_qty, min_stock, stale_days_override,
                         is_active, created_at, updated_at
-                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 1, ?13, ?13)",
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, 1, ?15, ?15)",
                     params![
                         uuid,
                         sku,
                         barcode,
                         name,
                         input.category_id,
-                        input.sale_mode,
+                        effective_sale_mode,
+                        measure_group,
+                        base_unit,
                         unit_name,
                         round2(input.cost_price),
                         round2(input.sale_price),
@@ -460,7 +495,8 @@ pub fn save_shop_product(
             let dto = tx.query_row(
                 "SELECT p.id, p.uuid, p.sku, p.barcode, p.name, p.category_id, c.name,
                         p.sale_mode, p.unit_name, p.cost_price, p.stock_qty, p.min_stock,
-                        p.stale_days_override, p.last_sold_at, p.sale_price, p.is_active, p.updated_at
+                        p.stale_days_override, p.last_sold_at, p.sale_price, p.is_active, p.updated_at,
+                        p.measure_group, p.base_unit
                  FROM shop_products p JOIN shop_categories c ON c.id = p.category_id WHERE p.id = ?1",
                 params![id],
                 |r| build_product_row(r, &today_iso, settings.stale_stock_days),

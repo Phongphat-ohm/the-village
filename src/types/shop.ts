@@ -84,6 +84,8 @@ export interface ShopProductDto {
   category_id: number;
   category_name: string;
   sale_mode: "unit" | "weight_kg";
+  measure_group: "unit" | "weight" | "volume" | "length";
+  base_unit: "unit" | "kg" | "kheed" | "g" | "l" | "ml" | "m" | "cm";
   unit_name: string;
   cost_price: number;
   sale_price: number;

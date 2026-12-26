@@ -707,7 +707,39 @@ pub fn run_migrations(conn: &Connection) -> AppResult<()> {
 
     ensure_pii_columns(conn)?;
     ensure_promptpay_columns(conn)?;
+    ensure_shop_measure_columns(conn)?;
     ensure_default_rows(conn)?;
+    Ok(())
+}
+
+/// Phase 26: Additive migration adding multi-unit measure columns to shop_products.
+fn ensure_shop_measure_columns(conn: &Connection) -> AppResult<()> {
+    let mut stmt = conn.prepare("PRAGMA table_info(shop_products)")?;
+    let cols: Vec<String> = stmt
+        .query_map([], |r| r.get::<_, String>(1))?
+        .filter_map(Result::ok)
+        .collect();
+
+    if !cols.iter().any(|c| c == "measure_group") {
+        conn.execute(
+            "ALTER TABLE shop_products ADD COLUMN measure_group TEXT NOT NULL DEFAULT 'unit'",
+            [],
+        )?;
+        conn.execute(
+            "UPDATE shop_products SET measure_group = 'weight' WHERE sale_mode = 'weight_kg'",
+            [],
+        )?;
+    }
+    if !cols.iter().any(|c| c == "base_unit") {
+        conn.execute(
+            "ALTER TABLE shop_products ADD COLUMN base_unit TEXT NOT NULL DEFAULT 'unit'",
+            [],
+        )?;
+        conn.execute(
+            "UPDATE shop_products SET base_unit = 'kg' WHERE sale_mode = 'weight_kg'",
+            [],
+        )?;
+    }
     Ok(())
 }
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, ArrowDownUp, Edit3, Package, Plus, Scale, Tags } from "lucide-react";
+import { AlertTriangle, ArrowDownUp, Droplets, Edit3, Package, Plus, Ruler, Scale, Tags } from "lucide-react";
 import type {
   ShopCategoryDto,
   ShopProductDto,
@@ -8,6 +8,13 @@ import type {
 } from "../types/shop";
 import { shopApi } from "../lib/shopApi";
 import { formatBaht } from "../lib/pdfShopReceipt";
+import {
+  getUnitShortLabel,
+  MEASURE_GROUP_LABELS,
+  UNITS_BY_GROUP,
+  type MeasureGroup,
+  type MeasureUnit,
+} from "../lib/shopMeasures";
 import { swal } from "../lib/swal";
 import { DataTable } from "../components/DataTable";
 import { Modal } from "../components/Modal";
@@ -34,6 +41,8 @@ export default function ShopProductsPage() {
     name: "",
     category_id: "",
     sale_mode: "unit" as "unit" | "weight_kg",
+    measure_group: "unit" as MeasureGroup,
+    base_unit: "unit" as MeasureUnit,
     unit_name: "ชิ้น",
     cost_price: "0",
     sale_price: "0",
@@ -100,7 +109,9 @@ export default function ShopProductsPage() {
         barcode: prodForm.barcode || null,
         name: prodForm.name,
         category_id: Number(prodForm.category_id),
-        sale_mode: prodForm.sale_mode,
+        sale_mode: prodForm.measure_group === "unit" ? "unit" : "weight_kg",
+        measure_group: prodForm.measure_group,
+        base_unit: prodForm.base_unit,
         unit_name: prodForm.unit_name,
         cost_price: Number(prodForm.cost_price) || 0,
         sale_price: Number(prodForm.sale_price) || 0,
@@ -164,7 +175,7 @@ export default function ShopProductsPage() {
             type="button"
             onClick={() => {
               if (categories.length === 0) return swal.alertError("ยังไม่มีหมวดหมู่", "กรุณาสร้างหมวดหมู่สินค้าอย่างน้อย 1 หมวดก่อน");
-              setProdForm({ id: null, barcode: "", name: "", category_id: String(categories[0].id), sale_mode: "unit", unit_name: "ชิ้น", cost_price: "0", sale_price: "0", initial_stock: "0", min_stock: "5", stale_days_override: "" });
+              setProdForm({ id: null, barcode: "", name: "", category_id: String(categories[0].id), sale_mode: "unit", measure_group: "unit", base_unit: "unit", unit_name: "ชิ้น", cost_price: "0", sale_price: "0", initial_stock: "0", min_stock: "5", stale_days_override: "" });
               setProdModal(true);
             }}
             className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800"
@@ -210,8 +221,11 @@ export default function ShopProductsPage() {
               <div>
                 <div className="font-medium text-slate-900 flex items-center gap-1.5">
                   {r.name}
-                  {r.sale_mode === "weight_kg" && (
-                    <span className="inline-flex items-center gap-0.5 rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-700"><Scale className="h-3 w-3" /> กก.</span>
+                  {r.measure_group !== "unit" && (
+                    <span className="inline-flex items-center gap-0.5 rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-700">
+                      {r.measure_group === "volume" ? <Droplets className="h-3 w-3" /> : r.measure_group === "length" ? <Ruler className="h-3 w-3" /> : <Scale className="h-3 w-3" />}
+                      {r.unit_name}
+                    </span>
                   )}
                 </div>
                 <div className="text-xs text-slate-500">{r.category_name}</div>
@@ -238,7 +252,9 @@ export default function ShopProductsPage() {
                 <button type="button" onClick={() => {
                   setProdForm({
                     id: r.id, barcode: r.barcode ?? "", name: r.name, category_id: String(r.category_id),
-                    sale_mode: r.sale_mode, unit_name: r.unit_name, cost_price: String(r.cost_price),
+                    sale_mode: r.sale_mode, measure_group: r.measure_group ?? (r.sale_mode === "weight_kg" ? "weight" : "unit"),
+                    base_unit: r.base_unit ?? (r.sale_mode === "weight_kg" ? "kg" : "unit"),
+                    unit_name: r.unit_name, cost_price: String(r.cost_price),
                     sale_price: String(r.sale_price), initial_stock: String(r.stock_qty),
                     min_stock: String(r.min_stock), stale_days_override: r.stale_days_override ? String(r.stale_days_override) : "",
                   });
@@ -353,25 +369,55 @@ export default function ShopProductsPage() {
             </select>
           </div>
           <div>
-            <label className="text-xs font-medium text-slate-700">รูปแบบการขาย</label>
-            <select value={prodForm.sale_mode} onChange={(e) => {
-              const mode = e.target.value as "unit" | "weight_kg";
-              setProdForm({ ...prodForm, sale_mode: mode, unit_name: mode === "weight_kg" ? "กก." : "ชิ้น" });
-            }} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-              <option value="unit">ขายเป็นชิ้น / หน่วย</option>
-              <option value="weight_kg">ขายตามน้ำหนัก (กิโลกรัม)</option>
+            <label className="text-xs font-medium text-slate-700">รูปแบบ / กลุ่มการขาย</label>
+            <select
+              value={prodForm.measure_group}
+              onChange={(e) => {
+                const grp = e.target.value as MeasureGroup;
+                const firstUnit = UNITS_BY_GROUP[grp][0];
+                setProdForm({
+                  ...prodForm,
+                  measure_group: grp,
+                  sale_mode: grp === "unit" ? "unit" : "weight_kg",
+                  base_unit: firstUnit.unit,
+                  unit_name: firstUnit.shortLabel,
+                });
+              }}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            >
+              {(Object.keys(MEASURE_GROUP_LABELS) as MeasureGroup[]).map((g) => (
+                <option key={g} value={g}>{MEASURE_GROUP_LABELS[g]}</option>
+              ))}
             </select>
           </div>
+          {prodForm.measure_group !== "unit" ? (
+            <div>
+              <label className="text-xs font-medium text-slate-700">หน่วยหลักสำหรับตั้งราคาและสต็อก</label>
+              <select
+                value={prodForm.base_unit}
+                onChange={(e) => {
+                  const u = e.target.value as MeasureUnit;
+                  setProdForm({ ...prodForm, base_unit: u, unit_name: getUnitShortLabel(u) });
+                }}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              >
+                {UNITS_BY_GROUP[prodForm.measure_group].map((u) => (
+                  <option key={u.unit} value={u.unit}>{u.label}</option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <div>
+              <label className="text-xs font-medium text-slate-700">หน่วยนับ</label>
+              <input value={prodForm.unit_name} onChange={(e) => setProdForm({ ...prodForm, unit_name: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+          )}
           <div>
-            <label className="text-xs font-medium text-slate-700">หน่วยนับ</label>
-            <input value={prodForm.unit_name} onChange={(e) => setProdForm({ ...prodForm, unit_name: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-          </div>
-          <div>
-            <label className="text-xs font-medium text-slate-700">ราคาทุนต่อหน่วย</label>
+            <label className="text-xs font-medium text-slate-700">ราคาทุนต่อ {prodForm.unit_name}</label>
             <input type="number" step="0.01" min="0" value={prodForm.cost_price} onChange={(e) => setProdForm({ ...prodForm, cost_price: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono-num" />
           </div>
           <div>
-            <label className="text-xs font-medium text-slate-700">ราคาขายต่อหน่วย/{prodForm.sale_mode === "weight_kg" ? "กก." : "ชิ้น"}</label>
+            <label className="text-xs font-medium text-slate-700">ราคาขายต่อ {prodForm.unit_name}</label>
             <input type="number" step="0.01" min="0" value={prodForm.sale_price} onChange={(e) => setProdForm({ ...prodForm, sale_price: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono-num" />
           </div>
           {!prodForm.id && (

@@ -22,6 +22,66 @@ pub fn calculate_weight_from_amount(amount_baht: f64, price_per_kg: f64) -> Core
     Ok(round3(amount_baht / price_per_kg))
 }
 
+/// คืนค่า (กลุ่มหน่วยวัด, ตัวคูณเทียบหน่วยย่อยสุดในกลุ่ม)
+pub fn measure_unit_factor(unit: &str) -> CoreResult<(&'static str, f64)> {
+    match unit {
+        "unit" => Ok(("unit", 1.0)),
+        "g" => Ok(("weight", 1.0)),
+        "kheed" => Ok(("weight", 100.0)),
+        "kg" => Ok(("weight", 1000.0)),
+        "ml" => Ok(("volume", 1.0)),
+        "l" => Ok(("volume", 1000.0)),
+        "cm" => Ok(("length", 1.0)),
+        "m" => Ok(("length", 100.0)),
+        other => Err(CoreError::Validation(format!(
+            "ไม่รองรับหน่วยวัดที่ระบุ: {other}"
+        ))),
+    }
+}
+
+/// แปลงปริมาณจากหน่วยที่กรอก (เช่น กรัม/ขีด/มล./ซม.) เป็นหน่วยหลักของสต็อก (เช่น กก./ลิตร/เมตร)
+pub fn convert_measure_qty(qty: f64, from_unit: &str, to_base_unit: &str) -> CoreResult<f64> {
+    if qty <= 0.0 {
+        return Err(CoreError::Validation("ปริมาณสินค้าต้องมากกว่า 0".into()));
+    }
+    let (g1, f1) = measure_unit_factor(from_unit)?;
+    let (g2, f2) = measure_unit_factor(to_base_unit)?;
+    if g1 != g2 {
+        return Err(CoreError::Validation(format!(
+            "ไม่สามารถแปลงหน่วยข้ามกลุ่มได้ ({from_unit} → {to_base_unit})"
+        )));
+    }
+    Ok(round3((qty * f1) / f2))
+}
+
+/// หักน้ำหนักภาชนะ (Tare Weight): น้ำหนักสุทธิ = น้ำหนักรวม - น้ำหนักภาชนะ
+pub fn apply_tare_weight(gross_qty: f64, tare_qty: f64) -> CoreResult<f64> {
+    if tare_qty < 0.0 {
+        return Err(CoreError::Validation("น้ำหนักภาชนะต้องไม่ติดลบ".into()));
+    }
+    let net = round3(gross_qty - tare_qty);
+    if net <= 0.0 {
+        return Err(CoreError::Validation(
+            "น้ำหนักสุทธิหลังหักภาชนะต้องมากกว่า 0".into(),
+        ));
+    }
+    Ok(net)
+}
+
+/// คำนวณปริมาณในหน่วยหลัก (base_unit) จากจำนวนเงินที่ลูกค้าต้องการซื้อ
+pub fn calculate_measure_from_amount(
+    amount_baht: f64,
+    price_per_base_unit: f64,
+) -> CoreResult<f64> {
+    if amount_baht <= 0.0 {
+        return Err(CoreError::Validation("จำนวนเงินต้องมากกว่า 0 บาท".into()));
+    }
+    if price_per_base_unit <= 0.0 {
+        return Err(CoreError::Validation("ราคาต่อหน่วยหลักต้องมากกว่า 0 บาท".into()));
+    }
+    Ok(round3(amount_baht / price_per_base_unit))
+}
+
 /// คำนวณต้นทุนเฉลี่ยถ่วงน้ำหนัก (Moving Weighted Average Cost) เมื่อรับสินค้าเข้าสต็อก
 pub fn calculate_weighted_average_cost(
     current_qty: f64,
@@ -347,6 +407,19 @@ mod tests {
         assert_eq!(calculate_weight_from_amount(50.0, 40.0).unwrap(), 1.25);
         assert_eq!(calculate_weight_from_amount(100.0, 35.0).unwrap(), 2.857);
         assert!(calculate_weight_from_amount(0.0, 35.0).is_err());
+    }
+
+    #[test]
+    fn multi_unit_conversions_and_tare_work() {
+        assert_eq!(convert_measure_qty(500.0, "g", "kg").unwrap(), 0.5);
+        assert_eq!(convert_measure_qty(3.0, "kheed", "kg").unwrap(), 0.3);
+        assert_eq!(convert_measure_qty(1.5, "kg", "g").unwrap(), 1500.0);
+        assert_eq!(convert_measure_qty(250.0, "ml", "l").unwrap(), 0.25);
+        assert_eq!(convert_measure_qty(50.0, "cm", "m").unwrap(), 0.5);
+        assert!(convert_measure_qty(500.0, "g", "l").is_err());
+        assert_eq!(apply_tare_weight(1.25, 0.15).unwrap(), 1.1);
+        assert!(apply_tare_weight(0.5, 0.5).is_err());
+        assert_eq!(calculate_measure_from_amount(50.0, 40.0).unwrap(), 1.25);
     }
 
     #[test]
