@@ -18,7 +18,6 @@ import { WaterReceiptModal } from "../components/water/WaterReceiptModal";
 import { Spinner } from "../components/Loading";
 import { ThaiDateInput } from "../components/ThaiDateInput";
 import { playScannerBeep, useBarcodeScanner } from "../hooks/useBarcodeScanner";
-import { api } from "../lib/api";
 import {
   currentBillingPeriod,
   extractErrorMessage,
@@ -89,37 +88,20 @@ export default function WaterScanPage({ user, branding, onNavigate }: Props) {
     setCheckingServer(true);
     setGuardError(null);
     try {
-      let base = "";
-      if (isTauriRuntime()) {
-        const syncCfg = await api.getSyncConfig();
-        if (syncCfg.mode !== "online" || !syncCfg.server_url) {
-          setGuardError(
-            "เครื่อง Desktop นี้อยู่ในโหมด Offline — ระบบสแกนจดและรับค่าน้ำบังคับเชื่อมต่อ Cloud Server ผ่าน Public HTTPS Domain เท่านั้น"
-          );
-          setServerConfig(null);
-          return;
-        }
-        if (!isPublicHttpsUrl(syncCfg.server_url)) {
-          setGuardError(
-            `URL เซิร์ฟเวอร์ (${syncCfg.server_url}) ไม่ใช่ Public HTTPS Domain — ไม่อนุญาตให้ใช้ IP LAN หรือ http://`
-          );
-          setServerConfig(null);
-          return;
-        }
-        base = syncCfg.server_url.replace(/\/$/, "");
-      } else {
-        if (!isPublicHttpsUrl(window.location.origin)) {
-          setGuardError(
-            `หน้าเว็บนี้ถูกเปิดผ่าน ${window.location.origin} ซึ่งไม่ใช่ Public HTTPS Domain — กรุณาเข้าผ่านโดเมนจริง (https://...) เท่านั้น`
-          );
-          setServerConfig(null);
-          return;
-        }
+      if (!isTauriRuntime() && !isPublicHttpsUrl(window.location.origin)) {
+        setGuardError(
+          `หน้าเว็บนี้ถูกเปิดผ่าน ${window.location.origin} ซึ่งไม่ใช่ Public HTTPS Domain — กรุณาเข้าผ่านโดเมนจริง (https://...) เท่านั้น`
+        );
+        setServerConfig(null);
+        return;
       }
 
+      // Desktop uses native Rust IPC proxy (`water_scan_server_config`) with no CORS/CSP block
+      // and no `settings.sync` permission requirement.
+      const cfg = await fetchWaterScanServerConfig();
+      const base = isTauriRuntime() ? (cfg.public_base_url ?? "").replace(/\/$/, "") : "";
       setServerBaseUrl(base);
-      const cfg = await fetchWaterScanServerConfig(base || undefined);
-      // On Web View over a valid Public HTTPS Domain, never block with legacy WEB_WRITE_ENABLED / PUBLIC_BASE_URL warning.
+
       if (!isTauriRuntime()) {
         setServerConfig({
           ...cfg,
@@ -135,7 +117,7 @@ export default function WaterScanPage({ user, branding, onNavigate }: Props) {
         }
       }
     } catch (err) {
-      setGuardError(`ไม่สามารถตรวจสอบสถานะเซิร์ฟเวอร์ได้: ${extractErrorMessage(err)}`);
+      setGuardError(extractErrorMessage(err));
     } finally {
       setCheckingServer(false);
     }

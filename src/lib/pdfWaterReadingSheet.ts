@@ -3,6 +3,7 @@ import type { PublicBranding, WaterMeterDto } from "../types/models";
 import { formatThaiBillingPeriod, formatThaiDate, todayIsoDate } from "./format";
 import {
   buildAccentRule,
+  buildPageFooter,
   createPdfMakeInstance,
   formatVillageHeader,
   PDF_COLORS,
@@ -241,11 +242,11 @@ export async function buildWaterReadingSheetPdfBytes(opts: {
               ],
             },
             {
-              width: 185,
+              width: 210,
               alignment: "center",
               stack: [
-                { text: "ลงชื่อ .......................................... ผู้จดมิเตอร์", fontSize: 9, color: PDF_COLORS.inkSecondary },
-                { text: "(..........................................)", fontSize: 8.5, color: PDF_COLORS.muted, margin: [0, 3, 0, 0] },
+                { text: "ลงชื่อ .......................................... ผู้จดมิเตอร์", fontSize: 8.8, color: PDF_COLORS.inkSecondary },
+                { text: "วันที่ ......... / ......... / ...............", fontSize: 8.2, color: PDF_COLORS.muted, margin: [0, 6, 0, 0] },
               ],
             },
           ],
@@ -259,23 +260,7 @@ export async function buildWaterReadingSheetPdfBytes(opts: {
     pageOrientation: "portrait",
     pageMargins: [28, 26, 28, 34],
     defaultStyle: { font: "IBMPlexSansThai", fontSize: 9.5, lineHeight: 1.28, color: PDF_COLORS.ink },
-    footer: (currentPage, pageCount) => ({
-      columns: [
-        {
-          text: `${village.fullLine} • ใบจดเลขมิเตอร์น้ำประปา รอบบิล ${periodLabel}`,
-          fontSize: 7.5,
-          color: PDF_COLORS.subtle,
-          margin: [28, 6, 0, 0],
-        },
-        {
-          text: `หน้า ${currentPage} / ${pageCount}`,
-          alignment: "right",
-          fontSize: 7.5,
-          color: PDF_COLORS.muted,
-          margin: [0, 6, 28, 0],
-        },
-      ],
-    }),
+    footer: buildPageFooter(`${village.fullLine} • ใบจดเลขมิเตอร์น้ำประปา รอบบิล ${periodLabel}`, printDate),
     content,
   };
 

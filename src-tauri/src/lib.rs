@@ -112,6 +112,10 @@ pub fn run() {
             commands::water_cmd::pay_water_bill,
             commands::water_cmd::void_water_bill,
             commands::water_cmd::get_water_monthly_report,
+            commands::water_scan_cmd::water_scan_server_config,
+            commands::water_scan_cmd::water_scan_lookup,
+            commands::water_scan_cmd::water_scan_record_reading,
+            commands::water_scan_cmd::water_scan_pay_bill,
         ])
         .run(tauri::generate_context!())
         .expect("error while running The Village desktop application");

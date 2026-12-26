@@ -110,6 +110,82 @@ export function formatVillageHeader(branding: PublicBranding | null): {
   return { title, addressLine, fullLine };
 }
 
+export const MM_TO_PT = 72 / 25.4;
+
+export function mmToPt(mm: number): number {
+  return mm * MM_TO_PT;
+}
+
+/** Shared status pill badge aligned with DESIGN.md semantic colors. */
+export function buildStatusBadge(
+  label: string,
+  textColor: string,
+  bgColor: string,
+  borderColor: string
+): Content {
+  return {
+    table: {
+      widths: ["auto"],
+      body: [
+        [
+          {
+            text: label,
+            bold: true,
+            fontSize: 8,
+            color: textColor,
+            fillColor: bgColor,
+            margin: [7, 2, 7, 2],
+          },
+        ],
+      ],
+    },
+    layout: {
+      hLineWidth: () => 0.75,
+      vLineWidth: () => 0.75,
+      hLineColor: () => borderColor,
+      vLineColor: () => borderColor,
+    },
+  };
+}
+
+/** Consistent standard table layout for lists and receipts. */
+export function buildStandardTableLayout(headerColor: string = PDF_COLORS.primary) {
+  return {
+    hLineWidth: (i: number, node: { table: { body: unknown[] } }) =>
+      i === 0 || i === 1 || i === node.table.body.length ? 0.8 : 0.45,
+    vLineWidth: () => 0.45,
+    hLineColor: (i: number) => (i === 0 || i === 1 ? headerColor : PDF_COLORS.borderLight),
+    vLineColor: () => PDF_COLORS.borderLight,
+    paddingTop: () => 3,
+    paddingBottom: () => 3,
+    paddingLeft: () => 5,
+    paddingRight: () => 5,
+  };
+}
+
+/** Standard subtle page footer showing document title, print date, and page number. */
+export function buildPageFooter(docLabel: string, printDate: string) {
+  return (currentPage: number, pageCount: number): Content => ({
+    margin: [24, 6, 24, 0],
+    columns: [
+      {
+        width: "*",
+        text: `${docLabel}  •  พิมพ์เมื่อ ${printDate}`,
+        fontSize: 7.5,
+        color: PDF_COLORS.subtle,
+      },
+      {
+        width: "auto",
+        text: `หน้า ${currentPage} / ${pageCount}`,
+        fontSize: 7.5,
+        bold: true,
+        color: PDF_COLORS.muted,
+        alignment: "right",
+      },
+    ],
+  });
+}
+
 /**
  * Generates a subtle horizontal accent bar across the full printable width.
  */

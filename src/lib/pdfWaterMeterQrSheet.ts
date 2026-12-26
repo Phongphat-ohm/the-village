@@ -1,11 +1,18 @@
 import type { Content, TableCell, TDocumentDefinitions } from "pdfmake/interfaces";
 import type { PublicBranding, WaterMeterDto } from "../types/models";
-import { createPdfMakeInstance, formatVillageHeader, PDF_COLORS } from "./pdfEngine";
+import { formatThaiDate, todayIsoDate } from "./format";
+import {
+  buildPageFooter,
+  createPdfMakeInstance,
+  formatVillageHeader,
+  PDF_COLORS,
+} from "./pdfEngine";
 import { buildExactQrNode } from "./pdfQr";
 
 /**
  * Generates an A4 Portrait Grid (3 columns × 5 rows = 15 stickers per page)
  * of water meter QR stickers pointing to `https://<publicBaseUrl>/scan?m=<meter_code>`.
+ * Redesigned with Deep Blue accent headers, dashed cut guides, and high-contrast meter codes.
  */
 export async function buildWaterMeterQrSheetPdfBytes(opts: {
   meters: WaterMeterDto[];
@@ -15,6 +22,7 @@ export async function buildWaterMeterQrSheetPdfBytes(opts: {
   const pdfMake = await createPdfMakeInstance();
   const village = formatVillageHeader(opts.branding);
   const cleanBase = opts.publicBaseUrl.trim().replace(/\/$/, "");
+  const printDate = formatThaiDate(todayIsoDate(), true);
 
   const active = [...opts.meters]
     .filter((m) => m.status === "active")
@@ -50,22 +58,41 @@ export async function buildWaterMeterQrSheetPdfBytes(opts: {
         continue;
       }
       row.push({
-        margin: [6, 8, 6, 8],
+        margin: [6, 6, 6, 6],
         stack: [
           {
-            text: village.title,
-            fontSize: 7.5,
-            bold: true,
-            color: PDF_COLORS.primary,
-            alignment: "center",
+            table: {
+              widths: ["*"],
+              body: [
+                [
+                  {
+                    text: village.title,
+                    fontSize: 7.2,
+                    bold: true,
+                    color: PDF_COLORS.white,
+                    fillColor: PDF_COLORS.primary,
+                    alignment: "center",
+                    margin: [2, 2, 2, 2],
+                  },
+                ],
+              ],
+            },
+            layout: "noBorders",
           },
           {
-            text: `บ้านเลขที่ ${m.house_no} (${m.zone_code})`,
-            fontSize: 10.5,
+            text: `บ้านเลขที่ ${m.house_no}`,
+            fontSize: 11.5,
             bold: true,
             color: PDF_COLORS.ink,
             alignment: "center",
-            margin: [0, 1, 0, 4],
+            margin: [0, 3, 0, 0],
+          },
+          {
+            text: `${m.zone_code} • ${m.zone_name}`,
+            fontSize: 6.8,
+            color: PDF_COLORS.muted,
+            alignment: "center",
+            margin: [0, 0, 0, 4],
           },
           {
             columns: [
@@ -76,16 +103,16 @@ export async function buildWaterMeterQrSheetPdfBytes(opts: {
           },
           {
             text: m.meter_code,
-            fontSize: 9.5,
+            fontSize: 9.8,
             bold: true,
             color: PDF_COLORS.primary,
             alignment: "center",
-            margin: [0, 5, 0, 0],
+            margin: [0, 4, 0, 0],
           },
           {
-            text: "สำหรับเจ้าหน้าที่สแกนจดมิเตอร์",
-            fontSize: 6.5,
-            color: PDF_COLORS.muted,
+            text: "สแกนเพื่อจดเลขมิเตอร์น้ำประปา",
+            fontSize: 6.2,
+            color: PDF_COLORS.subtle,
             alignment: "center",
           },
         ],
@@ -116,6 +143,8 @@ export async function buildWaterMeterQrSheetPdfBytes(opts: {
               vLineWidth: () => 0.7,
               hLineColor: () => PDF_COLORS.border,
               vLineColor: () => PDF_COLORS.border,
+              hLineStyle: () => ({ dash: { length: 3, space: 3 } }),
+              vLineStyle: () => ({ dash: { length: 3, space: 3 } }),
             },
           },
         ];
@@ -123,15 +152,9 @@ export async function buildWaterMeterQrSheetPdfBytes(opts: {
   const docDef: TDocumentDefinitions = {
     pageSize: "A4",
     pageOrientation: "portrait",
-    pageMargins: [24, 24, 24, 28],
-    defaultStyle: { font: "IBMPlexSansThai", fontSize: 9, lineHeight: 1.2, color: PDF_COLORS.ink },
-    footer: (currentPage, pageCount) => ({
-      text: `${village.title} • สติกเกอร์ QR มิเตอร์น้ำประปา (${cleanBase || "รหัสมิเตอร์ตรง"}) • หน้า ${currentPage}/${pageCount}`,
-      alignment: "center",
-      fontSize: 7.5,
-      color: PDF_COLORS.subtle,
-      margin: [0, 6, 0, 0],
-    }),
+    pageMargins: [24, 22, 24, 28],
+    defaultStyle: { font: "IBMPlexSansThai", fontSize: 9, color: PDF_COLORS.ink },
+    footer: buildPageFooter(`${village.title} • สติกเกอร์ QR มิเตอร์น้ำประปา (ตัดตามเส้นประ)`, printDate),
     content,
   };
 

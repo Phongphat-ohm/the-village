@@ -3,6 +3,7 @@ import type { CertificateDto, PublicBranding } from "../types/models";
 import { formatThaiDate } from "./format";
 import {
   buildAccentRule,
+  buildPageFooter,
   createPdfMakeInstance,
   formatVillageHeader,
   PDF_COLORS,
@@ -264,13 +265,7 @@ export async function buildResidencyCertPdfBytes(
         },
       ],
     }),
-    footer: () => ({
-      text: `${village.fullLine} • เอกสารรับรองฉบับนี้จัดทำโดยระบบบริหารจัดการหมู่บ้าน`,
-      alignment: "center",
-      fontSize: 8.5,
-      color: PDF_COLORS.subtle,
-      margin: [0, 6, 0, 0],
-    }),
+    footer: buildPageFooter(`${village.fullLine} • เอกสารรับรองฉบับนี้จัดทำโดยระบบบริหารจัดการหมู่บ้าน`, formatThaiDate(cert.issued_date, true)),
     content,
   };
 

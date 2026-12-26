@@ -8,4 +8,5 @@ pub mod setup_cmd;
 pub mod sync_cmd;
 pub mod system_cmd;
 pub mod water_cmd;
+pub mod water_scan_cmd;
 pub mod zone_cmd;

@@ -73,6 +73,7 @@ interface RawWebConfig {
   subdistrict?: string;
   district?: string;
   province?: string;
+  promptpay_id?: string;
   promptpay_account_name?: string;
   read_only_mode: boolean;
   public_base_url?: string | null;
@@ -222,6 +223,7 @@ export function createHttpTransport(fallback: ApiTransport): ApiTransport {
         subdistrict: cfg.subdistrict ?? "",
         district: cfg.district ?? "",
         province: cfg.province ?? "",
+        promptpay_id: cfg.promptpay_id ?? "",
         promptpay_account_name: cfg.promptpay_account_name ?? "",
       };
     },

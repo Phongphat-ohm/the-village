@@ -3,6 +3,7 @@ import type { HouseholdDetailDto, PublicBranding } from "../types/models";
 import { formatThaiDate, todayIsoDate } from "./format";
 import {
   buildAccentRule,
+  buildPageFooter,
   createPdfMakeInstance,
   formatVillageHeader,
   PDF_COLORS,
@@ -292,23 +293,7 @@ export async function buildHouseholdRecordPdfBytes(
     pageOrientation: "portrait",
     pageMargins: [36, 38, 36, 44],
     defaultStyle: { font: "Sarabun", fontSize: 11, lineHeight: 1.32, color: PDF_COLORS.ink },
-    footer: (currentPage, pageCount) => ({
-      columns: [
-        {
-          text: `เอกสารทะเบียนราษฎร • ${village.fullLine}`,
-          fontSize: 8.5,
-          color: PDF_COLORS.subtle,
-          margin: [36, 10, 0, 0],
-        },
-        {
-          text: `หน้า ${currentPage} / ${pageCount}`,
-          alignment: "right",
-          fontSize: 8.5,
-          color: PDF_COLORS.muted,
-          margin: [0, 10, 36, 0],
-        },
-      ],
-    }),
+    footer: buildPageFooter(`เอกสารทะเบียนราษฎร • ${village.fullLine}`, printDate),
     content,
   };
 

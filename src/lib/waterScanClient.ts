@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import type {
   WaterBillDto,
   WaterScanLookupResult,
@@ -85,14 +86,10 @@ async function serverFetch<T>(
 export async function fetchWaterScanServerConfig(
   overrideBaseUrl?: string
 ): Promise<WaterScanServerConfig> {
-  const baseUrl = (overrideBaseUrl ?? ENV_API_BASE).replace(/\/$/, "");
-  if (isTauriRuntime() && !baseUrl) {
-    return {
-      public_base_url: null,
-      water_scan_enabled: false,
-      promptpay_configured: false,
-    };
+  if (isTauriRuntime()) {
+    return invoke<WaterScanServerConfig>("water_scan_server_config");
   }
+  const baseUrl = (overrideBaseUrl ?? ENV_API_BASE).replace(/\/$/, "");
   // Public endpoint: do NOT rotate refresh token on boot config check
   const cfg = await serverFetch<{
     public_base_url?: string | null;
@@ -111,6 +108,9 @@ export function lookupWaterScan(
   code: string,
   overrideBaseUrl?: string
 ): Promise<WaterScanLookupResult> {
+  if (isTauriRuntime()) {
+    return invoke<WaterScanLookupResult>("water_scan_lookup", { code: code.trim() });
+  }
   const baseUrl = (overrideBaseUrl ?? ENV_API_BASE).replace(/\/$/, "");
   return serverFetch<WaterScanLookupResult>(
     baseUrl,
@@ -126,6 +126,9 @@ export function recordWaterReadingOnline(
   promptpay_payload: string | null;
   promptpay_account_name: string;
 }> {
+  if (isTauriRuntime()) {
+    return invoke("water_scan_record_reading", { input });
+  }
   const baseUrl = (overrideBaseUrl ?? ENV_API_BASE).replace(/\/$/, "");
   return serverFetch(baseUrl, "/api/v1/water/scan/record-reading", {
     method: "POST",
@@ -137,6 +140,9 @@ export function payWaterBillOnline(
   input: WaterScanPayInput,
   overrideBaseUrl?: string
 ): Promise<{ bill: WaterBillDto }> {
+  if (isTauriRuntime()) {
+    return invoke("water_scan_pay_bill", { input });
+  }
   const baseUrl = (overrideBaseUrl ?? ENV_API_BASE).replace(/\/$/, "");
   return serverFetch(baseUrl, "/api/v1/water/scan/pay-bill", {
     method: "POST",

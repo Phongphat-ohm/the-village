@@ -6,6 +6,8 @@ export interface RubberStampOptions {
   dateIso?: string | null;
   subtext?: string;
   color?: string;
+  /** Use near-opaque white backing (96%) so Stamp-Only prints cleanly over a PromptPay QR code. */
+  opaqueBacking?: boolean;
 }
 
 function drawRoundedRect(
@@ -50,9 +52,11 @@ export function renderRubberStampDataUrl(opts: RubberStampOptions): string {
   ctx.translate(LOGICAL_W / 2, LOGICAL_H / 2);
   ctx.rotate(-0.11);
 
-  // Semi-transparent white backing so stamp reads cleanly over light lines
+  // White backing: near-opaque when stamping over PromptPay QR code so QR cannot be double-scanned
   drawRoundedRect(ctx, -154, -56, 308, 112, 10);
-  ctx.fillStyle = "rgba(255, 255, 255, 0.82)";
+  ctx.fillStyle = opts.opaqueBacking
+    ? "rgba(255, 255, 255, 0.96)"
+    : "rgba(255, 255, 255, 0.86)";
   ctx.fill();
 
   // Outer thick border

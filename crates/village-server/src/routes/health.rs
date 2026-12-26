@@ -22,6 +22,7 @@ pub struct WebConfigResponse {
     pub subdistrict: String,
     pub district: String,
     pub province: String,
+    pub promptpay_id: String,
     pub promptpay_account_name: String,
     pub read_only_mode: bool,
     pub public_base_url: Option<String>,
@@ -86,6 +87,7 @@ pub async fn web_config(
             )
         });
 
+    let promptpay_configured = !promptpay_id.trim().is_empty();
     let effective_public_url =
         resolve_effective_public_base_url(state.config.public_base_url.as_deref(), &headers);
     let water_scan_enabled = effective_public_url.is_some();
@@ -97,11 +99,12 @@ pub async fn web_config(
         subdistrict,
         district,
         province,
+        promptpay_id,
         promptpay_account_name,
         read_only_mode: !state.config.web_write_enabled,
         public_base_url: effective_public_url,
         water_scan_enabled,
-        promptpay_configured: !promptpay_id.trim().is_empty(),
+        promptpay_configured,
         version: env!("CARGO_PKG_VERSION"),
     }))
 }
