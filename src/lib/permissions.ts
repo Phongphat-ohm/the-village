@@ -10,6 +10,13 @@ export const TAB_PERMISSION_MAP: Record<AppTab, string[]> = {
   water_meters: ["water.view"],
   water_rates: ["water.view", "water.rates.manage"],
   water_bills: ["water.view"],
+  shop_pos: ["shop.pos"],
+  shop_members: ["shop.members.view"],
+  shop_products: ["shop.products.view"],
+  shop_coupons: ["shop.coupons.manage"],
+  shop_sales: ["shop.sales.view"],
+  shop_dividends: ["shop.dividends.manage"],
+  shop_reports: ["shop.reports.view"],
   reports: ["reports.view", "water.reports.export"],
   zones: ["zones.view"],
   access: ["settings.users", "settings.roles"],
@@ -19,6 +26,7 @@ export const TAB_PERMISSION_MAP: Record<AppTab, string[]> = {
     "settings.backup",
     "settings.sync",
     "settings.reset",
+    "shop.settings",
   ],
 };
 

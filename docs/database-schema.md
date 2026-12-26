@@ -86,3 +86,15 @@
 
 ตาราง `households` (มี `uuid`, `household_code`, `house_no`) และ `residents` (มี `uuid`, `resident_code`, `national_id`) ถูกออกแบบให้พร้อมเป็น Foreign Key หลักสำหรับโมดูลในอนาคตผ่าน Additive Migrations โดยไม่ต้องแก้ไขตารางเดิม:
 - **ระบบกองทุนหมู่บ้าน (Future)**: เพิ่มตาราง `fund_types` → `fund_members (resident_id FK)` → `fund_loans` → `fund_ledger (AppendOnly)`
+
+## 5. ระบบกองทุนร้านค้าประจำหมู่บ้าน (Phase 17–23: Village Shop Fund Tables)
+
+เพิ่ม 14 ตารางใหม่ทั้งใน SQLite WAL (`src-tauri/src/db/migrations.rs`) และ PostgreSQL (`crates/village-server/migrations/0006_village_shop.sql`):
+- **`shop_settings`**: ตั้งค่าร้านค้า ราคาหุ้น ค่าธรรมเนียมแรกเข้า วันสินค้าค้างนาน และเครื่องพิมพ์ความร้อน 58/80mm + Direct Silent Print
+- **`shop_members`** & **`shop_share_transactions`** (`AppendOnly`): ทะเบียนสมาชิกร้านค้า (ผูก `residents` หรือภายนอก) หุ้น และวงเงินเชื่อ
+- **`shop_categories`**, **`shop_products`** (`unit` | `weight_kg`), & **`shop_stock_movements`** (`AppendOnly`): หมวดหมู่ สินค้า คงคลัง ต้นทุนเฉลี่ยถ่วงน้ำหนัก และแจ้งเตือน 3 กลุ่ม (`out_of_stock` / `low_stock` / `stale_stock`)
+- **`shop_coupons`** & **`shop_coupon_redemptions`** (`AppendOnly`): คูปองลดราคา (บาท/% ขั้นต่ำ วันหมดอายุ จำกัดสิทธิ์รวม/ต่อสมาชิก และ `stackable`)
+- **`shop_sales`** (`StateMachine`: `completed -> voided`), **`shop_sale_items`** (`AppendOnly`): บิลขายหน้าร้าน POS พร้อม snapshot ราคาขาย/ต้นทุน/ส่วนลด
+- **`shop_sale_returns`** & **`shop_sale_return_items`** (`AppendOnly`): การคืนสินค้าบางรายการพร้อมตีกลับสต็อก
+- **`shop_credit_payments`** (`AppendOnly`): การรับชำระหนี้เงินเชื่อสมาชิก (เต็มหรือบางส่วน)
+- **`shop_dividend_periods`** (`StateMachine`: `draft -> approved -> completed`) & **`shop_dividend_payouts`** (`unpaid -> paid`): ระบบปันผลตามหุ้นและเฉลี่ยคืนตามยอดซื้อประจำปี

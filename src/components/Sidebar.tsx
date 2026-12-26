@@ -11,11 +11,18 @@ import {
   LayoutDashboard,
   LogOut,
   MapPin,
+  Package,
+  PieChart,
   QrCode,
+  ReceiptText,
   Settings,
   Shield,
+  ShoppingCart,
   SlidersHorizontal,
+  TicketPercent,
+  UserCheck,
   Users,
+  WalletCards,
   X,
 } from "lucide-react";
 import type { AppTab, SessionUser } from "../types/models";
@@ -56,6 +63,19 @@ const NAV_GROUPS: NavGroup[] = [
       { tab: "water_bills", label: "จดมิเตอร์และบิลค่าน้ำ", shortcut: "Alt+W", Icon: ClipboardList },
       { tab: "water_meters", label: "ทะเบียนมิเตอร์น้ำ", shortcut: "Alt+M", Icon: Droplets },
       { tab: "water_rates", label: "อัตราค่าน้ำและขนาด", shortcut: "Alt+R", Icon: SlidersHorizontal },
+    ],
+  },
+  {
+    id: "shop",
+    label: "กองทุนร้านค้าหมู่บ้าน",
+    items: [
+      { tab: "shop_pos", label: "ขายสินค้า (POS)", shortcut: "F2", Icon: ShoppingCart },
+      { tab: "shop_members", label: "สมาชิกร้านค้าและหุ้น", shortcut: "SHM", Icon: UserCheck },
+      { tab: "shop_products", label: "สินค้าและคลังสินค้า", shortcut: "PRD", Icon: Package },
+      { tab: "shop_coupons", label: "คูปองส่วนลด", shortcut: "CPN", Icon: TicketPercent },
+      { tab: "shop_sales", label: "ประวัติขาย / คืน / เชื่อ", shortcut: "POS", Icon: ReceiptText },
+      { tab: "shop_dividends", label: "ปันผลและเฉลี่ยคืน", shortcut: "DIV", Icon: WalletCards },
+      { tab: "shop_reports", label: "รายงานและกราฟร้านค้า", shortcut: "RPT", Icon: PieChart },
     ],
   },
   {
@@ -103,6 +123,7 @@ export function Sidebar({
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     registry: true,
     water: true,
+    shop: true,
     documents: true,
     system: true,
   });

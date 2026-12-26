@@ -10,6 +10,7 @@ import {
   Save,
   Settings2,
   ShieldAlert,
+  Store,
 } from "lucide-react";
 import type {
   AuditLogDto,
@@ -26,8 +27,9 @@ import { swal } from "../lib/swal";
 import { DataTable, type ColumnDef } from "../components/DataTable";
 import { Spinner } from "../components/Loading";
 import { SyncSettingsPanel } from "../components/settings/SyncSettingsPanel";
+import { ShopSettingsPanel } from "../components/shop/ShopSettingsPanel";
 
-type SettingsSection = "general" | "password" | "sync" | "audit" | "errors" | "backup" | "reset";
+type SettingsSection = "general" | "shop" | "password" | "sync" | "audit" | "errors" | "backup" | "reset";
 
 interface SettingsPageProps {
   user: SessionUser;
@@ -37,6 +39,7 @@ interface SettingsPageProps {
 export function SettingsPage({ user, onSettingsUpdated }: SettingsPageProps) {
   const caps = useCapabilities();
   const canGeneral = hasPermission(user, "settings.general");
+  const canShop = hasPermission(user, "shop.settings");
   const canSync = caps.canManageSync && hasPermission(user, "settings.sync");
   const canAudit = hasPermission(user, "settings.audit");
   const canErrors = caps.isDesktop && canAudit;
@@ -278,6 +281,7 @@ export function SettingsPage({ user, onSettingsUpdated }: SettingsPageProps) {
 
   const navItems: { id: SettingsSection; label: string; show: boolean; danger?: boolean; Icon: typeof Settings2 }[] = [
     { id: "general", label: "ข้อมูลหมู่บ้านและผู้ลงนาม", show: canGeneral, Icon: Settings2 },
+    { id: "shop", label: "ร้านค้าหมู่บ้าน & เครื่องพิมพ์ 58/80mm", show: canShop, Icon: Store },
     { id: "password", label: "เปลี่ยนรหัสผ่านของฉัน", show: true, Icon: KeyRound },
     { id: "sync", label: "Cloud Sync และข้อขัดแย้ง", show: canSync, Icon: Cloud },
     { id: "audit", label: "ประวัติการใช้งาน (Audit Log)", show: canAudit, Icon: FileClock },
@@ -572,6 +576,8 @@ export function SettingsPage({ user, onSettingsUpdated }: SettingsPageProps) {
               />
             </div>
           )}
+
+          {section === "shop" && canShop && <ShopSettingsPanel />}
 
           {section === "reset" && (
             <form onSubmit={handleReset} className="max-w-lg space-y-4">

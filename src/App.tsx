@@ -35,6 +35,13 @@ import { ZonesPage } from "./pages/ZonesPage";
 
 const ReportsPage = lazy(() => import("./pages/ReportsPage"));
 const WaterScanPage = lazy(() => import("./pages/WaterScanPage"));
+const ShopPosPage = lazy(() => import("./pages/ShopPosPage"));
+const ShopMembersPage = lazy(() => import("./pages/ShopMembersPage"));
+const ShopProductsPage = lazy(() => import("./pages/ShopProductsPage"));
+const ShopCouponsPage = lazy(() => import("./pages/ShopCouponsPage"));
+const ShopSalesPage = lazy(() => import("./pages/ShopSalesPage"));
+const ShopDividendsPage = lazy(() => import("./pages/ShopDividendsPage"));
+const ShopReportsPage = lazy(() => import("./pages/ShopReportsPage"));
 
 const SHORTCUT_TABS: Record<string, AppTab> = {
   "1": "dashboard",
@@ -58,6 +65,13 @@ const TAB_LABELS: Record<AppTab, string> = {
   water_meters: "ทะเบียนมิเตอร์น้ำประปา",
   water_rates: "อัตราค่าน้ำและขนาดมิเตอร์",
   water_bills: "จดมิเตอร์และบิลค่าน้ำประปา",
+  shop_pos: "ขายสินค้า (POS ร้านค้าหมู่บ้าน)",
+  shop_members: "สมาชิกร้านค้าและทุนเรือนหุ้น",
+  shop_products: "สินค้า หมวดหมู่ และคลังสินค้า",
+  shop_coupons: "คูปองส่วนลดร้านค้า",
+  shop_sales: "ประวัติขาย / คืนสินค้า / เงินเชื่อ",
+  shop_dividends: "ปันผลและเฉลี่ยคืนร้านค้า",
+  shop_reports: "รายงานและกราฟร้านค้า",
   reports: "รายงานและส่งออก",
   zones: "ข้อมูลคุ้ม / โซน",
   access: "ผู้ใช้และสิทธิ์ (RBAC)",
@@ -270,6 +284,34 @@ export default function App() {
             <WaterRatesPage user={user} />
           ) : activeTab === "water_bills" ? (
             <WaterBillsPage user={user} branding={branding} />
+          ) : activeTab === "shop_pos" ? (
+            <Suspense fallback={<PageLoader label="กำลังโหลดหน้าจอขายสินค้า (POS)..." />}>
+              <ShopPosPage />
+            </Suspense>
+          ) : activeTab === "shop_members" ? (
+            <Suspense fallback={<PageLoader label="กำลังโหลดทะเบียนสมาชิกร้านค้า..." />}>
+              <ShopMembersPage />
+            </Suspense>
+          ) : activeTab === "shop_products" ? (
+            <Suspense fallback={<PageLoader label="กำลังโหลดคลังสินค้า..." />}>
+              <ShopProductsPage />
+            </Suspense>
+          ) : activeTab === "shop_coupons" ? (
+            <Suspense fallback={<PageLoader label="กำลังโหลดคูปองส่วนลด..." />}>
+              <ShopCouponsPage />
+            </Suspense>
+          ) : activeTab === "shop_sales" ? (
+            <Suspense fallback={<PageLoader label="กำลังโหลดประวัติการขาย..." />}>
+              <ShopSalesPage />
+            </Suspense>
+          ) : activeTab === "shop_dividends" ? (
+            <Suspense fallback={<PageLoader label="กำลังโหลดระบบปันผล..." />}>
+              <ShopDividendsPage />
+            </Suspense>
+          ) : activeTab === "shop_reports" ? (
+            <Suspense fallback={<PageLoader label="กำลังโหลดรายงานและกราฟร้านค้า..." />}>
+              <ShopReportsPage />
+            </Suspense>
           ) : activeTab === "reports" ? (
             <Suspense fallback={<PageLoader label="กำลังโหลดรายงานสถิติ..." />}>
               <ReportsPage user={user} />
