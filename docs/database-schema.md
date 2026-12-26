@@ -93,7 +93,9 @@
 - **`shop_settings`**: ตั้งค่าร้านค้า ราคาหุ้น ค่าธรรมเนียมแรกเข้า วันสินค้าค้างนาน และเครื่องพิมพ์ความร้อน 58/80mm + Direct Silent Print
 - **`shop_members`** & **`shop_share_transactions`** (`AppendOnly`): ทะเบียนสมาชิกร้านค้า (ผูก `residents` หรือภายนอก) หุ้น และวงเงินเชื่อ
 - **`shop_categories`**, **`shop_products`** (`unit` | `weight_kg`), & **`shop_stock_movements`** (`AppendOnly`): หมวดหมู่ สินค้า คงคลัง ต้นทุนเฉลี่ยถ่วงน้ำหนัก และแจ้งเตือน 3 กลุ่ม (`out_of_stock` / `low_stock` / `stale_stock`)
-- **`shop_coupons`** & **`shop_coupon_redemptions`** (`AppendOnly`): คูปองลดราคา (บาท/% ขั้นต่ำ วันหมดอายุ จำกัดสิทธิ์รวม/ต่อสมาชิก และ `stackable`)
+- **`shop_coupons`** & **`shop_coupon_redemptions`** (`AppendOnly`): คูปองลดราคา (บาท/% ขั้นต่ำ วันหมดอายุ จำกัดสิทธิ์รวม/ต่อสมาชิก และ `stackable`) รองรับการผูกชุดแคมเปญ (`batch_id`, `batch_name`)
+- **`shop_coupon_batches`** & **`shop_card_templates`** (Phase 28): ประวัติชุดคูปองหลายใบอัตโนมัติ (`sequential` / `random_alnum` / `grouped` / `numeric_random`) และแม่แบบบัตรส่วนลดแบบ Block Builder (`template_json` + `print_config_json` สำหรับพิมพ์ลง A4 แบบ 1/2/3 คอลัมน์)
+- **PostgreSQL Cloud Migrations**: `0006_village_shop.sql` และ `0007_shop_measures_and_coupon_studio.sql`
 - **`shop_sales`** (`StateMachine`: `completed -> voided`), **`shop_sale_items`** (`AppendOnly`): บิลขายหน้าร้าน POS พร้อม snapshot ราคาขาย/ต้นทุน/ส่วนลด
 - **`shop_sale_returns`** & **`shop_sale_return_items`** (`AppendOnly`): การคืนสินค้าบางรายการพร้อมตีกลับสต็อก
 - **`shop_credit_payments`** (`AppendOnly`): การรับชำระหนี้เงินเชื่อสมาชิก (เต็มหรือบางส่วน)

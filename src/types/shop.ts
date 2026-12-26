@@ -133,6 +133,8 @@ export interface ShopCouponDto {
   uuid: string;
   code: string;
   name: string;
+  batch_id?: number | null;
+  batch_name?: string;
   discount_type: "fixed" | "percent";
   discount_value: number;
   max_discount_amount: number | null;
@@ -144,6 +146,38 @@ export interface ShopCouponDto {
   used_count: number;
   stackable: boolean;
   is_active: boolean;
+  updated_at: string;
+}
+
+export interface ShopCouponBatchDto {
+  id: number;
+  uuid: string;
+  batch_name: string;
+  prefix: string;
+  code_pattern: "sequential" | "random_alnum" | "grouped" | "numeric_random" | string;
+  total_generated: number;
+  discount_type: "fixed" | "percent";
+  discount_value: number;
+  min_purchase: number;
+  start_date: string | null;
+  end_date: string | null;
+  created_by: string;
+  created_at: string;
+}
+
+export interface GenerateCouponBatchResult {
+  batch: ShopCouponBatchDto;
+  coupons: ShopCouponDto[];
+}
+
+export interface ShopCardTemplateDto {
+  id: number;
+  uuid: string;
+  name: string;
+  description: string;
+  template_json: string;
+  print_config_json: string;
+  is_default: boolean;
   updated_at: string;
 }
 

@@ -702,13 +702,71 @@ pub fn run_migrations(conn: &Connection) -> AppResult<()> {
         );
         CREATE UNIQUE INDEX IF NOT EXISTS idx_shop_div_payout_unique
             ON shop_dividend_payouts(period_id, member_id);
+
+        -- Phase 28: Coupon Batches & Custom Block Card Templates
+        CREATE TABLE IF NOT EXISTS shop_coupon_batches (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            tenant_id TEXT NOT NULL DEFAULT 'local',
+            origin_device_id TEXT NOT NULL DEFAULT 'LOCAL',
+            batch_name TEXT NOT NULL,
+            prefix TEXT NOT NULL DEFAULT '',
+            code_pattern TEXT NOT NULL,
+            total_generated INTEGER NOT NULL DEFAULT 0,
+            discount_type TEXT NOT NULL CHECK (discount_type IN ('fixed', 'percent')),
+            discount_value REAL NOT NULL,
+            min_purchase REAL NOT NULL DEFAULT 0,
+            start_date TEXT,
+            end_date TEXT,
+            created_by TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS shop_card_templates (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            tenant_id TEXT NOT NULL DEFAULT 'local',
+            origin_device_id TEXT NOT NULL DEFAULT 'LOCAL',
+            version INTEGER NOT NULL DEFAULT 1,
+            name TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            template_json TEXT NOT NULL,
+            print_config_json TEXT NOT NULL,
+            is_default INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
         "#,
     )?;
 
     ensure_pii_columns(conn)?;
     ensure_promptpay_columns(conn)?;
     ensure_shop_measure_columns(conn)?;
+    ensure_shop_coupon_studio_columns(conn)?;
     ensure_default_rows(conn)?;
+    Ok(())
+}
+
+/// Phase 28: Additive migration adding batch_id and batch_name to shop_coupons.
+fn ensure_shop_coupon_studio_columns(conn: &Connection) -> AppResult<()> {
+    let mut stmt = conn.prepare("PRAGMA table_info(shop_coupons)")?;
+    let cols: Vec<String> = stmt
+        .query_map([], |r| r.get::<_, String>(1))?
+        .filter_map(Result::ok)
+        .collect();
+
+    if !cols.iter().any(|c| c == "batch_id") {
+        conn.execute(
+            "ALTER TABLE shop_coupons ADD COLUMN batch_id INTEGER REFERENCES shop_coupon_batches(id)",
+            [],
+        )?;
+    }
+    if !cols.iter().any(|c| c == "batch_name") {
+        conn.execute(
+            "ALTER TABLE shop_coupons ADD COLUMN batch_name TEXT NOT NULL DEFAULT ''",
+            [],
+        )?;
+    }
     Ok(())
 }
 

@@ -1,4 +1,7 @@
+use std::collections::HashSet;
+
 use chrono::NaiveDate;
+use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{CoreError, CoreResult};
@@ -80,6 +83,125 @@ pub fn calculate_measure_from_amount(
         return Err(CoreError::Validation("ราคาต่อหน่วยหลักต้องมากกว่า 0 บาท".into()));
     }
     Ok(round3(amount_baht / price_per_base_unit))
+}
+
+const UNAMBIGUOUS_ALNUM: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const DIGITS_ONLY: &[u8] = b"0123456789";
+
+fn random_chars_from(charset: &[u8], len: usize) -> String {
+    let mut buf = vec![0u8; len];
+    OsRng.fill_bytes(&mut buf);
+    buf.into_iter()
+        .map(|b| charset[(b as usize) % charset.len()] as char)
+        .collect()
+}
+
+/// สร้างชุดรหัสคูปองส่วนลดแบบ Batch หลายใบโดยรับประกันไม่ซ้ำกับรหัสเดิมและภายในชุดเดียวกัน
+/// รองรับ pattern: 'sequential' | 'random_alnum' | 'grouped' | 'numeric_random'
+pub fn generate_coupon_batch_codes(
+    prefix: &str,
+    pattern: &str,
+    count: usize,
+    seq_start: usize,
+    existing_upper: &HashSet<String>,
+) -> CoreResult<Vec<String>> {
+    if count == 0 || count > 500 {
+        return Err(CoreError::Validation(
+            "จำนวนคูปองต่อครั้งต้องอยู่ระหว่าง 1–500 ใบ".into(),
+        ));
+    }
+    let clean_prefix: String = prefix
+        .trim()
+        .to_uppercase()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+        .collect::<String>()
+        .trim_matches('-')
+        .to_string();
+
+    if clean_prefix.len() > 16 {
+        return Err(CoreError::Validation(
+            "Prefix รหัสคูปองต้องยาวไม่เกิน 16 ตัวอักษร (A-Z, 0-9)".into(),
+        ));
+    }
+
+    let format_with_prefix = |body: String| -> String {
+        if clean_prefix.is_empty() {
+            body
+        } else {
+            format!("{clean_prefix}-{body}")
+        }
+    };
+
+    let mut used: HashSet<String> = existing_upper.clone();
+    let mut out = Vec::with_capacity(count);
+
+    match pattern {
+        "sequential" => {
+            if clean_prefix.is_empty() {
+                return Err(CoreError::Validation(
+                    "โหมดรันเลขลำดับต้องระบุ Prefix (เช่น VIP หรือ SALE)".into(),
+                ));
+            }
+            let pad_width = count.max(seq_start + count).to_string().len().max(3);
+            let mut n = seq_start.max(1);
+            while out.len() < count {
+                let candidate = format_with_prefix(format!("{n:0width$}", width = pad_width));
+                n += 1;
+                if used.insert(candidate.clone()) {
+                    out.push(candidate);
+                }
+            }
+        }
+        "random_alnum" => {
+            let mut attempts = 0usize;
+            while out.len() < count {
+                attempts += 1;
+                if attempts > count * 50 {
+                    return Err(CoreError::Internal("ไม่สามารถสุ่มรหัสคูปองที่ไม่ซ้ำได้".into()));
+                }
+                let candidate = format_with_prefix(random_chars_from(UNAMBIGUOUS_ALNUM, 6));
+                if used.insert(candidate.clone()) {
+                    out.push(candidate);
+                }
+            }
+        }
+        "grouped" => {
+            let mut attempts = 0usize;
+            while out.len() < count {
+                attempts += 1;
+                if attempts > count * 50 {
+                    return Err(CoreError::Internal("ไม่สามารถสุ่มรหัสคูปองที่ไม่ซ้ำได้".into()));
+                }
+                let g1 = random_chars_from(UNAMBIGUOUS_ALNUM, 4);
+                let g2 = random_chars_from(UNAMBIGUOUS_ALNUM, 4);
+                let candidate = format_with_prefix(format!("{g1}-{g2}"));
+                if used.insert(candidate.clone()) {
+                    out.push(candidate);
+                }
+            }
+        }
+        "numeric_random" => {
+            let mut attempts = 0usize;
+            while out.len() < count {
+                attempts += 1;
+                if attempts > count * 50 {
+                    return Err(CoreError::Internal("ไม่สามารถสุ่มรหัสตัวเลขที่ไม่ซ้ำได้".into()));
+                }
+                let candidate = format_with_prefix(random_chars_from(DIGITS_ONLY, 8));
+                if used.insert(candidate.clone()) {
+                    out.push(candidate);
+                }
+            }
+        }
+        other => {
+            return Err(CoreError::Validation(format!(
+                "รูปแบบการสร้างรหัสคูปองไม่ถูกต้อง: {other}"
+            )))
+        }
+    }
+
+    Ok(out)
 }
 
 /// คำนวณต้นทุนเฉลี่ยถ่วงน้ำหนัก (Moving Weighted Average Cost) เมื่อรับสินค้าเข้าสต็อก
@@ -496,5 +618,25 @@ mod tests {
         assert_eq!(rows[0].share_dividend_amount, 50.0);
         assert_eq!(rows[0].patronage_refund_amount, 150.0);
         assert_eq!(rows[0].total_payout, 200.0);
+    }
+
+    #[test]
+    fn coupon_batch_code_generator_modes_work() {
+        let mut existing = HashSet::new();
+        existing.insert("VIP-001".to_string());
+        let seq = generate_coupon_batch_codes("vip", "sequential", 3, 1, &existing).unwrap();
+        assert_eq!(seq, vec!["VIP-002", "VIP-003", "VIP-004"]);
+
+        let rnd = generate_coupon_batch_codes("SALE", "random_alnum", 10, 1, &existing).unwrap();
+        assert_eq!(rnd.len(), 10);
+        assert!(rnd.iter().all(|c| c.starts_with("SALE-") && c.len() == 11));
+
+        let grp = generate_coupon_batch_codes("NY", "grouped", 5, 1, &existing).unwrap();
+        assert_eq!(grp.len(), 5);
+        assert!(grp.iter().all(|c| c.starts_with("NY-") && c.len() == 12));
+
+        let num = generate_coupon_batch_codes("", "numeric_random", 5, 1, &existing).unwrap();
+        assert_eq!(num.len(), 5);
+        assert!(num.iter().all(|c| c.len() == 8 && c.chars().all(|ch| ch.is_ascii_digit())));
     }
 }

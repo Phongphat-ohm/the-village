@@ -1,7 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   CouponValidationResult,
+  GenerateCouponBatchResult,
+  ShopCardTemplateDto,
   ShopCategoryDto,
+  ShopCouponBatchDto,
   ShopCouponDto,
   ShopCreditPaymentDto,
   ShopDividendPeriodDto,
@@ -139,6 +142,36 @@ export const shopApi = {
   }) => invoke<ShopCouponDto>("save_shop_coupon", { input }),
   toggleCouponActive: (id: number) =>
     invoke<boolean>("toggle_shop_coupon_active", { id }),
+  generateCouponBatch: (input: {
+    batch_name: string;
+    prefix: string;
+    code_pattern: "sequential" | "random_alnum" | "grouped" | "numeric_random";
+    count: number;
+    seq_start?: number;
+    discount_type: "fixed" | "percent";
+    discount_value: number;
+    max_discount_amount?: number | null;
+    min_purchase: number;
+    start_date?: string | null;
+    end_date?: string | null;
+    max_uses_per_coupon?: number | null;
+    max_uses_per_member?: number | null;
+    stackable: boolean;
+  }) => invoke<GenerateCouponBatchResult>("generate_shop_coupon_batch", { input }),
+  listCouponBatches: () =>
+    invoke<ShopCouponBatchDto[]>("list_shop_coupon_batches"),
+  listCardTemplates: () =>
+    invoke<ShopCardTemplateDto[]>("list_shop_card_templates"),
+  saveCardTemplate: (input: {
+    id?: number | null;
+    name: string;
+    description?: string;
+    template_json: string;
+    print_config_json: string;
+    is_default?: boolean;
+  }) => invoke<ShopCardTemplateDto>("save_shop_card_template", { input }),
+  deleteCardTemplate: (id: number) =>
+    invoke<void>("delete_shop_card_template", { id }),
   validateCoupon: (
     code: string,
     eligibleAmount: number,
