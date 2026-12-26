@@ -18,6 +18,8 @@ import {
 import { buildExactQrNode } from "./pdfQr";
 import { renderRubberStampDataUrlAsync } from "./pdfStamp";
 import { buildPromptPayEmvPayload } from "./promptpay";
+import { isTauriRuntime } from "./transport/runtime";
+import { isPublicHttpsUrl } from "./waterScanClient";
 
 export type WaterBatchPaperLayout = "a4_two_up" | "a5_landscape";
 
@@ -91,7 +93,11 @@ async function buildFixedWaterBillNodes(
       ? "ใบแจ้งหนี้ / ใบเสร็จค่าน้ำ (ยกเลิก)"
       : "ใบแจ้งหนี้ค่าน้ำประปา";
 
-  const cleanBase = publicBaseUrl?.trim().replace(/\/$/, "") || "";
+  const autoOrigin =
+    !isTauriRuntime() && typeof window !== "undefined" && isPublicHttpsUrl(window.location.origin)
+      ? window.location.origin
+      : "";
+  const cleanBase = (publicBaseUrl?.trim() || autoOrigin).replace(/\/$/, "");
   const billQrPayload = cleanBase
     ? `${cleanBase}/scan?b=${encodeURIComponent(bill.bill_no)}`
     : `WATER|${bill.bill_no}|${bill.meter_code}|${bill.billing_period}|${bill.total_amount.toFixed(2)}|${bill.status}`;

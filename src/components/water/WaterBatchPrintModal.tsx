@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CheckSquare, Printer, Search, Square } from "lucide-react";
 import type { PublicBranding, WaterBillDto, ZoneDto } from "../../types/models";
+import { api } from "../../lib/api";
 import { formatCurrency, formatThaiBillingPeriod } from "../../lib/format";
 import {
   buildWaterReceiptBatchPdfBytes,
@@ -136,7 +137,25 @@ export function WaterBatchPrintModal({
   }, [selectionMode, billingPeriod, billsToPrint.length, zoneName]);
 
   const generateBytes = useCallback(async () => {
-    return buildWaterReceiptBatchPdfBytes(billsToPrint, branding, { layout });
+    let effectiveBranding = branding;
+    if (!effectiveBranding?.promptpay_id?.trim()) {
+      try {
+        const s = await api.getSettings();
+        effectiveBranding = {
+          village_name: effectiveBranding?.village_name || s.village_name,
+          moo_no: effectiveBranding?.moo_no || s.moo_no,
+          subdistrict: effectiveBranding?.subdistrict || s.subdistrict,
+          district: effectiveBranding?.district || s.district,
+          province: effectiveBranding?.province || s.province,
+          promptpay_id: s.promptpay_id ?? "",
+          promptpay_account_name:
+            effectiveBranding?.promptpay_account_name || s.promptpay_account_name || "",
+        };
+      } catch {
+        // fallback to existing branding if user cannot read settings
+      }
+    }
+    return buildWaterReceiptBatchPdfBytes(billsToPrint, effectiveBranding, { layout });
   }, [billsToPrint, branding, layout]);
 
   return (

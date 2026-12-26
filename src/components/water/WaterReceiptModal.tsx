@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { RotateCcw, Stamp } from "lucide-react";
 import { PdfDocumentModal } from "../certificates/PdfDocumentModal";
+import { api } from "../../lib/api";
 import {
   buildWaterPaidStampOnlyPdfBytes,
   buildWaterReceiptPdfBytes,
@@ -65,7 +66,25 @@ export function WaterReceiptModal({ open, onClose, bill, branding }: Props) {
         includeReceiverLine: offset.includeReceiver,
       });
     }
-    return buildWaterReceiptPdfBytes(bill, branding);
+    let effectiveBranding = branding;
+    if (!effectiveBranding?.promptpay_id?.trim()) {
+      try {
+        const s = await api.getSettings();
+        effectiveBranding = {
+          village_name: effectiveBranding?.village_name || s.village_name,
+          moo_no: effectiveBranding?.moo_no || s.moo_no,
+          subdistrict: effectiveBranding?.subdistrict || s.subdistrict,
+          district: effectiveBranding?.district || s.district,
+          province: effectiveBranding?.province || s.province,
+          promptpay_id: s.promptpay_id ?? "",
+          promptpay_account_name:
+            effectiveBranding?.promptpay_account_name || s.promptpay_account_name || "",
+        };
+      } catch {
+        // fallback to existing branding if user cannot read settings
+      }
+    }
+    return buildWaterReceiptPdfBytes(bill, effectiveBranding);
   }, [bill, branding, effectiveMode, offset]);
 
   const toolbarSlot = isPaid ? (
