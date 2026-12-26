@@ -1,7 +1,90 @@
 import * as XLSX from "xlsx";
-import type { ShopDividendPeriodDto, ShopReportSummary, ShopSaleDto } from "../types/shop";
+import type {
+  ShopDividendPeriodDto,
+  ShopMemberDto,
+  ShopReportSummary,
+  ShopSaleDto,
+  ShopShareTxDto,
+} from "../types/shop";
+import { api } from "./api";
+import { todayIsoDate } from "./format";
+import { isTauriRuntime } from "./transport/runtime";
+import { swal } from "./swal";
 
-export function exportShopSalesExcel(sales: ShopSaleDto[], filename = "shop_sales_report.xlsx") {
+async function saveShopWorkbook(wb: XLSX.WorkBook, baseFilename: string): Promise<string | null> {
+  const filename = `${baseFilename}_${todayIsoDate()}.xlsx`;
+  const bytes = new Uint8Array(XLSX.write(wb, { type: "array", bookType: "xlsx" }));
+
+  if (isTauriRuntime()) {
+    const savedPath = await api.saveExportFile(filename, bytes);
+    const openNow = await swal.confirm({
+      title: "ส่งออกไฟล์ Excel สำเร็จ",
+      text: `บันทึกไฟล์ไว้ที่: ${savedPath}`,
+      confirmText: "เปิดไฟล์ทันที",
+      cancelText: "ปิด",
+    });
+    if (openNow) {
+      await api.openFileInOs(savedPath).catch((err) => {
+        swal.toastError(`ไม่สามารถเปิดไฟล์ได้: ${String(err)}`);
+      });
+    }
+    return savedPath;
+  }
+
+  const blob = new Blob([bytes.buffer as ArrayBuffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  swal.toastSuccess(`ดาวน์โหลด ${filename} เรียบร้อยแล้ว`);
+  return null;
+}
+
+export async function exportShopMembersExcel(members: ShopMemberDto[]) {
+  const rows = members.map((m) => ({
+    รหัสสมาชิก: m.member_code,
+    ประเภท: m.resident_id ? "ลูกบ้านในทะเบียน" : "สมาชิกภายนอก",
+    รหัสประชากร: m.resident_code ?? "-",
+    "ชื่อ-นามสกุล": m.full_name,
+    บ้านเลขที่: m.house_no ?? "-",
+    คุ้ม: m.zone_name ?? "-",
+    เบอร์โทร: m.phone || "-",
+    วันที่สมัคร: m.joined_date,
+    ค่าสมัครแรกเข้า: m.registration_fee_paid,
+    จำนวนหุ้น: m.share_units,
+    "ทุนเรือนหุ้น (บาท)": m.share_capital,
+    "วงเงินเชื่อ (บาท)": m.credit_limit,
+    "เงินเชื่อคงค้าง (บาท)": m.credit_balance,
+    สถานะ: m.status === "active" ? "ปกติ" : m.status === "inactive" ? "พักใช้งาน" : "ลาออก",
+    หมายเหตุ: m.note || "",
+  }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), "ทะเบียนสมาชิกและหุ้น");
+  return saveShopWorkbook(wb, "shop_members_shares");
+}
+
+export async function exportShopShareTxExcel(transactions: ShopShareTxDto[]) {
+  const rows = transactions.map((t) => ({
+    เลขที่เอกสาร: t.tx_no,
+    วันที่: t.tx_date,
+    "ชื่อ-นามสกุลสมาชิก": t.member_name_snapshot,
+    ประเภทรายการ: t.tx_type === "buy" ? "ซื้อหุ้นเพิ่ม" : "ถอนหุ้น",
+    จำนวนหุ้น: t.units,
+    "ราคาต่อหุ้น (บาท)": t.price_per_unit,
+    "มูลค่ารวม (บาท)": t.amount,
+    ผู้บันทึก: t.recorded_by,
+    หมายเหตุ: t.note || "",
+  }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), "ประวัติซื้อถอนหุ้น");
+  return saveShopWorkbook(wb, "shop_share_transactions");
+}
+
+export async function exportShopSalesExcel(sales: ShopSaleDto[], baseFilename = "shop_sales_report") {
   const rows = sales.map((s) => ({
     เลขที่ใบเสร็จ: s.receipt_no,
     วันที่: s.sale_date,
@@ -20,14 +103,13 @@ export function exportShopSalesExcel(sales: ShopSaleDto[], filename = "shop_sale
     พนักงานขาย: s.cashier_username,
   }));
   const wb = XLSX.utils.book_new();
-  const ws = XLSX.utils.json_to_sheet(rows);
-  XLSX.utils.book_append_sheet(wb, ws, "ประวัติการขาย");
-  XLSX.writeFile(wb, filename);
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), "ประวัติการขาย");
+  return saveShopWorkbook(wb, baseFilename);
 }
 
-export function exportShopReportExcel(
+export async function exportShopReportExcel(
   summary: ShopReportSummary,
-  filename = "shop_analytics_report.xlsx"
+  baseFilename = "shop_analytics_report"
 ) {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(
@@ -67,10 +149,10 @@ export function exportShopReportExcel(
     ),
     "ตามหมวดหมู่"
   );
-  XLSX.writeFile(wb, filename);
+  return saveShopWorkbook(wb, baseFilename);
 }
 
-export function exportShopDividendExcel(period: ShopDividendPeriodDto) {
+export async function exportShopDividendExcel(period: ShopDividendPeriodDto) {
   const rows = period.payouts.map((p) => ({
     รหัสสมาชิก: p.member_code_snapshot,
     ชื่อสมาชิก: p.member_name_snapshot,
@@ -84,5 +166,5 @@ export function exportShopDividendExcel(period: ShopDividendPeriodDto) {
   }));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), `ปันผล_${period.fiscal_year_be}`);
-  XLSX.writeFile(wb, `shop_dividend_${period.fiscal_year_be}.xlsx`);
+  return saveShopWorkbook(wb, `shop_dividend_${period.fiscal_year_be}`);
 }

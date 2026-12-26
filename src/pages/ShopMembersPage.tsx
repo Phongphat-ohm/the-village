@@ -1,21 +1,37 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Coins, CreditCard, Edit3, Home, Phone, Plus, UserCheck, UserPlus, Users } from "lucide-react";
-import type { ShopMemberDto, ShopResidentCandidateDto, ShopSettings } from "../types/shop";
+import { Coins, CreditCard, Edit3, FileSpreadsheet, FileText, Home, Phone, Plus, Printer, UserCheck, UserPlus, Users } from "lucide-react";
+import type { ShopMemberDto, ShopResidentCandidateDto, ShopSettings, ShopShareTxDto } from "../types/shop";
 import { shopApi } from "../lib/shopApi";
 import { formatBaht } from "../lib/pdfShopReceipt";
+import { exportShopMembersExcel, exportShopShareTxExcel } from "../lib/exportShopExcel";
+import {
+  generateShopMembersPdfBytes,
+  generateShopShareReceiptPdfBytes,
+  generateShopShareTxPdfBytes,
+} from "../lib/pdfShopMembers";
 import { formatThaiDate } from "../lib/format";
 import { swal } from "../lib/swal";
 import { Autocomplete, type AutocompleteOption } from "../components/Autocomplete";
+import { PdfDocumentModal } from "../components/certificates/PdfDocumentModal";
 import { DataTable } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 import { ShopModalFooter } from "../components/shop/ShopModalFooter";
 
 export default function ShopMembersPage() {
+  const [subTab, setSubTab] = useState<"members" | "shares">("members");
   const [members, setMembers] = useState<ShopMemberDto[]>([]);
+  const [shareTxs, setShareTxs] = useState<ShopShareTxDto[]>([]);
   const [candidates, setCandidates] = useState<ShopResidentCandidateDto[]>([]);
   const [settings, setSettings] = useState<ShopSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  const [pdfPreview, setPdfPreview] = useState<{
+    title: string;
+    subtitle: string;
+    filename: string;
+    generateBytes: () => Promise<Uint8Array>;
+  } | null>(null);
 
   const [memberModalOpen, setMemberModalOpen] = useState(false);
   const [editing, setEditing] = useState<ShopMemberDto | null>(null);
@@ -50,8 +66,13 @@ export default function ShopMembersPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [m, s] = await Promise.all([shopApi.listMembers(), shopApi.getSettings()]);
+      const [m, txs, s] = await Promise.all([
+        shopApi.listMembers(),
+        shopApi.listShareTransactions(),
+        shopApi.getSettings(),
+      ]);
       setMembers(m);
+      setShareTxs(txs);
       setSettings(s);
     } catch (e) {
       swal.alertError("เกิดข้อผิดพลาด", String(e));
@@ -179,11 +200,21 @@ export default function ShopMembersPage() {
     }
   };
 
+  const openShareReceiptPdf = (tx: ShopShareTxDto) => {
+    if (!settings) return;
+    setPdfPreview({
+      title: tx.tx_type === "buy" ? `ใบเสร็จรับเงินค่าหุ้น ${tx.tx_no}` : `ใบสำคัญจ่ายคืนค่าหุ้น ${tx.tx_no}`,
+      subtitle: `${tx.member_name_snapshot} • ${tx.units} หุ้น (${formatBaht(tx.amount)} บาท)`,
+      filename: `share_receipt_${tx.tx_no}.pdf`,
+      generateBytes: () => generateShopShareReceiptPdfBytes(tx, settings),
+    });
+  };
+
   const handleShareSubmit = async () => {
     if (!shareModal) return;
     setSaving(true);
     try {
-      await shopApi.recordShareTx({
+      const createdTx = await shopApi.recordShareTx({
         member_id: shareModal.id,
         tx_type: shareForm.tx_type,
         units: Number(shareForm.units) || 0,
@@ -192,6 +223,7 @@ export default function ShopMembersPage() {
       swal.toastSuccess("บันทึกรายการหุ้นเรียบร้อยแล้ว");
       setShareModal(null);
       await load();
+      openShareReceiptPdf(createdTx);
     } catch (e) {
       swal.alertError("เกิดข้อผิดพลาด", String(e));
     } finally {
@@ -241,13 +273,70 @@ export default function ShopMembersPage() {
             บาท
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={!settings}
+            onClick={() => {
+              if (!settings) return;
+              if (subTab === "members") {
+                setPdfPreview({
+                  title: "ทะเบียนสมาชิกร้านค้าและทุนเรือนหุ้น (PDF)",
+                  subtitle: `${settings.shop_name} • ${members.length} ราย`,
+                  filename: "shop_members_shares.pdf",
+                  generateBytes: () => generateShopMembersPdfBytes(members, settings),
+                });
+              } else {
+                setPdfPreview({
+                  title: "รายงานประวัติซื้อ-ถอนหุ้น (PDF)",
+                  subtitle: `${settings.shop_name} • ${shareTxs.length} รายการ`,
+                  filename: "shop_share_transactions.pdf",
+                  generateBytes: () => generateShopShareTxPdfBytes(shareTxs, settings),
+                });
+              }
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2 text-sm font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
+          >
+            <FileText className="h-4 w-4" />
+            พิมพ์ / บันทึก PDF
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              subTab === "members"
+                ? exportShopMembersExcel(members).catch((e) => swal.alertError("ส่งออกไม่สำเร็จ", String(e)))
+                : exportShopShareTxExcel(shareTxs).catch((e) => swal.alertError("ส่งออกไม่สำเร็จ", String(e)))
+            }
+            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-100"
+          >
+            <FileSpreadsheet className="h-4 w-4" />
+            ส่งออก Excel
+          </button>
+          <button
+            type="button"
+            onClick={openCreate}
+            className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800"
+          >
+            <Plus className="h-4 w-4" />
+            สมัครสมาชิกใหม่
+          </button>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2 border-b border-slate-200">
         <button
           type="button"
-          onClick={openCreate}
-          className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800"
+          onClick={() => setSubTab("members")}
+          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${subTab === "members" ? "border-blue-700 text-blue-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
         >
-          <Plus className="h-4 w-4" />
-          สมัครสมาชิกใหม่
+          ทะเบียนสมาชิกและหุ้น ({members.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab("shares")}
+          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${subTab === "shares" ? "border-blue-700 text-blue-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
+        >
+          ประวัติซื้อ-ถอนหุ้น ({shareTxs.length})
         </button>
       </div>
 
@@ -276,6 +365,7 @@ export default function ShopMembersPage() {
         </div>
       </div>
 
+      {subTab === "members" ? (
       <DataTable<ShopMemberDto>
         data={members}
         loading={loading}
@@ -421,6 +511,81 @@ export default function ShopMembersPage() {
           },
         ]}
       />
+      ) : (
+        <DataTable<ShopShareTxDto>
+          data={shareTxs}
+          loading={loading}
+          rowKey={(r) => String(r.id)}
+          searchPlaceholder="ค้นหาเลขที่เอกสาร, ชื่อสมาชิก, หมายเหตุ..."
+          emptyText="ยังไม่มีประวัติการซื้อ-ถอนหุ้น"
+          columns={[
+            {
+              key: "tx_no",
+              header: "เลขที่เอกสาร",
+              sortValue: (r) => r.tx_no,
+              searchValue: (r) => r.tx_no,
+              render: (r) => <span className="font-mono-num font-bold text-blue-700">{r.tx_no}</span>,
+            },
+            {
+              key: "date",
+              header: "วันที่",
+              sortValue: (r) => r.tx_date,
+              render: (r) => <span className="font-mono-num text-xs">{formatThaiDate(r.tx_date)}</span>,
+            },
+            {
+              key: "member",
+              header: "สมาชิก",
+              searchValue: (r) => `${r.member_name_snapshot} ${r.note}`,
+              render: (r) => (
+                <div>
+                  <div className="font-medium text-slate-900">{r.member_name_snapshot}</div>
+                  {r.note && <div className="text-xs text-slate-500">{r.note}</div>}
+                </div>
+              ),
+            },
+            {
+              key: "type",
+              header: "ประเภท",
+              render: (r) => (
+                <span
+                  className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
+                    r.tx_type === "buy" ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"
+                  }`}
+                >
+                  {r.tx_type === "buy" ? "ซื้อหุ้นเพิ่ม" : "ถอนหุ้น"}
+                </span>
+              ),
+            },
+            {
+              key: "units",
+              header: "จำนวนหุ้น",
+              align: "right",
+              render: (r) => <span className="font-mono-num font-semibold">{r.units.toLocaleString("th-TH")} หุ้น</span>,
+            },
+            {
+              key: "amount",
+              header: "มูลค่า (บาท)",
+              align: "right",
+              render: (r) => <span className="font-mono-num font-bold text-slate-900">{formatBaht(r.amount)}</span>,
+            },
+            {
+              key: "receipt",
+              header: "ใบสำคัญหุ้น",
+              align: "right",
+              render: (r) => (
+                <button
+                  type="button"
+                  onClick={() => openShareReceiptPdf(r)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  พิมพ์ใบเสร็จ
+                </button>
+              ),
+            },
+          ]}
+        />
+      )}
 
       <Modal
         open={memberModalOpen}
@@ -732,6 +897,14 @@ export default function ShopMembersPage() {
           </div>
         </div>
       </Modal>
+      <PdfDocumentModal
+        open={!!pdfPreview}
+        title={pdfPreview?.title ?? ""}
+        subtitle={pdfPreview?.subtitle}
+        filename={pdfPreview?.filename ?? "document.pdf"}
+        generateBytes={pdfPreview?.generateBytes ?? (async () => new Uint8Array())}
+        onClose={() => setPdfPreview(null)}
+      />
     </div>
   );
 }

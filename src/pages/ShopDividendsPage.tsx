@@ -3,10 +3,11 @@ import { CheckCircle2, FileSpreadsheet, FileText, Plus, WalletCards } from "luci
 import type { ShopDividendPeriodDto, ShopDividendPayoutDto, ShopSettings } from "../types/shop";
 import { shopApi } from "../lib/shopApi";
 import { formatBaht } from "../lib/pdfShopReceipt";
-import { exportShopDividendPdf } from "../lib/pdfShopDividend";
+import { generateShopDividendPdfBytes } from "../lib/pdfShopDividend";
 import { exportShopDividendExcel } from "../lib/exportShopExcel";
 import { formatThaiDate } from "../lib/format";
 import { swal } from "../lib/swal";
+import { PdfDocumentModal } from "../components/certificates/PdfDocumentModal";
 import { DataTable } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 import { ShopModalFooter } from "../components/shop/ShopModalFooter";
@@ -19,6 +20,7 @@ export default function ShopDividendsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const [pdfOpen, setPdfOpen] = useState(false);
 
   const curYear = new Date().getFullYear();
   const [form, setForm] = useState({
@@ -107,13 +109,39 @@ export default function ShopDividendsPage() {
           </h1>
           <p className="text-sm text-slate-500">คำนวณรายปีบัญชี สถานะ ร่าง → อนุมัติ → จ่ายรายคน พร้อมพิมพ์ทะเบียนเซ็นรับเงิน A4</p>
         </div>
-        <button
-          type="button"
-          onClick={() => setModalOpen(true)}
-          className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800"
-        >
-          <Plus className="h-4 w-4" /> สร้าง / คำนวณรอบปันผล
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {selected && settings && (
+            <button
+              type="button"
+              onClick={() => setPdfOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2 text-sm font-semibold text-red-700 hover:bg-red-100"
+            >
+              <FileText className="h-4 w-4" />
+              พิมพ์ทะเบียนเซ็นรับ (PDF)
+            </button>
+          )}
+          {selected && (
+            <button
+              type="button"
+              onClick={() =>
+                exportShopDividendExcel(selected).catch((e) =>
+                  swal.alertError("ส่งออก Excel ไม่สำเร็จ", String(e))
+                )
+              }
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-100"
+            >
+              <FileSpreadsheet className="h-4 w-4" />
+              ส่งออก Excel
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setModalOpen(true)}
+            className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800"
+          >
+            <Plus className="h-4 w-4" /> สร้าง / คำนวณรอบปันผล
+          </button>
+        </div>
       </div>
 
       {periods.length > 0 && (
@@ -150,18 +178,20 @@ export default function ShopDividendsPage() {
               <div className="text-xs text-slate-500">{formatThaiDate(selected.start_date)} – {formatThaiDate(selected.end_date)}</div>
               <div className="flex flex-wrap gap-1.5">
                 {selected.status === "draft" && (
-                  <button type="button" onClick={handleApprove} className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700">
-                    <CheckCircle2 className="h-3.5 w-3.5" /> อนุมัติงวด
+                  <button type="button" onClick={handleApprove} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">
+                    <CheckCircle2 className="h-3.5 w-3.5" /> อนุมัติงวดปันผล
                   </button>
                 )}
-                {settings && (
-                  <button type="button" onClick={() => exportShopDividendPdf(selected, settings)} className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
-                    <FileText className="h-3.5 w-3.5 text-red-600" /> PDF เซ็นรับ
-                  </button>
+                {selected.status === "approved" && (
+                  <span className="inline-flex items-center rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">
+                    อนุมัติแล้ว • พร้อมจ่ายรายคน
+                  </span>
                 )}
-                <button type="button" onClick={() => exportShopDividendExcel(selected)} className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
-                  <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700" /> Excel
-                </button>
+                {selected.status === "completed" && (
+                  <span className="inline-flex items-center rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                    จ่ายครบทุกคนแล้ว
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -217,6 +247,16 @@ export default function ShopDividendsPage() {
           </div>
         </div>
       </Modal>
+      {selected && settings && (
+        <PdfDocumentModal
+          open={pdfOpen}
+          title={`ทะเบียนจ่ายเงินปันผลและเฉลี่ยคืน ปี พ.ศ. ${selected.fiscal_year_be}`}
+          subtitle={`${settings.shop_name} • ${selected.payouts.length} ราย • รวม ${formatBaht(selected.grand_total_payout)} บาท`}
+          filename={`shop_dividend_${selected.fiscal_year_be}.pdf`}
+          generateBytes={() => generateShopDividendPdfBytes(selected, settings)}
+          onClose={() => setPdfOpen(false)}
+        />
+      )}
     </div>
   );
 }
