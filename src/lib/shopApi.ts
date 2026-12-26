@@ -1,0 +1,220 @@
+import { invoke } from "@tauri-apps/api/core";
+import type {
+  CouponValidationResult,
+  ShopCategoryDto,
+  ShopCouponDto,
+  ShopCreditPaymentDto,
+  ShopDividendPeriodDto,
+  ShopMemberDto,
+  ShopProductDto,
+  ShopReportSummary,
+  ShopSaleDto,
+  ShopSaleReturnDto,
+  ShopSettings,
+  ShopShareTxDto,
+  ShopStockAlertsSummary,
+  ShopStockMovementDto,
+} from "../types/shop";
+
+export const shopApi = {
+  // Settings & Thermal Printer
+  getSettings: () => invoke<ShopSettings>("get_shop_settings"),
+  updateSettings: (input: Omit<ShopSettings, "updated_at">) =>
+    invoke<ShopSettings>("update_shop_settings", { input }),
+  listSystemPrinters: () => invoke<string[]>("list_system_printers"),
+  printThermalReceiptSilent: (
+    printerName: string,
+    textContent: string,
+    paperWidth: "58mm" | "80mm",
+    copies = 1
+  ) =>
+    invoke<void>("print_thermal_receipt_silent", {
+      printerName,
+      textContent,
+      paperWidth,
+      copies,
+    }),
+
+  // Members & Shares
+  listMembers: () => invoke<ShopMemberDto[]>("list_shop_members"),
+  createMember: (input: {
+    resident_id: number | null;
+    full_name: string;
+    phone?: string;
+    address_note?: string;
+    joined_date?: string;
+    registration_fee_paid?: number;
+    initial_share_units?: number;
+    credit_limit?: number;
+    note?: string;
+  }) => invoke<ShopMemberDto>("create_shop_member", { input }),
+  updateMember: (input: {
+    id: number;
+    full_name: string;
+    phone?: string;
+    address_note?: string;
+    credit_limit: number;
+    status: "active" | "inactive" | "resigned";
+    note?: string;
+  }) => invoke<ShopMemberDto>("update_shop_member", { input }),
+  recordShareTx: (input: {
+    member_id: number;
+    tx_type: "buy" | "withdraw";
+    units: number;
+    tx_date?: string;
+    note?: string;
+  }) => invoke<ShopShareTxDto>("record_shop_share_tx", { input }),
+  listShareTransactions: (memberId?: number | null) =>
+    invoke<ShopShareTxDto[]>("list_shop_share_transactions", {
+      memberId: memberId ?? null,
+    }),
+
+  // Categories, Products & Inventory
+  listCategories: () => invoke<ShopCategoryDto[]>("list_shop_categories"),
+  saveCategory: (input: {
+    id?: number | null;
+    code: string;
+    name: string;
+    description?: string;
+  }) => invoke<ShopCategoryDto>("save_shop_category", { input }),
+  toggleCategoryActive: (id: number) =>
+    invoke<boolean>("toggle_shop_category_active", { id }),
+
+  listProducts: (includeInactive = true) =>
+    invoke<ShopProductDto[]>("list_shop_products", { includeInactive }),
+  lookupProductByBarcode: (code: string) =>
+    invoke<ShopProductDto | null>("lookup_shop_product_by_barcode", { code }),
+  saveProduct: (input: {
+    id?: number | null;
+    barcode?: string | null;
+    name: string;
+    category_id: number;
+    sale_mode: "unit" | "weight_kg";
+    unit_name: string;
+    cost_price: number;
+    sale_price: number;
+    initial_stock?: number;
+    min_stock: number;
+    stale_days_override?: number | null;
+  }) => invoke<ShopProductDto>("save_shop_product", { input }),
+  toggleProductActive: (id: number) =>
+    invoke<boolean>("toggle_shop_product_active", { id }),
+
+  recordStockMovement: (input: {
+    product_id: number;
+    movement_type: "stock_in" | "adjust_in" | "adjust_out" | "damage";
+    qty: number;
+    unit_cost?: number | null;
+    note?: string;
+  }) => invoke<ShopStockMovementDto>("record_shop_stock_movement", { input }),
+  listStockMovements: (productId?: number | null) =>
+    invoke<ShopStockMovementDto[]>("list_shop_stock_movements", {
+      productId: productId ?? null,
+    }),
+  getStockAlerts: () => invoke<ShopStockAlertsSummary>("get_shop_stock_alerts"),
+
+  // Coupons
+  listCoupons: () => invoke<ShopCouponDto[]>("list_shop_coupons"),
+  saveCoupon: (input: {
+    id?: number | null;
+    code: string;
+    name: string;
+    discount_type: "fixed" | "percent";
+    discount_value: number;
+    max_discount_amount?: number | null;
+    min_purchase: number;
+    start_date?: string | null;
+    end_date?: string | null;
+    max_uses?: number | null;
+    max_uses_per_member?: number | null;
+    stackable: boolean;
+  }) => invoke<ShopCouponDto>("save_shop_coupon", { input }),
+  toggleCouponActive: (id: number) =>
+    invoke<boolean>("toggle_shop_coupon_active", { id }),
+  validateCoupon: (
+    code: string,
+    eligibleAmount: number,
+    memberId: number | null,
+    hasOtherDiscount: boolean
+  ) =>
+    invoke<CouponValidationResult>("validate_shop_coupon", {
+      code,
+      eligibleAmount,
+      memberId,
+      hasOtherDiscount,
+    }),
+
+  // POS Checkout
+  checkoutSale: (input: {
+    member_id: number | null;
+    items: Array<{
+      product_id: number;
+      qty: number;
+      discount_type: "none" | "fixed" | "percent";
+      discount_value: number;
+    }>;
+    bill_discount_type: "none" | "fixed" | "percent";
+    bill_discount_value: number;
+    coupon_code: string | null;
+    payment_method: "cash" | "transfer" | "credit";
+    paid_amount: number;
+    transfer_ref?: string;
+    note?: string;
+  }) => invoke<ShopSaleDto>("checkout_shop_sale", { input }),
+
+  // Sales History, Void, Partial Return & Credit Collection
+  listSales: (startDate?: string, endDate?: string) =>
+    invoke<ShopSaleDto[]>("list_shop_sales", {
+      startDate: startDate ?? null,
+      endDate: endDate ?? null,
+    }),
+  voidSale: (saleId: number, reason: string) =>
+    invoke<ShopSaleDto>("void_shop_sale", { saleId, reason }),
+  createSaleReturn: (input: {
+    sale_id: number;
+    reason: string;
+    refund_method: "cash" | "transfer" | "credit_deduct";
+    items: Array<{ sale_item_id: number; qty: number }>;
+  }) => invoke<ShopSaleReturnDto>("create_shop_sale_return", { input }),
+  listSaleReturns: () => invoke<ShopSaleReturnDto[]>("list_shop_sale_returns"),
+  collectCreditPayment: (input: {
+    member_id: number;
+    amount: number;
+    payment_method: "cash" | "transfer";
+    transfer_ref?: string;
+    note?: string;
+  }) => invoke<ShopCreditPaymentDto>("collect_shop_credit_payment", { input }),
+  listCreditPayments: (memberId?: number | null) =>
+    invoke<ShopCreditPaymentDto[]>("list_shop_credit_payments", {
+      memberId: memberId ?? null,
+    }),
+
+  // Dividends
+  listDividendPeriods: () =>
+    invoke<ShopDividendPeriodDto[]>("list_shop_dividend_periods"),
+  createOrRecalculateDividend: (input: {
+    fiscal_year_be: number;
+    start_date: string;
+    end_date: string;
+    share_dividend_rate_pct: number;
+    patronage_refund_rate_pct: number;
+    note?: string;
+  }) =>
+    invoke<ShopDividendPeriodDto>("create_or_recalculate_shop_dividend", {
+      input,
+    }),
+  approveDividendPeriod: (periodId: number) =>
+    invoke<ShopDividendPeriodDto>("approve_shop_dividend_period", { periodId }),
+  payDividendPayout: (payoutId: number, payoutMethod: "cash" | "transfer") =>
+    invoke<ShopDividendPeriodDto>("pay_shop_dividend_payout", {
+      payoutId,
+      payoutMethod,
+    }),
+
+  // Reports
+  getReportSummary: (startDate: string, endDate: string) =>
+    invoke<ShopReportSummary>("get_shop_report_summary", {
+      startDate,
+      endDate,
+    }),
+};

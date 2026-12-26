@@ -309,6 +309,132 @@ pub const PERMISSIONS: &[PermissionDef] = &[
         default_village_head: true,
         default_registrar: true,
     },
+    PermissionDef {
+        key: "shop.pos",
+        group: "shop",
+        group_label: "กองทุนร้านค้าหมู่บ้าน",
+        label: "ขายสินค้าหน้าจอ POS",
+        description: "สแกนขายสินค้า คำนวณน้ำหนัก กก. ใช้ส่วนลด/คูปอง และพิมพ์ใบเสร็จ",
+        default_village_head: false,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "shop.members.view",
+        group: "shop",
+        group_label: "กองทุนร้านค้าหมู่บ้าน",
+        label: "ดูทะเบียนสมาชิกร้านค้าและหุ้น",
+        description: "ดูรายชื่อสมาชิก มูลค่าหุ้น และยอดเงินเชื่อคงค้าง",
+        default_village_head: true,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "shop.members.manage",
+        group: "shop",
+        group_label: "กองทุนร้านค้าหมู่บ้าน",
+        label: "จัดการสมาชิกร้านค้าและหุ้น",
+        description: "สมัครสมาชิก ซื้อเพิ่ม/ถอนหุ้น และกำหนดวงเงินเชื่อ",
+        default_village_head: false,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "shop.products.view",
+        group: "shop",
+        group_label: "กองทุนร้านค้าหมู่บ้าน",
+        label: "ดูสินค้าและแจ้งเตือนสต็อก",
+        description: "ดูหมวดหมู่ สินค้า คงคลัง และรายการใกล้หมด/หมด/ค้างนาน",
+        default_village_head: true,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "shop.products.manage",
+        group: "shop",
+        group_label: "กองทุนร้านค้าหมู่บ้าน",
+        label: "จัดการหมวดหมู่และสินค้า",
+        description: "เพิ่ม แก้ไข ปิดใช้งานหมวดหมู่และสินค้า",
+        default_village_head: false,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "shop.stock.adjust",
+        group: "shop",
+        group_label: "กองทุนร้านค้าหมู่บ้าน",
+        label: "รับเข้า/ปรับยอดสต็อกสินค้า",
+        description: "บันทึกรับสินค้าเข้าพร้อมราคาทุน ปรับยอดนับจริง หรือตัดเสียหาย",
+        default_village_head: false,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "shop.coupons.manage",
+        group: "shop",
+        group_label: "กองทุนร้านค้าหมู่บ้าน",
+        label: "จัดการคูปองส่วนลด",
+        description: "สร้าง แก้ไข และเปิด/ปิดคูปองส่วนลดร้านค้า",
+        default_village_head: false,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "shop.sales.view",
+        group: "shop",
+        group_label: "กองทุนร้านค้าหมู่บ้าน",
+        label: "ดูประวัติการขายและพิมพ์ซ้ำ",
+        description: "ค้นหาบิลขายย้อนหลัง ดูรายละเอียด และพิมพ์ใบเสร็จสำเนา",
+        default_village_head: true,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "shop.sales.void",
+        group: "shop",
+        group_label: "กองทุนร้านค้าหมู่บ้าน",
+        label: "ยกเลิกบิลขายและคืนสินค้าบางส่วน",
+        description: "สิทธิ์อ่อนไหวสำหรับ Void บิลหรือคืนสินค้าพร้อมตีกลับสต็อก",
+        default_village_head: true,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "shop.credit.collect",
+        group: "shop",
+        group_label: "กองทุนร้านค้าหมู่บ้าน",
+        label: "รับชำระหนี้เงินเชื่อสมาชิก",
+        description: "บันทึกรับชำระเงินเชื่อเต็มจำนวนหรือบางส่วน",
+        default_village_head: false,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "shop.dividends.manage",
+        group: "shop",
+        group_label: "กองทุนร้านค้าหมู่บ้าน",
+        label: "จัดการปันผลและเฉลี่ยคืน",
+        description: "คำนวณ อนุมัติ และบันทึกจ่ายปันผล/เฉลี่ยคืนประจำปี",
+        default_village_head: false,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "shop.reports.view",
+        group: "shop",
+        group_label: "กองทุนร้านค้าหมู่บ้าน",
+        label: "ดูรายงานและกราฟร้านค้า",
+        description: "ดูยอดขาย กำไรขั้นต้น สินค้าขายดี และกราฟวิเคราะห์",
+        default_village_head: true,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "shop.reports.export",
+        group: "shop",
+        group_label: "กองทุนร้านค้าหมู่บ้าน",
+        label: "ส่งออกรายงานร้านค้า PDF/Excel",
+        description: "ส่งออกรายงานร้านค้าและทะเบียนจ่ายปันผลเป็น PDF/Excel/CSV",
+        default_village_head: true,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "shop.settings",
+        group: "shop",
+        group_label: "กองทุนร้านค้าหมู่บ้าน",
+        label: "ตั้งค่าร้านค้าและเครื่องพิมพ์ 58/80mm",
+        description: "ตั้งค่าราคาหุ้น ค่าสมัคร วันสินค้าค้างนาน และเครื่องพิมพ์ใบเสร็จ",
+        default_village_head: false,
+        default_registrar: false,
+    },
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -376,6 +502,25 @@ pub fn default_registrar_permissions() -> Vec<&'static str> {
         .filter(|p| p.default_registrar)
         .map(|p| p.key)
         .collect()
+}
+
+pub fn default_shop_manager_permissions() -> Vec<&'static str> {
+    PERMISSIONS
+        .iter()
+        .filter(|p| p.key == "dashboard.view" || p.key.starts_with("shop."))
+        .map(|p| p.key)
+        .collect()
+}
+
+pub fn default_shop_staff_permissions() -> Vec<&'static str> {
+    vec![
+        "dashboard.view",
+        "shop.pos",
+        "shop.members.view",
+        "shop.products.view",
+        "shop.sales.view",
+        "shop.credit.collect",
+    ]
 }
 
 pub fn validate_permission_keys(keys: &[String]) -> CoreResult<()> {

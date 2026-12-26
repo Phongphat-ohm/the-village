@@ -1,0 +1,427 @@
+use chrono::NaiveDate;
+use serde::{Deserialize, Serialize};
+
+use crate::error::{CoreError, CoreResult};
+
+pub fn round2(v: f64) -> f64 {
+    (v * 100.0).round() / 100.0
+}
+
+pub fn round3(v: f64) -> f64 {
+    (v * 1000.0).round() / 1000.0
+}
+
+/// คำนวณน้ำหนัก (กก.) จากจำนวนเงินที่ลูกค้าต้องการซื้อ และราคาต่อกิโลกรัม
+pub fn calculate_weight_from_amount(amount_baht: f64, price_per_kg: f64) -> CoreResult<f64> {
+    if amount_baht <= 0.0 {
+        return Err(CoreError::Validation("จำนวนเงินต้องมากกว่า 0 บาท".into()));
+    }
+    if price_per_kg <= 0.0 {
+        return Err(CoreError::Validation("ราคาต่อกิโลกรัมต้องมากกว่า 0 บาท".into()));
+    }
+    Ok(round3(amount_baht / price_per_kg))
+}
+
+/// คำนวณต้นทุนเฉลี่ยถ่วงน้ำหนัก (Moving Weighted Average Cost) เมื่อรับสินค้าเข้าสต็อก
+pub fn calculate_weighted_average_cost(
+    current_qty: f64,
+    current_cost: f64,
+    incoming_qty: f64,
+    incoming_cost: f64,
+) -> CoreResult<f64> {
+    if incoming_qty <= 0.0 {
+        return Err(CoreError::Validation("จำนวนรับเข้าต้องมากกว่า 0".into()));
+    }
+    if incoming_cost < 0.0 {
+        return Err(CoreError::Validation("ราคาทุนต้องไม่ติดลบ".into()));
+    }
+    if current_qty <= 0.0 {
+        return Ok(round2(incoming_cost));
+    }
+    let total_qty = current_qty + incoming_qty;
+    let total_val = (current_qty * current_cost.max(0.0)) + (incoming_qty * incoming_cost);
+    Ok(round2(total_val / total_qty))
+}
+
+/// คำนวณส่วนลดจากประเภท ('none' | 'fixed' | 'percent') และมูลค่าส่วนลด
+pub fn calculate_discount_amount(
+    base_amount: f64,
+    discount_type: &str,
+    discount_value: f64,
+    max_discount: Option<f64>,
+) -> CoreResult<f64> {
+    if base_amount <= 0.0 || discount_type == "none" || discount_value <= 0.0 {
+        return Ok(0.0);
+    }
+    let raw = match discount_type {
+        "fixed" => discount_value,
+        "percent" => {
+            if discount_value > 100.0 {
+                return Err(CoreError::Validation("ส่วนลดเปอร์เซ็นต์ต้องไม่เกิน 100%".into()));
+            }
+            base_amount * (discount_value / 100.0)
+        }
+        other => {
+            return Err(CoreError::Validation(format!(
+                "ประเภทส่วนลดไม่ถูกต้อง: {other}"
+            )))
+        }
+    };
+    let capped = match max_discount {
+        Some(m) if m >= 0.0 => raw.min(m),
+        _ => raw,
+    };
+    Ok(round2(capped.max(0.0).min(base_amount)))
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SaleLineInput {
+    pub product_id: i64,
+    pub qty: f64,
+    pub unit_price: f64,
+    pub unit_cost: f64,
+    pub discount_type: String,
+    pub discount_value: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SaleLineComputed {
+    pub product_id: i64,
+    pub qty: f64,
+    pub unit_price: f64,
+    pub unit_cost: f64,
+    pub gross_amount: f64,
+    pub discount_type: String,
+    pub discount_value: f64,
+    pub discount_amount: f64,
+    pub line_total: f64,
+    pub line_cost: f64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CouponRuleInput {
+    pub discount_type: String,
+    pub discount_value: f64,
+    pub max_discount_amount: Option<f64>,
+    pub min_purchase: f64,
+    pub start_date: Option<String>,
+    pub end_date: Option<String>,
+    pub max_uses: Option<i64>,
+    pub used_count: i64,
+    pub max_uses_per_member: Option<i64>,
+    pub member_used_count: i64,
+    pub stackable: bool,
+    pub is_active: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SaleTotalsComputed {
+    pub lines: Vec<SaleLineComputed>,
+    pub subtotal: f64,
+    pub item_discount_total: f64,
+    pub bill_discount_amount: f64,
+    pub coupon_discount_amount: f64,
+    pub total_amount: f64,
+    pub total_cost: f64,
+}
+
+/// ตรวจสอบเงื่อนไขคูปองลดราคาและคืนยอดส่วนลดที่ได้รับ
+pub fn validate_coupon_rules(
+    coupon: &CouponRuleInput,
+    eligible_amount: f64,
+    sale_date_iso: &str,
+    has_other_discount: bool,
+    has_member: bool,
+) -> CoreResult<f64> {
+    if !coupon.is_active {
+        return Err(CoreError::Validation("คูปองนี้ถูกปิดใช้งานแล้ว".into()));
+    }
+    if let Some(ref start) = coupon.start_date {
+        if !start.is_empty() && sale_date_iso < start.as_str() {
+            return Err(CoreError::Validation(format!(
+                "คูปองนี้เริ่มใช้ได้ตั้งแต่วันที่ {start}"
+            )));
+        }
+    }
+    if let Some(ref end) = coupon.end_date {
+        if !end.is_empty() && sale_date_iso > end.as_str() {
+            return Err(CoreError::Validation("คูปองนี้หมดอายุแล้ว".into()));
+        }
+    }
+    if let Some(max_u) = coupon.max_uses {
+        if coupon.used_count >= max_u {
+            return Err(CoreError::Validation("คูปองนี้ถูกใช้ครบจำนวนสิทธิ์แล้ว".into()));
+        }
+    }
+    if let Some(max_pm) = coupon.max_uses_per_member {
+        if !has_member {
+            return Err(CoreError::Validation(
+                "คูปองนี้จำกัดสิทธิ์ต่อสมาชิก กรุณาเลือกสมาชิกก่อนใช้งาน".into(),
+            ));
+        }
+        if coupon.member_used_count >= max_pm {
+            return Err(CoreError::Validation(
+                "สมาชิกท่านนี้ใช้คูปองนี้ครบจำนวนสิทธิ์แล้ว".into(),
+            ));
+        }
+    }
+    if !coupon.stackable && has_other_discount {
+        return Err(CoreError::Validation(
+            "คูปองนี้ไม่สามารถใช้ร่วมกับส่วนลดอื่นได้".into(),
+        ));
+    }
+    if eligible_amount < coupon.min_purchase {
+        return Err(CoreError::Validation(format!(
+            "ยอดซื้อยังไม่ถึงขั้นต่ำ {:.2} บาทสำหรับคูปองนี้",
+            coupon.min_purchase
+        )));
+    }
+    calculate_discount_amount(
+        eligible_amount,
+        &coupon.discount_type,
+        coupon.discount_value,
+        coupon.max_discount_amount,
+    )
+}
+
+/// คำนวณยอดบิลขายสุทธิ (authoritative) พร้อมส่วนลดรายสินค้า ส่วนลดท้ายบิล และคูปอง
+pub fn calculate_sale_totals(
+    items: &[SaleLineInput],
+    bill_discount_type: &str,
+    bill_discount_value: f64,
+    coupon: Option<&CouponRuleInput>,
+    sale_date_iso: &str,
+    has_member: bool,
+) -> CoreResult<SaleTotalsComputed> {
+    if items.is_empty() {
+        return Err(CoreError::Validation("กรุณาเพิ่มสินค้าอย่างน้อย 1 รายการ".into()));
+    }
+    let mut lines = Vec::with_capacity(items.len());
+    let mut subtotal = 0.0;
+    let mut item_discount_total = 0.0;
+    let mut total_cost = 0.0;
+
+    for it in items {
+        if it.qty <= 0.0 {
+            return Err(CoreError::Validation("จำนวนสินค้าต้องมากกว่า 0".into()));
+        }
+        if it.unit_price < 0.0 {
+            return Err(CoreError::Validation("ราคาสินค้าต้องไม่ติดลบ".into()));
+        }
+        let qty = round3(it.qty);
+        let gross = round2(qty * it.unit_price);
+        let disc = calculate_discount_amount(gross, &it.discount_type, it.discount_value, None)?;
+        let line_total = round2((gross - disc).max(0.0));
+        let line_cost = round2(qty * it.unit_cost.max(0.0));
+
+        subtotal += gross;
+        item_discount_total += disc;
+        total_cost += line_cost;
+
+        lines.push(SaleLineComputed {
+            product_id: it.product_id,
+            qty,
+            unit_price: round2(it.unit_price),
+            unit_cost: round2(it.unit_cost.max(0.0)),
+            gross_amount: gross,
+            discount_type: it.discount_type.clone(),
+            discount_value: it.discount_value,
+            discount_amount: disc,
+            line_total,
+            line_cost,
+        });
+    }
+
+    subtotal = round2(subtotal);
+    item_discount_total = round2(item_discount_total);
+    let after_item_disc = round2((subtotal - item_discount_total).max(0.0));
+
+    let bill_discount_amount =
+        calculate_discount_amount(after_item_disc, bill_discount_type, bill_discount_value, None)?;
+    let after_bill_disc = round2((after_item_disc - bill_discount_amount).max(0.0));
+    let has_other_discount = item_discount_total > 0.0 || bill_discount_amount > 0.0;
+
+    let coupon_discount_amount = match coupon {
+        Some(c) => validate_coupon_rules(c, after_bill_disc, sale_date_iso, has_other_discount, has_member)?,
+        None => 0.0,
+    };
+
+    let total_amount = round2((after_bill_disc - coupon_discount_amount).max(0.0));
+    total_cost = round2(total_cost);
+
+    Ok(SaleTotalsComputed {
+        lines,
+        subtotal,
+        item_discount_total,
+        bill_discount_amount,
+        coupon_discount_amount,
+        total_amount,
+        total_cost,
+    })
+}
+
+/// จัดประเภทแจ้งเตือนสินค้า: out_of_stock | low_stock | stale_stock | normal
+pub fn classify_stock_alert(
+    stock_qty: f64,
+    min_stock: f64,
+    last_sold_date_iso: Option<&str>,
+    reference_date_iso: &str,
+    stale_days_threshold: i64,
+) -> (&'static str, Option<i64>) {
+    if stock_qty <= 0.0 {
+        return ("out_of_stock", None);
+    }
+    if min_stock > 0.0 && stock_qty <= min_stock {
+        return ("low_stock", None);
+    }
+    if stale_days_threshold > 0 {
+        if let (Some(last_s), Ok(today)) = (
+            last_sold_date_iso,
+            NaiveDate::parse_from_str(reference_date_iso, "%Y-%m-%d"),
+        ) {
+            let trimmed = last_s.get(0..10).unwrap_or(last_s);
+            if let Ok(last_d) = NaiveDate::parse_from_str(trimmed, "%Y-%m-%d") {
+                let diff = (today - last_d).num_days();
+                if diff >= stale_days_threshold {
+                    return ("stale_stock", Some(diff));
+                }
+            }
+        }
+    }
+    ("normal", None)
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct DividendMemberInput {
+    pub member_id: i64,
+    pub share_capital: f64,
+    pub eligible_purchase_amount: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DividendMemberComputed {
+    pub member_id: i64,
+    pub share_dividend_amount: f64,
+    pub patronage_refund_amount: f64,
+    pub total_payout: f64,
+}
+
+/// คำนวณเงินปันผลตามหุ้น (%) และเงินเฉลี่ยคืนตามยอดซื้อ (%) ต่อสมาชิก
+pub fn calculate_dividend_payouts(
+    members: &[DividendMemberInput],
+    share_dividend_rate_pct: f64,
+    patronage_refund_rate_pct: f64,
+) -> CoreResult<Vec<DividendMemberComputed>> {
+    if !(0.0..=100.0).contains(&share_dividend_rate_pct) {
+        return Err(CoreError::Validation(
+            "อัตราปันผลตามหุ้นต้องอยู่ระหว่าง 0–100%".into(),
+        ));
+    }
+    if !(0.0..=100.0).contains(&patronage_refund_rate_pct) {
+        return Err(CoreError::Validation(
+            "อัตราเฉลี่ยคืนตามยอดซื้อต้องอยู่ระหว่าง 0–100%".into(),
+        ));
+    }
+    Ok(members
+        .iter()
+        .map(|m| {
+            let share_div = round2(m.share_capital.max(0.0) * (share_dividend_rate_pct / 100.0));
+            let patronage =
+                round2(m.eligible_purchase_amount.max(0.0) * (patronage_refund_rate_pct / 100.0));
+            DividendMemberComputed {
+                member_id: m.member_id,
+                share_dividend_amount: share_div,
+                patronage_refund_amount: patronage,
+                total_payout: round2(share_div + patronage),
+            }
+        })
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn weight_from_amount_rounds_to_grams() {
+        assert_eq!(calculate_weight_from_amount(50.0, 40.0).unwrap(), 1.25);
+        assert_eq!(calculate_weight_from_amount(100.0, 35.0).unwrap(), 2.857);
+        assert!(calculate_weight_from_amount(0.0, 35.0).is_err());
+    }
+
+    #[test]
+    fn weighted_average_cost_updates_accurately() {
+        assert_eq!(
+            calculate_weighted_average_cost(10.0, 20.0, 10.0, 30.0).unwrap(),
+            25.0
+        );
+        assert_eq!(
+            calculate_weighted_average_cost(0.0, 20.0, 5.0, 32.0).unwrap(),
+            32.0
+        );
+    }
+
+    #[test]
+    fn sale_totals_and_coupon_rules() {
+        let items = vec![SaleLineInput {
+            product_id: 1,
+            qty: 2.0,
+            unit_price: 100.0,
+            unit_cost: 70.0,
+            discount_type: "fixed".into(),
+            discount_value: 20.0,
+        }];
+        let coupon_non_stack = CouponRuleInput {
+            discount_type: "fixed".into(),
+            discount_value: 15.0,
+            max_discount_amount: None,
+            min_purchase: 100.0,
+            start_date: Some("2026-01-01".into()),
+            end_date: Some("2026-12-31".into()),
+            max_uses: Some(10),
+            used_count: 2,
+            max_uses_per_member: Some(1),
+            member_used_count: 0,
+            stackable: false,
+            is_active: true,
+        };
+        assert!(calculate_sale_totals(&items, "none", 0.0, Some(&coupon_non_stack), "2026-12-26", true).is_err());
+
+        let coupon_stack = CouponRuleInput {
+            stackable: true,
+            ..coupon_non_stack
+        };
+        let res = calculate_sale_totals(&items, "percent", 10.0, Some(&coupon_stack), "2026-12-26", true).unwrap();
+        assert_eq!(res.subtotal, 200.0);
+        assert_eq!(res.item_discount_total, 20.0);
+        assert_eq!(res.bill_discount_amount, 18.0);
+        assert_eq!(res.coupon_discount_amount, 15.0);
+        assert_eq!(res.total_amount, 147.0);
+        assert_eq!(res.total_cost, 140.0);
+    }
+
+    #[test]
+    fn stock_alert_classification() {
+        assert_eq!(classify_stock_alert(0.0, 5.0, Some("2026-12-01"), "2026-12-26", 60).0, "out_of_stock");
+        assert_eq!(classify_stock_alert(3.0, 5.0, Some("2026-12-20"), "2026-12-26", 60).0, "low_stock");
+        assert_eq!(classify_stock_alert(20.0, 5.0, Some("2026-09-01"), "2026-12-26", 60), ("stale_stock", Some(116)));
+        assert_eq!(classify_stock_alert(20.0, 5.0, Some("2026-12-20"), "2026-12-26", 60).0, "normal");
+    }
+
+    #[test]
+    fn dividend_calculation() {
+        let rows = calculate_dividend_payouts(
+            &[DividendMemberInput {
+                member_id: 1,
+                share_capital: 1000.0,
+                eligible_purchase_amount: 5000.0,
+            }],
+            5.0,
+            3.0,
+        )
+        .unwrap();
+        assert_eq!(rows[0].share_dividend_amount, 50.0);
+        assert_eq!(rows[0].patronage_refund_amount, 150.0);
+        assert_eq!(rows[0].total_payout, 200.0);
+    }
+}

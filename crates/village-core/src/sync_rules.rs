@@ -21,11 +21,48 @@ pub enum SyncDecision {
 
 pub fn policy_for_entity(entity_type: &str) -> ConflictPolicy {
     match entity_type {
-        "resident_movements" | "audit_logs" | "water_meter_replacements" => {
-            ConflictPolicy::AppendOnly
-        }
-        "certificates" | "water_bills" => ConflictPolicy::StateMachine,
+        "resident_movements"
+        | "audit_logs"
+        | "water_meter_replacements"
+        | "shop_share_transactions"
+        | "shop_stock_movements"
+        | "shop_sale_items"
+        | "shop_coupon_redemptions"
+        | "shop_sale_returns"
+        | "shop_sale_return_items"
+        | "shop_credit_payments" => ConflictPolicy::AppendOnly,
+        "certificates"
+        | "water_bills"
+        | "shop_sales"
+        | "shop_dividend_periods"
+        | "shop_dividend_payouts" => ConflictPolicy::StateMachine,
         _ => ConflictPolicy::LastWriteWins,
+    }
+}
+
+pub fn validate_shop_sale_transition(from_status: &str, to_status: &str) -> CoreResult<()> {
+    match (from_status, to_status) {
+        ("completed", "voided") => Ok(()),
+        ("voided", _) => Err(CoreError::InvalidTransition(
+            "บิลขายนี้ถูกยกเลิกไปแล้ว ไม่สามารถเปลี่ยนแปลงได้".into(),
+        )),
+        (a, b) if a == b => Ok(()),
+        (a, b) => Err(CoreError::InvalidTransition(format!(
+            "ไม่สามารถเปลี่ยนสถานะบิลขายจาก {a} เป็น {b} ได้"
+        ))),
+    }
+}
+
+pub fn validate_dividend_period_transition(from_status: &str, to_status: &str) -> CoreResult<()> {
+    match (from_status, to_status) {
+        ("draft", "approved") | ("approved", "completed") => Ok(()),
+        ("completed", _) => Err(CoreError::InvalidTransition(
+            "รอบปันผลนี้จ่ายเสร็จสมบูรณ์แล้ว ไม่สามารถแก้ไขได้".into(),
+        )),
+        (a, b) if a == b => Ok(()),
+        (a, b) => Err(CoreError::InvalidTransition(format!(
+            "ไม่สามารถเปลี่ยนสถานะรอบปันผลจาก {a} เป็น {b} ได้"
+        ))),
     }
 }
 

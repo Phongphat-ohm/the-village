@@ -2,7 +2,8 @@ use chrono::Utc;
 use rusqlite::{params, Connection};
 use uuid::Uuid;
 use village_core::auth::{
-    all_permission_keys, default_registrar_permissions, default_village_head_permissions,
+    all_permission_keys, default_registrar_permissions, default_shop_manager_permissions,
+    default_shop_staff_permissions, default_village_head_permissions,
 };
 use village_core::crypto::PiiCipher;
 
@@ -368,6 +369,339 @@ pub fn run_migrations(conn: &Connection) -> AppResult<()> {
         CREATE UNIQUE INDEX IF NOT EXISTS idx_water_bills_unique_active_period
             ON water_bills(meter_id, billing_period)
             WHERE status <> 'voided';
+
+        -- Phase 17: Village Shop Fund Tables (14 tables)
+        CREATE TABLE IF NOT EXISTS shop_settings (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            uuid TEXT NOT NULL UNIQUE,
+            tenant_id TEXT NOT NULL DEFAULT 'local',
+            origin_device_id TEXT NOT NULL DEFAULT 'LOCAL',
+            version INTEGER NOT NULL DEFAULT 1,
+            shop_name TEXT NOT NULL DEFAULT 'ร้านค้ากองทุนหมู่บ้าน',
+            share_price REAL NOT NULL DEFAULT 100,
+            registration_fee REAL NOT NULL DEFAULT 0,
+            default_credit_limit REAL NOT NULL DEFAULT 0,
+            allow_negative_stock INTEGER NOT NULL DEFAULT 0,
+            stale_stock_days INTEGER NOT NULL DEFAULT 60,
+            receipt_paper_width TEXT NOT NULL DEFAULT '80mm' CHECK (receipt_paper_width IN ('58mm', '80mm')),
+            auto_print_receipt INTEGER NOT NULL DEFAULT 0,
+            silent_print_enabled INTEGER NOT NULL DEFAULT 0,
+            printer_name TEXT NOT NULL DEFAULT '',
+            receipt_copies INTEGER NOT NULL DEFAULT 1,
+            receipt_header TEXT NOT NULL DEFAULT 'ขอบคุณที่อุดหนุนร้านค้าชุมชน',
+            receipt_footer TEXT NOT NULL DEFAULT 'โปรดตรวจสอบสินค้าก่อนออกจากร้าน',
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS shop_members (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            tenant_id TEXT NOT NULL DEFAULT 'local',
+            origin_device_id TEXT NOT NULL DEFAULT 'LOCAL',
+            version INTEGER NOT NULL DEFAULT 1,
+            member_code TEXT NOT NULL UNIQUE,
+            resident_id INTEGER REFERENCES residents(id),
+            full_name TEXT NOT NULL,
+            phone TEXT NOT NULL DEFAULT '',
+            address_note TEXT NOT NULL DEFAULT '',
+            joined_date TEXT NOT NULL,
+            registration_fee_paid REAL NOT NULL DEFAULT 0,
+            share_units INTEGER NOT NULL DEFAULT 0,
+            share_capital REAL NOT NULL DEFAULT 0,
+            credit_limit REAL NOT NULL DEFAULT 0,
+            credit_balance REAL NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive', 'resigned')),
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_shop_members_resident
+            ON shop_members(resident_id) WHERE resident_id IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS idx_shop_members_status ON shop_members(status);
+
+        CREATE TABLE IF NOT EXISTS shop_share_transactions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            tenant_id TEXT NOT NULL DEFAULT 'local',
+            origin_device_id TEXT NOT NULL DEFAULT 'LOCAL',
+            tx_no TEXT NOT NULL UNIQUE,
+            member_id INTEGER NOT NULL REFERENCES shop_members(id),
+            member_name_snapshot TEXT NOT NULL,
+            tx_type TEXT NOT NULL CHECK (tx_type IN ('buy', 'withdraw')),
+            units INTEGER NOT NULL,
+            price_per_unit REAL NOT NULL,
+            amount REAL NOT NULL,
+            tx_date TEXT NOT NULL,
+            note TEXT NOT NULL DEFAULT '',
+            recorded_by TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_shop_share_tx_member ON shop_share_transactions(member_id);
+
+        CREATE TABLE IF NOT EXISTS shop_categories (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            tenant_id TEXT NOT NULL DEFAULT 'local',
+            origin_device_id TEXT NOT NULL DEFAULT 'LOCAL',
+            version INTEGER NOT NULL DEFAULT 1,
+            code TEXT NOT NULL UNIQUE,
+            name TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            is_active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS shop_products (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            tenant_id TEXT NOT NULL DEFAULT 'local',
+            origin_device_id TEXT NOT NULL DEFAULT 'LOCAL',
+            version INTEGER NOT NULL DEFAULT 1,
+            sku TEXT NOT NULL UNIQUE,
+            barcode TEXT,
+            name TEXT NOT NULL,
+            category_id INTEGER NOT NULL REFERENCES shop_categories(id),
+            sale_mode TEXT NOT NULL DEFAULT 'unit' CHECK (sale_mode IN ('unit', 'weight_kg')),
+            unit_name TEXT NOT NULL DEFAULT 'ชิ้น',
+            cost_price REAL NOT NULL DEFAULT 0,
+            sale_price REAL NOT NULL DEFAULT 0,
+            stock_qty REAL NOT NULL DEFAULT 0,
+            min_stock REAL NOT NULL DEFAULT 0,
+            stale_days_override INTEGER,
+            last_sold_at TEXT,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_shop_products_barcode
+            ON shop_products(barcode) WHERE barcode IS NOT NULL AND TRIM(barcode) <> '';
+        CREATE INDEX IF NOT EXISTS idx_shop_products_category ON shop_products(category_id);
+        CREATE INDEX IF NOT EXISTS idx_shop_products_active ON shop_products(is_active);
+
+        CREATE TABLE IF NOT EXISTS shop_stock_movements (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            tenant_id TEXT NOT NULL DEFAULT 'local',
+            origin_device_id TEXT NOT NULL DEFAULT 'LOCAL',
+            product_id INTEGER NOT NULL REFERENCES shop_products(id),
+            product_name_snapshot TEXT NOT NULL,
+            movement_type TEXT NOT NULL CHECK (movement_type IN ('stock_in', 'sale', 'adjust_in', 'adjust_out', 'damage', 'void_reversal', 'return_in')),
+            qty_change REAL NOT NULL,
+            qty_after REAL NOT NULL,
+            unit_cost REAL NOT NULL DEFAULT 0,
+            ref_type TEXT NOT NULL DEFAULT '',
+            ref_id TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '',
+            recorded_by TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_shop_stock_mov_product ON shop_stock_movements(product_id);
+        CREATE INDEX IF NOT EXISTS idx_shop_stock_mov_date ON shop_stock_movements(created_at);
+
+        CREATE TABLE IF NOT EXISTS shop_coupons (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            tenant_id TEXT NOT NULL DEFAULT 'local',
+            origin_device_id TEXT NOT NULL DEFAULT 'LOCAL',
+            version INTEGER NOT NULL DEFAULT 1,
+            code TEXT NOT NULL UNIQUE,
+            name TEXT NOT NULL,
+            discount_type TEXT NOT NULL CHECK (discount_type IN ('fixed', 'percent')),
+            discount_value REAL NOT NULL,
+            max_discount_amount REAL,
+            min_purchase REAL NOT NULL DEFAULT 0,
+            start_date TEXT,
+            end_date TEXT,
+            max_uses INTEGER,
+            max_uses_per_member INTEGER,
+            used_count INTEGER NOT NULL DEFAULT 0,
+            stackable INTEGER NOT NULL DEFAULT 0,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS shop_sales (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            tenant_id TEXT NOT NULL DEFAULT 'local',
+            origin_device_id TEXT NOT NULL DEFAULT 'LOCAL',
+            version INTEGER NOT NULL DEFAULT 1,
+            receipt_no TEXT NOT NULL UNIQUE,
+            sale_date TEXT NOT NULL,
+            member_id INTEGER REFERENCES shop_members(id),
+            member_code_snapshot TEXT,
+            member_name_snapshot TEXT,
+            subtotal REAL NOT NULL DEFAULT 0,
+            item_discount_total REAL NOT NULL DEFAULT 0,
+            bill_discount_type TEXT NOT NULL DEFAULT 'none' CHECK (bill_discount_type IN ('none', 'fixed', 'percent')),
+            bill_discount_value REAL NOT NULL DEFAULT 0,
+            bill_discount_amount REAL NOT NULL DEFAULT 0,
+            coupon_id INTEGER REFERENCES shop_coupons(id),
+            coupon_code_snapshot TEXT,
+            coupon_discount_amount REAL NOT NULL DEFAULT 0,
+            total_amount REAL NOT NULL DEFAULT 0,
+            total_cost REAL NOT NULL DEFAULT 0,
+            returned_amount REAL NOT NULL DEFAULT 0,
+            payment_method TEXT NOT NULL CHECK (payment_method IN ('cash', 'transfer', 'credit')),
+            payment_status TEXT NOT NULL DEFAULT 'paid' CHECK (payment_status IN ('paid', 'unpaid', 'partial')),
+            paid_amount REAL NOT NULL DEFAULT 0,
+            change_amount REAL NOT NULL DEFAULT 0,
+            transfer_ref TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'completed' CHECK (status IN ('completed', 'voided')),
+            void_reason TEXT,
+            voided_at TEXT,
+            voided_by TEXT,
+            cashier_username TEXT NOT NULL,
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_shop_sales_date ON shop_sales(sale_date);
+        CREATE INDEX IF NOT EXISTS idx_shop_sales_member ON shop_sales(member_id);
+        CREATE INDEX IF NOT EXISTS idx_shop_sales_status ON shop_sales(status);
+
+        CREATE TABLE IF NOT EXISTS shop_sale_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            tenant_id TEXT NOT NULL DEFAULT 'local',
+            origin_device_id TEXT NOT NULL DEFAULT 'LOCAL',
+            sale_id INTEGER NOT NULL REFERENCES shop_sales(id),
+            product_id INTEGER NOT NULL REFERENCES shop_products(id),
+            product_sku_snapshot TEXT NOT NULL,
+            product_name_snapshot TEXT NOT NULL,
+            sale_mode_snapshot TEXT NOT NULL,
+            unit_name_snapshot TEXT NOT NULL,
+            qty REAL NOT NULL,
+            unit_price REAL NOT NULL,
+            unit_cost_snapshot REAL NOT NULL DEFAULT 0,
+            discount_type TEXT NOT NULL DEFAULT 'none' CHECK (discount_type IN ('none', 'fixed', 'percent')),
+            discount_value REAL NOT NULL DEFAULT 0,
+            discount_amount REAL NOT NULL DEFAULT 0,
+            line_total REAL NOT NULL,
+            returned_qty REAL NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_shop_sale_items_sale ON shop_sale_items(sale_id);
+        CREATE INDEX IF NOT EXISTS idx_shop_sale_items_product ON shop_sale_items(product_id);
+
+        CREATE TABLE IF NOT EXISTS shop_coupon_redemptions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            tenant_id TEXT NOT NULL DEFAULT 'local',
+            origin_device_id TEXT NOT NULL DEFAULT 'LOCAL',
+            coupon_id INTEGER NOT NULL REFERENCES shop_coupons(id),
+            sale_id INTEGER NOT NULL REFERENCES shop_sales(id),
+            member_id INTEGER REFERENCES shop_members(id),
+            discount_amount REAL NOT NULL,
+            status TEXT NOT NULL DEFAULT 'applied' CHECK (status IN ('applied', 'reversed')),
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_shop_coupon_red_coupon ON shop_coupon_redemptions(coupon_id);
+        CREATE INDEX IF NOT EXISTS idx_shop_coupon_red_member ON shop_coupon_redemptions(member_id);
+
+        CREATE TABLE IF NOT EXISTS shop_sale_returns (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            tenant_id TEXT NOT NULL DEFAULT 'local',
+            origin_device_id TEXT NOT NULL DEFAULT 'LOCAL',
+            return_no TEXT NOT NULL UNIQUE,
+            sale_id INTEGER NOT NULL REFERENCES shop_sales(id),
+            receipt_no_snapshot TEXT NOT NULL,
+            member_id INTEGER REFERENCES shop_members(id),
+            return_date TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            refund_method TEXT NOT NULL CHECK (refund_method IN ('cash', 'transfer', 'credit_deduct')),
+            total_refund_amount REAL NOT NULL,
+            recorded_by TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_shop_returns_sale ON shop_sale_returns(sale_id);
+
+        CREATE TABLE IF NOT EXISTS shop_sale_return_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            tenant_id TEXT NOT NULL DEFAULT 'local',
+            origin_device_id TEXT NOT NULL DEFAULT 'LOCAL',
+            return_id INTEGER NOT NULL REFERENCES shop_sale_returns(id),
+            sale_item_id INTEGER NOT NULL REFERENCES shop_sale_items(id),
+            product_id INTEGER NOT NULL REFERENCES shop_products(id),
+            product_name_snapshot TEXT NOT NULL,
+            qty_returned REAL NOT NULL,
+            unit_refund_amount REAL NOT NULL,
+            line_refund_total REAL NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS shop_credit_payments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            tenant_id TEXT NOT NULL DEFAULT 'local',
+            origin_device_id TEXT NOT NULL DEFAULT 'LOCAL',
+            payment_no TEXT NOT NULL UNIQUE,
+            member_id INTEGER NOT NULL REFERENCES shop_members(id),
+            member_name_snapshot TEXT NOT NULL,
+            payment_date TEXT NOT NULL,
+            payment_method TEXT NOT NULL CHECK (payment_method IN ('cash', 'transfer')),
+            transfer_ref TEXT NOT NULL DEFAULT '',
+            amount REAL NOT NULL,
+            balance_before REAL NOT NULL,
+            balance_after REAL NOT NULL,
+            note TEXT NOT NULL DEFAULT '',
+            recorded_by TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_shop_credit_pay_member ON shop_credit_payments(member_id);
+
+        CREATE TABLE IF NOT EXISTS shop_dividend_periods (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            tenant_id TEXT NOT NULL DEFAULT 'local',
+            origin_device_id TEXT NOT NULL DEFAULT 'LOCAL',
+            version INTEGER NOT NULL DEFAULT 1,
+            period_code TEXT NOT NULL UNIQUE,
+            fiscal_year_be INTEGER NOT NULL,
+            start_date TEXT NOT NULL,
+            end_date TEXT NOT NULL,
+            share_dividend_rate_pct REAL NOT NULL DEFAULT 0,
+            patronage_refund_rate_pct REAL NOT NULL DEFAULT 0,
+            total_share_capital REAL NOT NULL DEFAULT 0,
+            total_eligible_purchases REAL NOT NULL DEFAULT 0,
+            total_share_dividend REAL NOT NULL DEFAULT 0,
+            total_patronage_refund REAL NOT NULL DEFAULT 0,
+            grand_total_payout REAL NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'approved', 'completed')),
+            approved_by TEXT,
+            approved_at TEXT,
+            note TEXT NOT NULL DEFAULT '',
+            created_by TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS shop_dividend_payouts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            tenant_id TEXT NOT NULL DEFAULT 'local',
+            origin_device_id TEXT NOT NULL DEFAULT 'LOCAL',
+            version INTEGER NOT NULL DEFAULT 1,
+            period_id INTEGER NOT NULL REFERENCES shop_dividend_periods(id),
+            member_id INTEGER NOT NULL REFERENCES shop_members(id),
+            member_code_snapshot TEXT NOT NULL,
+            member_name_snapshot TEXT NOT NULL,
+            share_units_snapshot INTEGER NOT NULL DEFAULT 0,
+            share_capital_snapshot REAL NOT NULL DEFAULT 0,
+            eligible_purchase_amount REAL NOT NULL DEFAULT 0,
+            share_dividend_amount REAL NOT NULL DEFAULT 0,
+            patronage_refund_amount REAL NOT NULL DEFAULT 0,
+            total_payout REAL NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'unpaid' CHECK (status IN ('unpaid', 'paid')),
+            paid_at TEXT,
+            paid_by TEXT,
+            payout_method TEXT,
+            updated_at TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_shop_div_payout_unique
+            ON shop_dividend_payouts(period_id, member_id);
         "#,
     )?;
 
@@ -501,7 +835,7 @@ fn ensure_default_rows(conn: &Connection) -> AppResult<()> {
         params![Uuid::now_v7().to_string()],
     )?;
 
-    // Ensure 3 default system roles exist (NEVER seed any user or password!)
+    // Ensure default system roles exist (NEVER seed any user or password!)
     let roles_seed: &[(&str, &str, &str, i64, Vec<&str>)] = &[
         (
             "super_admin",
@@ -523,6 +857,20 @@ fn ensure_default_rows(conn: &Connection) -> AppResult<()> {
             "จัดการคุ้ม บ้านเลขที่ ประชากร ย้ายเข้า-ออก และออกใบทะเบียน/หนังสือรับรอง",
             0,
             default_registrar_permissions(),
+        ),
+        (
+            "shop_manager",
+            "ผู้จัดการร้านค้าหมู่บ้าน",
+            "บริหารกองทุนร้านค้า สมาชิก หุ้น สินค้า คูปอง ปันผล และรายงานครบวงจร",
+            0,
+            default_shop_manager_permissions(),
+        ),
+        (
+            "shop_staff",
+            "พนักงานขาย (POS)",
+            "ขายสินค้าหน้าจอ POS สแกนบาร์โค้ด ดูสต็อก และรับชำระเงินเชื่อสมาชิก",
+            0,
+            default_shop_staff_permissions(),
         ),
     ];
 
@@ -561,6 +909,33 @@ fn ensure_default_rows(conn: &Connection) -> AppResult<()> {
     }
 
     ensure_water_defaults(conn, &now)?;
+    ensure_shop_defaults(conn, &now)?;
+    Ok(())
+}
+
+fn ensure_shop_defaults(conn: &Connection, now: &str) -> AppResult<()> {
+    conn.execute(
+        "INSERT OR IGNORE INTO shop_settings (id, uuid, updated_at) VALUES (1, ?1, ?2)",
+        params![Uuid::now_v7().to_string(), now],
+    )?;
+
+    // Grant new shop.* default permissions to existing village_head without overwriting custom revokes
+    for (role_code, perms) in [("village_head", default_village_head_permissions())] {
+        if let Ok(role_id) = conn.query_row(
+            "SELECT id FROM roles WHERE code = ?1 AND is_system = 1",
+            params![role_code],
+            |r| r.get::<_, i64>(0),
+        ) {
+            for perm in perms {
+                if perm.starts_with("shop.") {
+                    conn.execute(
+                        "INSERT OR IGNORE INTO role_permissions (role_id, permission_key) VALUES (?1, ?2)",
+                        params![role_id, perm],
+                    )?;
+                }
+            }
+        }
+    }
     Ok(())
 }
 
