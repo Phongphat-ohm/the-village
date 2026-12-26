@@ -4,6 +4,7 @@ import type { PublicBranding, PublicSyncStatus, SessionUser } from "../types/mod
 import { api } from "../lib/api";
 import { useCapabilities } from "../lib/transport/runtime";
 import { extractErrorMessage } from "../lib/format";
+import { resolveVersionInfo } from "../lib/version";
 import { swal } from "../lib/swal";
 import { AppLogo } from "../components/AppLogo";
 import { Spinner } from "../components/Loading";
@@ -13,11 +14,13 @@ import { SyncStatusBar } from "../components/SyncStatusBar";
 interface LoginPageProps {
   branding: PublicBranding | null;
   syncStatus: PublicSyncStatus | null;
+  appVersion?: string;
   onLogin: (user: SessionUser) => void;
 }
 
-export function LoginPage({ branding, syncStatus, onLogin }: LoginPageProps) {
+export function LoginPage({ branding, syncStatus, appVersion, onLogin }: LoginPageProps) {
   const caps = useCapabilities();
+  const versionInfo = resolveVersionInfo(appVersion, caps.isDesktop);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -67,8 +70,16 @@ export function LoginPage({ branding, syncStatus, onLogin }: LoginPageProps) {
                 <div className="text-xs text-blue-200/90">{villageTitle}</div>
               </div>
             </div>
-            <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold text-blue-100 backdrop-blur-xs">
+            <span
+              title={versionInfo.tooltip}
+              className={`rounded-full border px-3 py-1 text-xs font-semibold backdrop-blur-xs ${
+                versionInfo.isMismatch
+                  ? "border-amber-300/60 bg-amber-400/20 text-amber-100"
+                  : "border-white/20 bg-white/10 text-blue-100"
+              }`}
+            >
               {caps.isDesktop ? "Desktop Edition" : "Browser Web View"}
+              <span className="font-mono-num ml-1.5 opacity-90">• {versionInfo.label}</span>
             </span>
           </div>
 
@@ -244,13 +255,23 @@ export function LoginPage({ branding, syncStatus, onLogin }: LoginPageProps) {
             </div>
 
             <p className="mt-4 text-center text-[11px] text-slate-500">
-              The Village • ระบบบริหารจัดการหมู่บ้าน (Offline-First Hybrid)
+              The Village • ระบบบริหารจัดการหมู่บ้าน ({caps.isDesktop ? "Desktop" : "Web View"})
+              <span
+                title={versionInfo.tooltip}
+                className={`font-mono-num ml-1.5 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                  versionInfo.isMismatch
+                    ? "bg-amber-100 text-amber-900"
+                    : "bg-slate-200/80 text-slate-600"
+                }`}
+              >
+                {versionInfo.label}
+              </span>
             </p>
           </div>
         </section>
       </div>
 
-      <SyncStatusBar status={syncStatus} showSyncButton={false} />
+      <SyncStatusBar status={syncStatus} appVersion={appVersion} showSyncButton={false} />
     </div>
   );
 }

@@ -166,7 +166,7 @@ export default function App() {
             <span>กำลังเชื่อมต่อฐานข้อมูลหมู่บ้าน...</span>
           </div>
         </div>
-        <SyncStatusBar status={syncStatus} showSyncButton={false} />
+        <SyncStatusBar status={syncStatus} appVersion={setupStatus?.app_version} showSyncButton={false} />
       </div>
     );
   }
@@ -188,6 +188,7 @@ export default function App() {
       <LoginPage
         branding={branding}
         syncStatus={syncStatus}
+        appVersion={setupStatus?.app_version}
         onLogin={(loggedIn) => setUser(loggedIn)}
       />
     );
@@ -240,6 +241,7 @@ export default function App() {
           onSelectTab={setActiveTab}
           user={user}
           orgName={orgName}
+          appVersion={setupStatus?.app_version}
           onLogout={handleLogout}
           mobileOpen={mobileMenuOpen}
           onCloseMobile={() => setMobileMenuOpen(false)}
@@ -291,6 +293,7 @@ export default function App() {
 
       <SyncStatusBar
         status={syncStatus}
+        appVersion={setupStatus?.app_version}
         canOpenSettings={user.is_super_admin || user.permissions.includes("settings.sync")}
         onSyncNow={() => {
           api.triggerSyncNow().catch(() => {});

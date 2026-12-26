@@ -2,9 +2,11 @@ import { AlertTriangle, Cloud, CloudOff, RefreshCw } from "lucide-react";
 import type { PublicSyncStatus } from "../types/models";
 import { useCapabilities } from "../lib/transport/runtime";
 import { formatTimeOnly } from "../lib/format";
+import { resolveVersionInfo } from "../lib/version";
 
 interface SyncStatusBarProps {
   status: PublicSyncStatus | null;
+  appVersion?: string;
   showSyncButton?: boolean;
   canOpenSettings?: boolean;
   syncing?: boolean;
@@ -15,6 +17,7 @@ interface SyncStatusBarProps {
 
 export function SyncStatusBar({
   status,
+  appVersion,
   showSyncButton = true,
   canOpenSettings = false,
   syncing = false,
@@ -24,6 +27,7 @@ export function SyncStatusBar({
 }: SyncStatusBarProps) {
   const caps = useCapabilities();
   if (!caps.isDesktop) return null;
+  const versionInfo = resolveVersionInfo(appVersion, true);
 
   const mode = status?.mode ?? "offline";
   const state = syncing ? "syncing" : (status?.state ?? "offline");
@@ -126,6 +130,13 @@ export function SyncStatusBar({
             <span>ตั้งค่า Online Sync</span>
           </button>
         )}
+
+        <span
+          title={versionInfo.tooltip}
+          className="font-mono-num rounded border border-slate-300/70 bg-white/75 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600"
+        >
+          {versionInfo.label}
+        </span>
       </div>
     </footer>
   );

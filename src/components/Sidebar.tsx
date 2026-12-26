@@ -22,6 +22,7 @@ import type { AppTab, SessionUser } from "../types/models";
 import { canAccessTab } from "../lib/permissions";
 import { formatThaiDate, todayIsoDate } from "../lib/format";
 import { useCapabilities } from "../lib/transport/runtime";
+import { resolveVersionInfo } from "../lib/version";
 import { AppLogo } from "./AppLogo";
 
 interface NavItem {
@@ -81,6 +82,7 @@ interface SidebarProps {
   onSelectTab: (tab: AppTab) => void;
   user: SessionUser;
   orgName: string;
+  appVersion?: string;
   onLogout: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
@@ -91,11 +93,13 @@ export function Sidebar({
   onSelectTab,
   user,
   orgName,
+  appVersion,
   onLogout,
   mobileOpen,
   onCloseMobile,
 }: SidebarProps) {
   const caps = useCapabilities();
+  const versionInfo = resolveVersionInfo(appVersion, caps.isDesktop);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     registry: true,
     water: true,
@@ -248,6 +252,21 @@ export function Sidebar({
             Alt+1-9 เปลี่ยนหน้า • F2 เพิ่มรายการ • F11 เต็มจอ
           </p>
         )}
+        <div
+          title={versionInfo.tooltip}
+          className="mt-2 flex items-center justify-between gap-2 border-t border-slate-200/70 pt-2 text-[11px] text-slate-500"
+        >
+          <span>{caps.isDesktop ? "Desktop" : "Web View"}</span>
+          <span
+            className={`font-mono-num rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+              versionInfo.isMismatch
+                ? "bg-amber-100 text-amber-900"
+                : "bg-slate-200/70 text-slate-600"
+            }`}
+          >
+            {versionInfo.label}
+          </span>
+        </div>
       </div>
     </div>
   );

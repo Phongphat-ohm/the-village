@@ -2,13 +2,14 @@ import { createHttpTransport } from "./transport/httpTransport";
 import { isTauriRuntime } from "./transport/runtime";
 import { tauriTransport } from "./transport/tauriTransport";
 import type { ApiTransport } from "./transport/types";
+import { getClientVersion } from "./version";
 
 // Fallback for Desktop-only operations when running in Browser Web View.
 const fallbackWebTransport: ApiTransport = {
   getSetupStatus: async () => ({
     is_initialized: true,
     village_name: "The Village (Web)",
-    app_version: "0.1.0",
+    app_version: getClientVersion(),
   }),
   getPublicBranding: async () => ({
     village_name: "The Village",

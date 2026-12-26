@@ -1,6 +1,11 @@
+import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+
+const pkg = JSON.parse(
+  readFileSync(new URL("./package.json", import.meta.url), "utf-8")
+) as { version: string };
 
 export default defineConfig(({ mode }) => {
   const isWeb = mode === "web";
@@ -10,6 +15,7 @@ export default defineConfig(({ mode }) => {
     clearScreen: false,
     define: {
       "import.meta.env.VITE_APP_TARGET": JSON.stringify(isWeb ? "web" : "desktop"),
+      "import.meta.env.VITE_APP_VERSION": JSON.stringify(pkg.version),
     },
     server: {
       port: isWeb ? 5173 : 1420,
