@@ -2,7 +2,8 @@
 FROM rust:1-slim-bookworm AS builder
 WORKDIR /app
 
-RUN printf '[workspace]\nmembers = ["crates/village-core", "crates/village-server"]\nresolver = "2"\n\n[workspace.package]\nversion = "0.1.0"\nedition = "2021"\nlicense = "MIT"\n' > Cargo.toml
+COPY Cargo.toml ./Cargo.toml
+RUN sed -i '/"src-tauri",/d' Cargo.toml
 
 COPY crates/village-core ./crates/village-core
 COPY crates/village-server ./crates/village-server
