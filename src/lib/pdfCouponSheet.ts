@@ -213,36 +213,77 @@ async function renderBlockToPdfContent(
   shopName: string,
   availWidthPt: number
 ): Promise<Content> {
-  if (blk.kind !== "row") {
+  if (blk.kind !== "columns") {
     return renderLeafToPdfContent(blk, coupon, shopName, availWidthPt);
   }
 
-  const [leftPct, rightPct] = (() => {
-    switch (blk.ratio) {
-      case "35-65":
-        return [0.35, 0.65];
-      case "65-35":
-        return [0.65, 0.35];
-      case "30-70":
-        return [0.3, 0.7];
-      case "70-30":
-        return [0.7, 0.3];
-      default:
-        return [0.5, 0.5];
-    }
-  })();
-
-  const gapPt = pxToPt(blk.gapPx);
-  const leftW = Math.max(40, (availWidthPt - gapPt) * leftPct);
-  const rightW = Math.max(40, (availWidthPt - gapPt) * rightPct);
-
-  const leftStack: Content[] = [];
-  for (const child of blk.leftBlocks) {
-    leftStack.push(await renderLeafToPdfContent(child, coupon, shopName, leftW));
+  const slots = blk.columns.length > 0 ? blk.columns : [];
+  if (slots.length === 0) {
+    return { text: "" };
   }
-  const rightStack: Content[] = [];
-  for (const child of blk.rightBlocks) {
-    rightStack.push(await renderLeafToPdfContent(child, coupon, shopName, rightW));
+  const totalWeight = slots.reduce((s, col) => s + Math.max(1, col.widthWeight || 1), 0);
+  const gapPt = pxToPt(blk.gapPx);
+  const usableForCols = Math.max(40, availWidthPt - gapPt * Math.max(0, slots.length - 1));
+
+  const pdfCols: Column[] = [];
+  for (const col of slots) {
+    const weight = Math.max(1, col.widthWeight || 1);
+    const frac = weight / totalWeight;
+    const colWidthPt = Math.max(24, usableForCols * frac);
+    const innerColWidth = Math.max(
+      18,
+      colWidthPt - pxToPt(col.padding.left) - pxToPt(col.padding.right)
+    );
+
+    const childStack: Content[] = [];
+    for (const child of col.blocks) {
+      childStack.push(await renderLeafToPdfContent(child, coupon, shopName, innerColWidth));
+    }
+    if (childStack.length === 0) {
+      childStack.push({ text: " " });
+    }
+
+    const hasColBox =
+      Boolean(col.backgroundColor) ||
+      col.borderWidth > 0 ||
+      col.padding.top > 0 ||
+      col.padding.bottom > 0 ||
+      col.padding.left > 0 ||
+      col.padding.right > 0;
+
+    if (hasColBox) {
+      pdfCols.push({
+        width: `${(frac * 100).toFixed(2)}%`,
+        table: {
+          widths: ["*"],
+          body: [
+            [
+              {
+                stack: childStack,
+                ...(col.backgroundColor ? { fillColor: col.backgroundColor } : {}),
+                margin: [
+                  pxToPt(col.padding.left),
+                  pxToPt(col.padding.top),
+                  pxToPt(col.padding.right),
+                  pxToPt(col.padding.bottom),
+                ],
+              },
+            ],
+          ],
+        },
+        layout: {
+          hLineWidth: () => (col.borderWidth > 0 ? pxToPt(col.borderWidth) : 0),
+          vLineWidth: () => (col.borderWidth > 0 ? pxToPt(col.borderWidth) : 0),
+          hLineColor: () => col.borderColor || "#cbd5e1",
+          vLineColor: () => col.borderColor || "#cbd5e1",
+        },
+      });
+    } else {
+      pdfCols.push({
+        width: `${(frac * 100).toFixed(2)}%`,
+        stack: childStack,
+      });
+    }
   }
 
   return {
@@ -253,10 +294,7 @@ async function renderBlockToPdfContent(
       pxToPt(blk.margin.bottom),
     ],
     columnGap: gapPt,
-    columns: [
-      { width: `${Math.round(leftPct * 100)}%`, stack: leftStack },
-      { width: `${Math.round(rightPct * 100)}%`, stack: rightStack },
-    ],
+    columns: pdfCols,
   };
 }
 

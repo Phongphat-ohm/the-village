@@ -1,14 +1,41 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type DragEvent } from "react";
 import QRCode from "qrcode";
-import { ImageIcon } from "lucide-react";
+import { GripVertical, ImageIcon, PlusCircle } from "lucide-react";
 import type { ShopCouponDto } from "../../../types/shop";
 import {
   resolveCouponTemplateText,
   type CardBlock,
+  type CardBlockKind,
   type CouponCardTemplate,
   type LeafCardBlock,
 } from "../../../types/couponCard";
 import { encodeCode128B } from "../../../lib/barcodeCode128";
+
+export type DropTargetSpec =
+  | { zone: "root"; index: number }
+  | { zone: "column"; columnsBlockId: string; columnId: string; index: number };
+
+export type DragPayload =
+  | { mode: "new"; kind: CardBlockKind }
+  | { mode: "move"; blockId: string; isColumnsContainer: boolean };
+
+const DRAG_MIME = "application/x-village-card-block";
+
+export function encodeDragPayload(e: DragEvent, payload: DragPayload) {
+  e.dataTransfer.effectAllowed = payload.mode === "new" ? "copy" : "move";
+  e.dataTransfer.setData(DRAG_MIME, JSON.stringify(payload));
+  e.dataTransfer.setData("text/plain", JSON.stringify(payload));
+}
+
+export function decodeDragPayload(e: DragEvent): DragPayload | null {
+  try {
+    const raw = e.dataTransfer.getData(DRAG_MIME) || e.dataTransfer.getData("text/plain");
+    if (!raw) return null;
+    return JSON.parse(raw) as DragPayload;
+  } catch {
+    return null;
+  }
+}
 
 interface CouponCardRendererProps {
   template: CouponCardTemplate;
@@ -17,6 +44,10 @@ interface CouponCardRendererProps {
   fixedHeightMm?: number;
   selectedBlockId?: string | null;
   onSelectBlock?: (id: string) => void;
+  isDragging?: boolean;
+  onBlockDragStart?: (blockId: string, isColumnsContainer: boolean) => void;
+  onBlockDragEnd?: () => void;
+  onDropAtTarget?: (payload: DragPayload, target: DropTargetSpec) => void;
 }
 
 function Code128Svg({
@@ -140,42 +171,82 @@ export function CouponCardRenderer({
   fixedHeightMm,
   selectedBlockId,
   onSelectBlock,
+  isDragging = false,
+  onBlockDragStart,
+  onBlockDragEnd,
+  onDropAtTarget,
 }: CouponCardRendererProps) {
   const { container, blocks } = template;
+  const [hoverDropKey, setHoverDropKey] = useState<string | null>(null);
+  const interactive = Boolean(onSelectBlock);
+  const dndEnabled = Boolean(onDropAtTarget);
 
-  const renderLeaf = (blk: LeafCardBlock) => {
+  const makeDropHandlers = (key: string, target: DropTargetSpec) => ({
+    onDragOver: (e: DragEvent) => {
+      if (!dndEnabled) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setHoverDropKey(key);
+    },
+    onDragLeave: (e: DragEvent) => {
+      if (!dndEnabled) return;
+      e.stopPropagation();
+      if (hoverDropKey === key) setHoverDropKey(null);
+    },
+    onDrop: (e: DragEvent) => {
+      if (!dndEnabled || !onDropAtTarget) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setHoverDropKey(null);
+      const payload = decodeDragPayload(e);
+      if (payload) onDropAtTarget(payload, target);
+    },
+  });
+
+  const renderLeaf = (blk: LeafCardBlock, dropTargetBefore?: { key: string; spec: DropTargetSpec }) => {
     const isSelected = selectedBlockId === blk.id;
-    const interactiveCls = onSelectBlock
-      ? `cursor-pointer transition ${isSelected ? "ring-2 ring-blue-600 ring-offset-1" : "hover:ring-1 hover:ring-blue-300"}`
+    const isHoverBefore = dropTargetBefore && hoverDropKey === dropTargetBefore.key;
+    const interactiveCls = interactive
+      ? `group/blk relative cursor-pointer transition ${
+          isSelected ? "ring-2 ring-blue-600 ring-offset-1 rounded" : "hover:ring-1 hover:ring-blue-400 rounded"
+        }`
       : "";
 
-    if (blk.kind === "spacer") {
-      return (
-        <div
-          key={blk.id}
-          onClick={(e) => {
-            if (onSelectBlock) {
-              e.stopPropagation();
-              onSelectBlock(blk.id);
-            }
-          }}
-          className={interactiveCls}
-          style={{ height: `${blk.heightPx}px` }}
-        />
-      );
-    }
+    const dragProps = dndEnabled
+      ? {
+          draggable: true,
+          onDragStart: (e: DragEvent) => {
+            e.stopPropagation();
+            encodeDragPayload(e, { mode: "move", blockId: blk.id, isColumnsContainer: false });
+            onBlockDragStart?.(blk.id, false);
+          },
+          onDragEnd: () => {
+            setHoverDropKey(null);
+            onBlockDragEnd?.();
+          },
+          ...(dropTargetBefore ? makeDropHandlers(dropTargetBefore.key, dropTargetBefore.spec) : {}),
+        }
+      : {};
 
-    if (blk.kind === "divider") {
-      return (
+    const dragHandleBadge = dndEnabled ? (
+      <span
+        title="ลากเพื่อย้ายตำแหน่งหรือลากเข้าคอลัมน์"
+        className="pointer-events-none absolute -top-2 -left-2 z-10 hidden rounded bg-blue-700 p-0.5 text-white shadow group-hover/blk:inline-flex"
+      >
+        <GripVertical className="h-3 w-3" />
+      </span>
+    ) : null;
+
+    const topIndicator = isHoverBefore ? (
+      <div className="h-1 w-full rounded-full bg-blue-600 my-0.5 animate-pulse" />
+    ) : null;
+
+    let bodyNode = null;
+    if (blk.kind === "spacer") {
+      bodyNode = <div style={{ height: `${blk.heightPx}px`, width: "100%" }} />;
+    } else if (blk.kind === "divider") {
+      bodyNode = (
         <div
-          key={blk.id}
-          onClick={(e) => {
-            if (onSelectBlock) {
-              e.stopPropagation();
-              onSelectBlock(blk.id);
-            }
-          }}
-          className={interactiveCls}
           style={{
             marginTop: `${blk.margin.top}px`,
             marginRight: `${blk.margin.right}px`,
@@ -191,20 +262,10 @@ export function CouponCardRenderer({
           />
         </div>
       );
-    }
-
-    if (blk.kind === "text") {
+    } else if (blk.kind === "text") {
       const resolved = resolveCouponTemplateText(blk.text, coupon, shopName);
-      return (
+      bodyNode = (
         <div
-          key={blk.id}
-          onClick={(e) => {
-            if (onSelectBlock) {
-              e.stopPropagation();
-              onSelectBlock(blk.id);
-            }
-          }}
-          className={interactiveCls}
           style={{
             ...blockWrapperStyle(blk),
             fontSize: `${blk.fontSize}px`,
@@ -217,20 +278,10 @@ export function CouponCardRenderer({
           <div className="w-full">{resolved}</div>
         </div>
       );
-    }
-
-    if (blk.kind === "badge") {
+    } else if (blk.kind === "badge") {
       const resolved = resolveCouponTemplateText(blk.text, coupon, shopName);
-      return (
+      bodyNode = (
         <div
-          key={blk.id}
-          onClick={(e) => {
-            if (onSelectBlock) {
-              e.stopPropagation();
-              onSelectBlock(blk.id);
-            }
-          }}
-          className={interactiveCls}
           style={{
             marginTop: `${blk.margin.top}px`,
             marginRight: `${blk.margin.right}px`,
@@ -263,21 +314,9 @@ export function CouponCardRenderer({
           </span>
         </div>
       );
-    }
-
-    if (blk.kind === "image") {
-      return (
-        <div
-          key={blk.id}
-          onClick={(e) => {
-            if (onSelectBlock) {
-              e.stopPropagation();
-              onSelectBlock(blk.id);
-            }
-          }}
-          className={interactiveCls}
-          style={blockWrapperStyle(blk)}
-        >
+    } else if (blk.kind === "image") {
+      bodyNode = (
+        <div style={blockWrapperStyle(blk)}>
           {blk.dataUrl ? (
             <img
               src={blk.dataUrl}
@@ -296,7 +335,7 @@ export function CouponCardRenderer({
                 height: `${blk.heightPx}px`,
                 borderRadius: `${blk.borderRadius}px`,
               }}
-              className="border border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center text-[10px] text-slate-400"
+              className="border border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center text-[11px] text-slate-400"
             >
               <ImageIcon className="h-4 w-4 mb-0.5" />
               รูปภาพ
@@ -304,9 +343,28 @@ export function CouponCardRenderer({
           )}
         </div>
       );
+    } else {
+      bodyNode = (
+        <div style={blockWrapperStyle(blk)}>
+          {blk.format === "qr" ? (
+            <QrCodeBox
+              code={coupon.code}
+              sizePx={blk.heightPx}
+              color={blk.foregroundColor}
+              showText={blk.showCodeText}
+            />
+          ) : (
+            <Code128Svg
+              code={coupon.code}
+              heightPx={blk.heightPx}
+              color={blk.foregroundColor}
+              showText={blk.showCodeText}
+            />
+          )}
+        </div>
+      );
     }
 
-    // barcode / qr
     return (
       <div
         key={blk.id}
@@ -317,40 +375,13 @@ export function CouponCardRenderer({
           }
         }}
         className={interactiveCls}
-        style={blockWrapperStyle(blk)}
+        {...dragProps}
       >
-        {blk.format === "qr" ? (
-          <QrCodeBox
-            code={coupon.code}
-            sizePx={blk.heightPx}
-            color={blk.foregroundColor}
-            showText={blk.showCodeText}
-          />
-        ) : (
-          <Code128Svg
-            code={coupon.code}
-            heightPx={blk.heightPx}
-            color={blk.foregroundColor}
-            showText={blk.showCodeText}
-          />
-        )}
+        {topIndicator}
+        {dragHandleBadge}
+        {bodyNode}
       </div>
     );
-  };
-
-  const ratioToFr = (ratio: string): [string, string] => {
-    switch (ratio) {
-      case "35-65":
-        return ["35fr", "65fr"];
-      case "65-35":
-        return ["65fr", "35fr"];
-      case "30-70":
-        return ["30fr", "70fr"];
-      case "70-30":
-        return ["70fr", "30fr"];
-      default:
-        return ["1fr", "1fr"];
-    }
   };
 
   return (
@@ -388,15 +419,34 @@ export function CouponCardRenderer({
         }}
         className="flex-1 flex flex-col justify-center"
       >
-        {blocks.map((blk) => {
-          if (blk.kind !== "row") {
-            return renderLeaf(blk);
+        {blocks.map((blk, rootIdx) => {
+          const rootDropKey = `root_${rootIdx}`;
+          const rootSpec: DropTargetSpec = { zone: "root", index: rootIdx };
+
+          if (blk.kind !== "columns") {
+            return renderLeaf(blk, { key: rootDropKey, spec: rootSpec });
           }
-          const [leftFr, rightFr] = ratioToFr(blk.ratio);
-          const isRowSelected = selectedBlockId === blk.id;
+
+          const isColsSelected = selectedBlockId === blk.id;
+          const isHoverCols = hoverDropKey === rootDropKey;
+          const templateColsCss = blk.columns
+            .map((c) => `minmax(0, ${Math.max(1, c.widthWeight || 1)}fr)`)
+            .join(" ");
+
           return (
             <div
               key={blk.id}
+              draggable={dndEnabled}
+              onDragStart={(e) => {
+                if (!dndEnabled) return;
+                e.stopPropagation();
+                encodeDragPayload(e, { mode: "move", blockId: blk.id, isColumnsContainer: true });
+                onBlockDragStart?.(blk.id, true);
+              }}
+              onDragEnd={() => {
+                setHoverDropKey(null);
+                onBlockDragEnd?.();
+              }}
               onClick={(e) => {
                 if (onSelectBlock) {
                   e.stopPropagation();
@@ -404,8 +454,12 @@ export function CouponCardRenderer({
                 }
               }}
               className={
-                onSelectBlock
-                  ? `cursor-pointer transition ${isRowSelected ? "ring-2 ring-blue-600 ring-offset-1" : "hover:ring-1 hover:ring-blue-300"}`
+                interactive
+                  ? `group/cols relative cursor-pointer transition rounded ${
+                      isColsSelected
+                        ? "ring-2 ring-blue-600 ring-offset-1"
+                        : "hover:ring-1 hover:ring-blue-400"
+                    }`
                   : ""
               }
               style={{
@@ -423,17 +477,95 @@ export function CouponCardRenderer({
                     ? `${blk.borderWidth}px solid ${blk.borderColor}`
                     : undefined,
                 borderRadius: blk.borderRadius ? `${blk.borderRadius}px` : undefined,
-                display: "grid",
-                gridTemplateColumns: `${leftFr} ${rightFr}`,
-                gap: `${blk.gapPx}px`,
-                alignItems: "center",
               }}
             >
-              <div className="min-w-0">{blk.leftBlocks.map(renderLeaf)}</div>
-              <div className="min-w-0">{blk.rightBlocks.map(renderLeaf)}</div>
+              {isHoverCols && <div className="h-1 w-full rounded-full bg-blue-600 mb-1 animate-pulse" />}
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: templateColsCss || "1fr",
+                  gap: `${blk.gapPx}px`,
+                }}
+              >
+                {blk.columns.map((col, colIdx) => {
+                  const colEndKey = `col_end_${col.id}`;
+                  const isColHover = hoverDropKey === colEndKey;
+                  const alignItemsCss =
+                    col.verticalAlign === "top"
+                      ? "flex-start"
+                      : col.verticalAlign === "bottom"
+                        ? "flex-end"
+                        : "center";
+
+                  return (
+                    <div
+                      key={col.id}
+                      {...makeDropHandlers(colEndKey, {
+                        zone: "column",
+                        columnsBlockId: blk.id,
+                        columnId: col.id,
+                        index: col.blocks.length,
+                      })}
+                      style={{
+                        paddingTop: `${col.padding.top}px`,
+                        paddingRight: `${col.padding.right}px`,
+                        paddingBottom: `${col.padding.bottom}px`,
+                        paddingLeft: `${col.padding.left}px`,
+                        backgroundColor: col.backgroundColor || undefined,
+                        border:
+                          col.borderWidth > 0 && col.borderColor
+                            ? `${col.borderWidth}px solid ${col.borderColor}`
+                            : undefined,
+                        borderRadius: col.borderRadius ? `${col.borderRadius}px` : undefined,
+                        justifyContent: alignItemsCss,
+                      }}
+                      className={`min-w-0 flex flex-col transition ${
+                        isColHover
+                          ? "ring-2 ring-blue-600 bg-blue-50/70 rounded-lg"
+                          : isDragging || (interactive && col.blocks.length === 0)
+                            ? "outline-1 outline-dashed outline-blue-300 rounded-lg bg-blue-50/20"
+                            : ""
+                      }`}
+                    >
+                      {col.blocks.map((child, childIdx) =>
+                        renderLeaf(child, {
+                          key: `col_${col.id}_${childIdx}`,
+                          spec: {
+                            zone: "column",
+                            columnsBlockId: blk.id,
+                            columnId: col.id,
+                            index: childIdx,
+                          },
+                        })
+                      )}
+
+                      {interactive && (col.blocks.length === 0 || isDragging) && (
+                        <div className="my-1 flex items-center justify-center gap-1 rounded-md border border-dashed border-blue-300 bg-blue-50/60 px-2 py-2 text-[11px] font-semibold text-blue-700">
+                          <PlusCircle className="h-3.5 w-3.5" />
+                          วางบล็อกในคอลัมน์ {colIdx + 1}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           );
         })}
+
+        {dndEnabled && isDragging && (
+          <div
+            {...makeDropHandlers("root_append", { zone: "root", index: blocks.length })}
+            className={`mt-2 flex items-center justify-center gap-1.5 rounded-lg border-2 border-dashed py-2.5 text-xs font-bold transition ${
+              hoverDropKey === "root_append"
+                ? "border-blue-600 bg-blue-100 text-blue-800"
+                : "border-blue-300 bg-blue-50/50 text-blue-600"
+            }`}
+          >
+            <PlusCircle className="h-4 w-4" />
+            วางบล็อกต่อท้ายบัตร (ด้านนอกคอลัมน์)
+          </div>
+        )}
       </div>
     </div>
   );

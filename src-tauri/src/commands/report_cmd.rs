@@ -231,11 +231,38 @@ pub fn save_export_file(
             let _ = require_any_permission(
                 &state,
                 &conn,
-                &["certificates.view", "certificates.issue", "households.view"],
+                &[
+                    "certificates.view",
+                    "certificates.issue",
+                    "households.view",
+                    "water.view",
+                    "water.bills.pay",
+                    "water.reports.export",
+                    "shop.pos",
+                    "shop.members.view",
+                    "shop.coupons.manage",
+                    "shop.dividends.manage",
+                    "shop.sales.view",
+                    "shop.reports.view",
+                    "shop.reports.export",
+                ],
             )?;
         }
         "xlsx" | "csv" => {
-            let _ = require_permission(&state, &conn, "reports.export")?;
+            let _ = require_any_permission(
+                &state,
+                &conn,
+                &[
+                    "reports.export",
+                    "water.reports.export",
+                    "shop.members.view",
+                    "shop.coupons.manage",
+                    "shop.dividends.manage",
+                    "shop.sales.view",
+                    "shop.reports.view",
+                    "shop.reports.export",
+                ],
+            )?;
         }
         _ => {
             return Err(AppError::Validation(
@@ -259,7 +286,20 @@ pub fn open_file_in_os(state: State<'_, AppState>, path: String) -> AppResult<()
     let _ = require_any_permission(
         &state,
         &conn,
-        &["certificates.view", "households.view", "reports.export"],
+        &[
+            "certificates.view",
+            "households.view",
+            "reports.export",
+            "water.view",
+            "water.reports.export",
+            "shop.pos",
+            "shop.members.view",
+            "shop.coupons.manage",
+            "shop.dividends.manage",
+            "shop.sales.view",
+            "shop.reports.view",
+            "shop.reports.export",
+        ],
     )?;
 
     let canonical_exports = fs::canonicalize(&state.paths.exports_dir)?;
@@ -274,9 +314,11 @@ pub fn open_file_in_os(state: State<'_, AppState>, path: String) -> AppResult<()
 
     #[cfg(target_os = "windows")]
     {
-        Command::new("cmd")
-            .args(["/C", "start", "", &canonical_target.to_string_lossy()])
-            .spawn()?;
+        let clean_win_path = canonical_target
+            .to_string_lossy()
+            .trim_start_matches(r"\\?\")
+            .to_string();
+        Command::new("explorer").arg(&clean_win_path).spawn()?;
     }
     #[cfg(target_os = "macos")]
     {

@@ -1,11 +1,15 @@
 import type { ChangeEvent } from "react";
-import { AlignCenter, AlignLeft, AlignRight, Upload } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, Plus, Trash2, Upload } from "lucide-react";
 import {
+  createEmptyColumnSlot,
+  createNewLeafBlock,
   TEMPLATE_VARIABLES,
   type A4PrintConfig,
   type BoxSpacing,
   type CardBlock,
   type CardContainerStyle,
+  type ColumnSlot,
+  type LeafCardBlock,
 } from "../../../types/couponCard";
 import { swal } from "../../../lib/swal";
 
@@ -20,8 +24,8 @@ function BoxSpacingEditor({
 }) {
   return (
     <div>
-      <label className="text-[11px] font-semibold text-slate-600">{label} (px)</label>
-      <div className="mt-1 grid grid-cols-4 gap-1.5">
+      <label className="text-xs font-bold text-slate-700">{label} (px)</label>
+      <div className="mt-1.5 grid grid-cols-4 gap-2">
         {(
           [
             ["top", "บน"],
@@ -31,14 +35,16 @@ function BoxSpacingEditor({
           ] as const
         ).map(([side, th]) => (
           <div key={side}>
-            <span className="block text-[10px] text-slate-400 text-center">{th}</span>
+            <span className="block text-xs font-medium text-slate-500 text-center mb-0.5">{th}</span>
             <input
               type="number"
               min="0"
-              max="80"
+              max="100"
               value={value[side]}
-              onChange={(e) => onChange({ ...value, [side]: Math.max(0, Number(e.target.value) || 0) })}
-              className="w-full rounded border border-slate-300 px-1.5 py-1 text-center text-xs font-mono-num"
+              onChange={(e) =>
+                onChange({ ...value, [side]: Math.max(0, Number(e.target.value) || 0) })
+              }
+              className="h-9 w-full rounded-lg border border-slate-300 px-2 text-center text-sm font-mono-num font-semibold"
             />
           </div>
         ))}
@@ -80,14 +86,16 @@ function compressUploadedImage(file: File): Promise<string> {
 export function BlockInspectorPanel({
   block,
   onChange,
+  onSelectChildBlock,
 }: {
   block: CardBlock | null;
   onChange: (updated: CardBlock) => void;
+  onSelectChildBlock?: (id: string) => void;
 }) {
   if (!block) {
     return (
-      <div className="py-10 text-center text-xs text-slate-400">
-        คลิกเลือกบล็อกจากรายการด้านซ้าย หรือคลิกบนตัวบัตรตรงกลางเพื่อปรับแต่ง
+      <div className="py-12 px-4 text-center text-sm text-slate-500 leading-relaxed">
+        คลิกเลือกบล็อกจากรายการด้านซ้าย หรือคลิกบนตัวบัตรตรงกลางเพื่อปรับแต่งค่าต่าง ๆ
       </div>
     );
   }
@@ -103,66 +111,106 @@ export function BlockInspectorPanel({
     }
   };
 
+  const setColumnCount = (targetCount: number) => {
+    if (block.kind !== "columns") return;
+    const clamped = Math.max(1, Math.min(4, targetCount));
+    const current = [...block.columns];
+    if (clamped > current.length) {
+      while (current.length < clamped) {
+        current.push(createEmptyColumnSlot(1));
+      }
+    } else if (clamped < current.length) {
+      // Merge blocks from removed trailing columns into the last surviving column so user never loses blocks!
+      const removed = current.splice(clamped);
+      const orphanBlocks = removed.flatMap((c) => c.blocks);
+      if (orphanBlocks.length > 0 && current.length > 0) {
+        const lastIdx = current.length - 1;
+        current[lastIdx] = {
+          ...current[lastIdx],
+          blocks: [...current[lastIdx].blocks, ...orphanBlocks],
+        };
+      }
+    }
+    onChange({ ...block, columns: current });
+  };
+
+  const updateSingleColumn = (colId: string, patch: Partial<ColumnSlot>) => {
+    if (block.kind !== "columns") return;
+    onChange({
+      ...block,
+      columns: block.columns.map((c) => (c.id === colId ? { ...c, ...patch } : c)),
+    });
+  };
+
   return (
-    <div className="space-y-3 text-xs">
+    <div className="space-y-4 text-sm">
       {/* Text / Badge content + variable chips */}
       {(block.kind === "text" || block.kind === "badge") && (
-        <div className="space-y-1.5">
-          <label className="font-semibold text-slate-700">ข้อความ (รองรับหลายบรรทัดและตัวแปร)</label>
+        <div className="space-y-2.5">
+          <label className="block font-bold text-slate-800">
+            ข้อความบนบัตร (พิมพ์ได้หลายบรรทัด)
+          </label>
           <textarea
-            rows={2}
+            rows={3}
             value={block.text}
             onChange={(e) => onChange({ ...block, text: e.target.value })}
-            className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm leading-relaxed"
           />
-          <div className="flex flex-wrap gap-1">
-            {TEMPLATE_VARIABLES.map((v) => (
-              <button
-                key={v.token}
-                type="button"
-                onClick={() => onChange({ ...block, text: `${block.text}${block.text ? " " : ""}${v.token}` })}
-                className="rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 hover:bg-blue-100"
-                title={v.token}
-              >
-                + {v.label}
-              </button>
-            ))}
+          <div>
+            <div className="text-xs font-medium text-slate-500 mb-1.5">
+              กดเพื่อแทรกข้อมูลคูปองอัตโนมัติ:
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {TEMPLATE_VARIABLES.map((v) => (
+                <button
+                  key={v.token}
+                  type="button"
+                  onClick={() =>
+                    onChange({ ...block, text: `${block.text}${block.text ? " " : ""}${v.token}` })
+                  }
+                  className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+                  title={v.token}
+                >
+                  + {v.label}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 pt-1">
+          <div className="grid grid-cols-2 gap-3 pt-1">
             <div>
-              <label className="text-[11px] text-slate-600">ขนาดฟอนต์ (px)</label>
+              <label className="text-xs font-semibold text-slate-700">ขนาดตัวอักษร (px)</label>
               <input
                 type="number"
                 min="8"
-                max="42"
+                max="48"
                 value={block.fontSize}
                 onChange={(e) => onChange({ ...block, fontSize: Number(e.target.value) || 12 })}
-                className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 font-mono-num"
+                className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-mono-num font-semibold"
               />
             </div>
             <div>
-              <label className="text-[11px] text-slate-600">สีตัวอักษร</label>
+              <label className="text-xs font-semibold text-slate-700">สีตัวอักษร</label>
               <input
                 type="color"
                 value={block.color || "#0f172a"}
                 onChange={(e) => onChange({ ...block, color: e.target.value })}
-                className="mt-0.5 h-7 w-full rounded border border-slate-300 cursor-pointer"
+                className="mt-1 h-10 w-full rounded-lg border border-slate-300 cursor-pointer p-1"
               />
             </div>
           </div>
 
           {block.kind === "text" && (
             <div>
-              <label className="text-[11px] text-slate-600">น้ำหนักตัวอักษร</label>
+              <label className="text-xs font-semibold text-slate-700">ความหนาตัวอักษร</label>
               <select
                 value={block.fontWeight}
                 onChange={(e) =>
                   onChange({ ...block, fontWeight: e.target.value as "normal" | "bold" })
                 }
-                className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1"
+                className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm"
               >
-                <option value="normal">ปกติ (Normal)</option>
+                <option value="normal">ตัวปกติ (Normal)</option>
                 <option value="bold">ตัวหนา (Bold)</option>
               </select>
             </div>
@@ -172,47 +220,47 @@ export function BlockInspectorPanel({
 
       {/* Image settings */}
       {block.kind === "image" && (
-        <div className="space-y-2">
-          <label className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-blue-300 bg-blue-50 px-3 py-2 font-semibold text-blue-700 hover:bg-blue-100">
-            <Upload className="h-3.5 w-3.5" />
-            เลือกรูปภาพ / โลโก้จากเครื่อง
+        <div className="space-y-3">
+          <label className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-blue-400 bg-blue-50 px-4 text-sm font-bold text-blue-700 hover:bg-blue-100">
+            <Upload className="h-4 w-4" />
+            อัปโหลดรูปภาพ / โลโก้จากเครื่อง
             <input type="file" accept="image/*" onChange={handleImageFile} className="hidden" />
           </label>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-[11px] text-slate-600">ความกว้าง (px)</label>
+              <label className="text-xs font-semibold text-slate-700">ความกว้าง (px)</label>
               <input
                 type="number"
                 min="20"
                 max="360"
                 value={block.widthPx}
                 onChange={(e) => onChange({ ...block, widthPx: Number(e.target.value) || 72 })}
-                className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 font-mono-num"
+                className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-mono-num"
               />
             </div>
             <div>
-              <label className="text-[11px] text-slate-600">ความสูง (px)</label>
+              <label className="text-xs font-semibold text-slate-700">ความสูง (px)</label>
               <input
                 type="number"
                 min="20"
                 max="240"
                 value={block.heightPx}
                 onChange={(e) => onChange({ ...block, heightPx: Number(e.target.value) || 48 })}
-                className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 font-mono-num"
+                className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-mono-num"
               />
             </div>
           </div>
           <div>
-            <label className="text-[11px] text-slate-600">การปรับสัดส่วนภาพ</label>
+            <label className="text-xs font-semibold text-slate-700">การปรับสัดส่วนภาพ</label>
             <select
               value={block.objectFit}
               onChange={(e) =>
                 onChange({ ...block, objectFit: e.target.value as "contain" | "cover" })
               }
-              className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1"
+              className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm"
             >
-              <option value="contain">พอดีสัดส่วน (Contain)</option>
-              <option value="cover">เต็มกรอบ (Cover)</option>
+              <option value="contain">แสดงครบตามสัดส่วน (Contain)</option>
+              <option value="cover">ขยายเต็มกรอบ (Cover)</option>
             </select>
           </div>
         </div>
@@ -220,48 +268,46 @@ export function BlockInspectorPanel({
 
       {/* Barcode / QR settings */}
       {block.kind === "barcode" && (
-        <div className="space-y-2">
+        <div className="space-y-3">
           <div>
-            <label className="text-[11px] text-slate-600">รูปแบบรหัสสแกน</label>
+            <label className="text-xs font-semibold text-slate-700">ชนิดรหัสสแกน</label>
             <select
               value={block.format}
-              onChange={(e) =>
-                onChange({ ...block, format: e.target.value as "code128" | "qr" })
-              }
-              className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1"
+              onChange={(e) => onChange({ ...block, format: e.target.value as "code128" | "qr" })}
+              className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm"
             >
-              <option value="code128">Barcode 1D (Code128 — เครื่องยิงบาร์โค้ด)</option>
+              <option value="code128">Barcode แท่ง 1D (Code128 — เครื่องยิงบาร์โค้ด)</option>
               <option value="qr">QR Code 2D</option>
             </select>
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-[11px] text-slate-600">ความสูง/ขนาด (px)</label>
+              <label className="text-xs font-semibold text-slate-700">ความสูง / ขนาด (px)</label>
               <input
                 type="number"
                 min="20"
-                max="140"
+                max="150"
                 value={block.heightPx}
                 onChange={(e) => onChange({ ...block, heightPx: Number(e.target.value) || 38 })}
-                className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 font-mono-num"
+                className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-mono-num"
               />
             </div>
             <div>
-              <label className="text-[11px] text-slate-600">สีบาร์โค้ด</label>
+              <label className="text-xs font-semibold text-slate-700">สีบาร์โค้ด</label>
               <input
                 type="color"
                 value={block.foregroundColor || "#0f172a"}
                 onChange={(e) => onChange({ ...block, foregroundColor: e.target.value })}
-                className="mt-0.5 h-7 w-full rounded border border-slate-300 cursor-pointer"
+                className="mt-1 h-10 w-full rounded-lg border border-slate-300 cursor-pointer p-1"
               />
             </div>
           </div>
-          <label className="flex items-center gap-2 text-slate-700">
+          <label className="flex items-center gap-2.5 text-sm font-medium text-slate-700 pt-1">
             <input
               type="checkbox"
               checked={block.showCodeText}
               onChange={(e) => onChange({ ...block, showCodeText: e.target.checked })}
-              className="rounded border-slate-300"
+              className="h-4 w-4 rounded border-slate-300"
             />
             แสดงตัวอักษรรหัสคูปองใต้บาร์โค้ด
           </label>
@@ -270,38 +316,38 @@ export function BlockInspectorPanel({
 
       {/* Divider settings */}
       {block.kind === "divider" && (
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-3 gap-2.5">
           <div>
-            <label className="text-[11px] text-slate-600">รูปแบบเส้น</label>
+            <label className="text-xs font-semibold text-slate-700">รูปแบบเส้น</label>
             <select
               value={block.lineStyle}
               onChange={(e) =>
                 onChange({ ...block, lineStyle: e.target.value as "solid" | "dashed" })
               }
-              className="mt-0.5 w-full rounded border border-slate-300 px-1.5 py-1"
+              className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-2 text-sm"
             >
               <option value="dashed">เส้นประ</option>
               <option value="solid">เส้นทึบ</option>
             </select>
           </div>
           <div>
-            <label className="text-[11px] text-slate-600">ความหนา</label>
+            <label className="text-xs font-semibold text-slate-700">ความหนา</label>
             <input
               type="number"
               min="1"
               max="6"
               value={block.thickness}
               onChange={(e) => onChange({ ...block, thickness: Number(e.target.value) || 1 })}
-              className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 font-mono-num"
+              className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-2.5 text-sm font-mono-num"
             />
           </div>
           <div>
-            <label className="text-[11px] text-slate-600">สีเส้น</label>
+            <label className="text-xs font-semibold text-slate-700">สีเส้น</label>
             <input
               type="color"
               value={block.lineColor || "#cbd5e1"}
               onChange={(e) => onChange({ ...block, lineColor: e.target.value })}
-              className="mt-0.5 h-7 w-full rounded border border-slate-300"
+              className="mt-1 h-10 w-full rounded-lg border border-slate-300 p-1"
             />
           </div>
         </div>
@@ -310,74 +356,216 @@ export function BlockInspectorPanel({
       {/* Spacer settings */}
       {block.kind === "spacer" && (
         <div>
-          <label className="text-[11px] text-slate-600">ความสูงช่องว่าง (px)</label>
+          <label className="text-xs font-semibold text-slate-700">ความสูงช่องว่าง (px)</label>
           <input
             type="number"
             min="2"
-            max="100"
+            max="120"
             value={block.heightPx}
             onChange={(e) => onChange({ ...block, heightPx: Number(e.target.value) || 10 })}
-            className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 font-mono-num"
+            className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-mono-num"
           />
         </div>
       )}
 
-      {/* Row settings */}
-      {block.kind === "row" && (
-        <div className="grid grid-cols-2 gap-2">
+      {/* Flexible Multi-Column Container Settings */}
+      {block.kind === "columns" && (
+        <div className="space-y-3.5">
           <div>
-            <label className="text-[11px] text-slate-600">สัดส่วน ซ้าย : ขวา</label>
-            <select
-              value={block.ratio}
-              onChange={(e) =>
-                onChange({ ...block, ratio: e.target.value as typeof block.ratio })
-              }
-              className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1"
-            >
-              <option value="50-50">50% : 50%</option>
-              <option value="65-35">65% : 35%</option>
-              <option value="35-65">35% : 65%</option>
-              <option value="70-30">70% : 30%</option>
-              <option value="30-70">30% : 70%</option>
-            </select>
+            <label className="text-xs font-bold text-slate-800">
+              จำนวนคอลัมน์ในแถวนี้ (ลากบล็อกมาใส่แต่ละคอลัมน์ได้อิสระ)
+            </label>
+            <div className="mt-1.5 grid grid-cols-4 gap-2">
+              {[1, 2, 3, 4].map((cnt) => (
+                <button
+                  key={cnt}
+                  type="button"
+                  onClick={() => setColumnCount(cnt)}
+                  className={`h-10 rounded-xl border-2 text-sm font-bold transition ${
+                    block.columns.length === cnt
+                      ? "border-blue-700 bg-blue-50 text-blue-700"
+                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  {cnt} คอลัมน์
+                </button>
+              ))}
+            </div>
           </div>
+
           <div>
-            <label className="text-[11px] text-slate-600">ระยะห่างคอลัมน์ (px)</label>
+            <label className="text-xs font-semibold text-slate-700">
+              ระยะห่างระหว่างคอลัมน์ (Gap px)
+            </label>
             <input
               type="number"
               min="0"
-              max="40"
+              max="48"
               value={block.gapPx}
-              onChange={(e) => onChange({ ...block, gapPx: Number(e.target.value) || 0 })}
-              className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 font-mono-num"
+              onChange={(e) => onChange({ ...block, gapPx: Math.max(0, Number(e.target.value) || 0) })}
+              className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-mono-num"
             />
+          </div>
+
+          {/* Per-column configuration cards */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-800">ตั้งค่าแต่ละคอลัมน์</span>
+              {block.columns.length < 4 && (
+                <button
+                  type="button"
+                  onClick={() => setColumnCount(block.columns.length + 1)}
+                  className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700 hover:bg-blue-100"
+                >
+                  <Plus className="h-3.5 w-3.5" /> เพิ่มคอลัมน์
+                </button>
+              )}
+            </div>
+
+            {block.columns.map((col, idx) => {
+              const totalW = block.columns.reduce((s, x) => s + Math.max(1, x.widthWeight || 1), 0);
+              const pct = Math.round((Math.max(1, col.widthWeight || 1) / totalW) * 100);
+              return (
+                <div
+                  key={col.id}
+                  className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-bold text-slate-900">
+                      คอลัมน์ที่ {idx + 1}{" "}
+                      <span className="font-mono-num text-xs font-semibold text-blue-700">
+                        (~{pct}%)
+                      </span>
+                    </span>
+                    {block.columns.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const remaining = block.columns.filter((c) => c.id !== col.id);
+                          if (col.blocks.length > 0 && remaining.length > 0) {
+                            remaining[0] = {
+                              ...remaining[0],
+                              blocks: [...remaining[0].blocks, ...col.blocks],
+                            };
+                          }
+                          onChange({ ...block, columns: remaining });
+                        }}
+                        className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> ลบคอลัมน์
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-xs text-slate-600">สัดส่วนความกว้าง (1–10)</label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="10"
+                        value={col.widthWeight}
+                        onChange={(e) =>
+                          updateSingleColumn(col.id, {
+                            widthWeight: Math.max(1, Math.min(10, Number(e.target.value) || 1)),
+                          })
+                        }
+                        className="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm font-mono-num font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-slate-600">แนวตั้งในคอลัมน์</label>
+                      <select
+                        value={col.verticalAlign}
+                        onChange={(e) =>
+                          updateSingleColumn(col.id, {
+                            verticalAlign: e.target.value as ColumnSlot["verticalAlign"],
+                          })
+                        }
+                        className="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm"
+                      >
+                        <option value="top">ชิดบน</option>
+                        <option value="center">กึ่งกลาง</option>
+                        <option value="bottom">ชิดล่าง</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-xs text-slate-600">พื้นหลังคอลัมน์</label>
+                      <div className="mt-1 flex items-center gap-1">
+                        <input
+                          type="color"
+                          value={col.backgroundColor || "#ffffff"}
+                          onChange={(e) =>
+                            updateSingleColumn(col.id, { backgroundColor: e.target.value })
+                          }
+                          className="h-9 w-11 rounded-lg border border-slate-300 bg-white p-0.5"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => updateSingleColumn(col.id, { backgroundColor: "" })}
+                          className="h-9 flex-1 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-600 hover:bg-slate-100"
+                        >
+                          โปร่งใส
+                        </button>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-xs text-slate-600">เพิ่มบล็อกใส่คอลัมน์ {idx + 1}</label>
+                      <select
+                        value=""
+                        onChange={(e) => {
+                          if (!e.target.value) return;
+                          const child = createNewLeafBlock(
+                            e.target.value as LeafCardBlock["kind"]
+                          );
+                          updateSingleColumn(col.id, { blocks: [...col.blocks, child] });
+                          onSelectChildBlock?.(child.id);
+                        }}
+                        className="mt-1 h-9 w-full rounded-lg border border-blue-300 bg-blue-50 px-2 text-xs font-bold text-blue-700"
+                      >
+                        <option value="">+ เลือกบล็อกที่จะใส่...</option>
+                        <option value="text">ข้อความ (Text)</option>
+                        <option value="badge">ป้ายส่วนลด (Badge)</option>
+                        <option value="image">รูปภาพ / โลโก้</option>
+                        <option value="barcode">บาร์โค้ด / QR</option>
+                        <option value="divider">เส้นคั่น</option>
+                        <option value="spacer">ช่องว่าง</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
 
       {/* Alignment */}
-      {block.kind !== "spacer" && block.kind !== "divider" && block.kind !== "row" && (
+      {block.kind !== "spacer" && block.kind !== "divider" && block.kind !== "columns" && (
         <div>
-          <label className="text-[11px] font-semibold text-slate-600">การจัดวางแนวนอน</label>
-          <div className="mt-1 grid grid-cols-3 gap-1">
+          <label className="text-xs font-bold text-slate-700">การจัดวางแนวนอน</label>
+          <div className="mt-1.5 grid grid-cols-3 gap-1.5">
             {(
               [
-                ["left", "ซ้าย", AlignLeft],
-                ["center", "กลาง", AlignCenter],
-                ["right", "ขวา", AlignRight],
+                ["left", "ชิดซ้าย", AlignLeft],
+                ["center", "กึ่งกลาง", AlignCenter],
+                ["right", "ชิดขวา", AlignRight],
               ] as const
             ).map(([al, lbl, Icon]) => (
               <button
                 key={al}
                 type="button"
                 onClick={() => onChange({ ...block, align: al })}
-                className={`inline-flex items-center justify-center gap-1 rounded border py-1 font-medium ${
+                className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border text-sm font-semibold ${
                   block.align === al
                     ? "border-blue-600 bg-blue-50 text-blue-700"
                     : "border-slate-200 text-slate-600 hover:bg-slate-50"
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
+                <Icon className="h-4 w-4" />
                 {lbl}
               </button>
             ))}
@@ -400,27 +588,27 @@ export function BlockInspectorPanel({
                 value={block.padding}
                 onChange={(padding) => onChange({ ...block, padding })}
               />
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] text-slate-600">สีพื้นหลังบล็อก</label>
-                  <div className="mt-0.5 flex items-center gap-1">
+                  <label className="text-xs font-semibold text-slate-700">สีพื้นหลังบล็อก</label>
+                  <div className="mt-1 flex items-center gap-1.5">
                     <input
                       type="color"
                       value={block.backgroundColor || "#ffffff"}
                       onChange={(e) => onChange({ ...block, backgroundColor: e.target.value })}
-                      className="h-7 w-9 rounded border border-slate-300"
+                      className="h-10 w-12 rounded-lg border border-slate-300 p-0.5"
                     />
                     <button
                       type="button"
                       onClick={() => onChange({ ...block, backgroundColor: "" })}
-                      className="rounded border border-slate-200 px-2 py-1 text-[10px] text-slate-500 hover:bg-slate-50"
+                      className="h-10 flex-1 rounded-lg border border-slate-200 px-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
                     >
                       โปร่งใส
                     </button>
                   </div>
                 </div>
                 <div>
-                  <label className="text-[11px] text-slate-600">มุมโค้ง (px)</label>
+                  <label className="text-xs font-semibold text-slate-700">มุมโค้ง (px)</label>
                   <input
                     type="number"
                     min="0"
@@ -429,13 +617,13 @@ export function BlockInspectorPanel({
                     onChange={(e) =>
                       onChange({ ...block, borderRadius: Math.max(0, Number(e.target.value) || 0) })
                     }
-                    className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 font-mono-num"
+                    className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-mono-num"
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] text-slate-600">ความหนาขอบ (px)</label>
+                  <label className="text-xs font-semibold text-slate-700">ความหนาขอบ (px)</label>
                   <input
                     type="number"
                     min="0"
@@ -444,16 +632,16 @@ export function BlockInspectorPanel({
                     onChange={(e) =>
                       onChange({ ...block, borderWidth: Math.max(0, Number(e.target.value) || 0) })
                     }
-                    className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 font-mono-num"
+                    className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-mono-num"
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] text-slate-600">สีเส้นขอบ</label>
+                  <label className="text-xs font-semibold text-slate-700">สีเส้นขอบ</label>
                   <input
                     type="color"
                     value={block.borderColor || "#cbd5e1"}
                     onChange={(e) => onChange({ ...block, borderColor: e.target.value })}
-                    className="mt-0.5 h-7 w-full rounded border border-slate-300"
+                    className="mt-1 h-10 w-full rounded-lg border border-slate-300 p-1"
                   />
                 </div>
               </div>
@@ -473,19 +661,19 @@ export function CardContainerInspector({
   onChange: (next: CardContainerStyle) => void;
 }) {
   return (
-    <div className="space-y-3 text-xs">
-      <div className="grid grid-cols-2 gap-2">
+    <div className="space-y-4 text-sm">
+      <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className="text-[11px] text-slate-600">สีพื้นหลังบัตร</label>
+          <label className="text-xs font-semibold text-slate-700">สีพื้นหลังบัตร</label>
           <input
             type="color"
             value={container.backgroundColor || "#ffffff"}
             onChange={(e) => onChange({ ...container, backgroundColor: e.target.value })}
-            className="mt-0.5 h-7 w-full rounded border border-slate-300"
+            className="mt-1 h-10 w-full rounded-lg border border-slate-300 p-1"
           />
         </div>
         <div>
-          <label className="text-[11px] text-slate-600">มุมโค้งบัตร (px)</label>
+          <label className="text-xs font-semibold text-slate-700">มุมโค้งบัตร (px)</label>
           <input
             type="number"
             min="0"
@@ -494,14 +682,14 @@ export function CardContainerInspector({
             onChange={(e) =>
               onChange({ ...container, borderRadius: Math.max(0, Number(e.target.value) || 0) })
             }
-            className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 font-mono-num"
+            className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-mono-num"
           />
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-3 gap-2.5">
         <div>
-          <label className="text-[11px] text-slate-600">รูปแบบขอบ</label>
+          <label className="text-xs font-semibold text-slate-700">รูปแบบขอบ</label>
           <select
             value={container.borderStyle}
             onChange={(e) =>
@@ -510,7 +698,7 @@ export function CardContainerInspector({
                 borderStyle: e.target.value as CardContainerStyle["borderStyle"],
               })
             }
-            className="mt-0.5 w-full rounded border border-slate-300 px-1.5 py-1"
+            className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-2 text-sm"
           >
             <option value="solid">เส้นทึบ</option>
             <option value="dashed">เส้นประ</option>
@@ -518,7 +706,7 @@ export function CardContainerInspector({
           </select>
         </div>
         <div>
-          <label className="text-[11px] text-slate-600">หนา (px)</label>
+          <label className="text-xs font-semibold text-slate-700">หนา (px)</label>
           <input
             type="number"
             min="0"
@@ -527,50 +715,50 @@ export function CardContainerInspector({
             onChange={(e) =>
               onChange({ ...container, borderWidth: Math.max(0, Number(e.target.value) || 0) })
             }
-            className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 font-mono-num"
+            className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-2.5 text-sm font-mono-num"
           />
         </div>
         <div>
-          <label className="text-[11px] text-slate-600">สีขอบ</label>
+          <label className="text-xs font-semibold text-slate-700">สีขอบ</label>
           <input
             type="color"
             value={container.borderColor || "#1e3a8a"}
             onChange={(e) => onChange({ ...container, borderColor: e.target.value })}
-            className="mt-0.5 h-7 w-full rounded border border-slate-300"
+            className="mt-1 h-10 w-full rounded-lg border border-slate-300 p-1"
           />
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className="text-[11px] text-slate-600">แถบสีด้านบน (Accent)</label>
-          <div className="mt-0.5 flex items-center gap-1">
+          <label className="text-xs font-semibold text-slate-700">แถบสีด้านบน (Accent)</label>
+          <div className="mt-1 flex items-center gap-1.5">
             <input
               type="color"
               value={container.accentBarColor || "#1d4ed8"}
               onChange={(e) => onChange({ ...container, accentBarColor: e.target.value })}
-              className="h-7 w-9 rounded border border-slate-300"
+              className="h-10 w-12 rounded-lg border border-slate-300 p-0.5"
             />
             <button
               type="button"
               onClick={() => onChange({ ...container, accentBarColor: "", accentBarHeight: 0 })}
-              className="rounded border border-slate-200 px-2 py-1 text-[10px] text-slate-500 hover:bg-slate-50"
+              className="h-10 flex-1 rounded-lg border border-slate-200 px-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
             >
-              ซ่อน
+              ซ่อนแถบ
             </button>
           </div>
         </div>
         <div>
-          <label className="text-[11px] text-slate-600">ความสูงแถบสี (px)</label>
+          <label className="text-xs font-semibold text-slate-700">ความสูงแถบสี (px)</label>
           <input
             type="number"
             min="0"
-            max="20"
+            max="24"
             value={container.accentBarHeight}
             onChange={(e) =>
               onChange({ ...container, accentBarHeight: Math.max(0, Number(e.target.value) || 0) })
             }
-            className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 font-mono-num"
+            className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-mono-num"
           />
         </div>
       </div>
@@ -592,16 +780,16 @@ export function A4SheetInspector({
   onChange: (next: A4PrintConfig) => void;
 }) {
   return (
-    <div className="space-y-3 text-xs">
+    <div className="space-y-4 text-sm">
       <div>
-        <label className="font-semibold text-slate-700">จำนวนคอลัมน์บนกระดาษ A4</label>
-        <div className="mt-1 grid grid-cols-3 gap-1.5">
+        <label className="text-xs font-bold text-slate-800">จำนวนคอลัมน์บัตรบนกระดาษ A4</label>
+        <div className="mt-1.5 grid grid-cols-3 gap-2">
           {([1, 2, 3] as const).map((col) => (
             <button
               key={col}
               type="button"
               onClick={() => onChange({ ...config, columns: col })}
-              className={`rounded-lg border py-2 font-bold ${
+              className={`h-11 rounded-xl border-2 text-sm font-bold ${
                 config.columns === col
                   ? "border-blue-700 bg-blue-50 text-blue-700"
                   : "border-slate-200 text-slate-600 hover:bg-slate-50"
@@ -614,8 +802,8 @@ export function A4SheetInspector({
       </div>
 
       <div>
-        <label className="font-semibold text-slate-700">แนวกระดาษ A4</label>
-        <div className="mt-1 grid grid-cols-2 gap-1.5">
+        <label className="text-xs font-bold text-slate-800">แนวกระดาษ A4</label>
+        <div className="mt-1.5 grid grid-cols-2 gap-2">
           {(
             [
               ["portrait", "แนวตั้ง (Portrait)"],
@@ -626,7 +814,7 @@ export function A4SheetInspector({
               key={ori}
               type="button"
               onClick={() => onChange({ ...config, orientation: ori })}
-              className={`rounded-lg border py-1.5 font-semibold ${
+              className={`h-10 rounded-xl border-2 text-sm font-semibold ${
                 config.orientation === ori
                   ? "border-blue-700 bg-blue-50 text-blue-700"
                   : "border-slate-200 text-slate-600 hover:bg-slate-50"
@@ -638,9 +826,9 @@ export function A4SheetInspector({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className="text-[11px] text-slate-600">ขอบกระดาษ A4 (mm)</label>
+          <label className="text-xs font-semibold text-slate-700">ขอบกระดาษ A4 (mm)</label>
           <input
             type="number"
             min="5"
@@ -649,11 +837,11 @@ export function A4SheetInspector({
             onChange={(e) =>
               onChange({ ...config, pageMarginMm: Math.max(5, Number(e.target.value) || 10) })
             }
-            className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 font-mono-num"
+            className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-mono-num"
           />
         </div>
         <div>
-          <label className="text-[11px] text-slate-600">ระยะห่างระหว่างใบ (mm)</label>
+          <label className="text-xs font-semibold text-slate-700">ระยะห่างระหว่างใบ (mm)</label>
           <input
             type="number"
             min="0"
@@ -662,13 +850,13 @@ export function A4SheetInspector({
             onChange={(e) =>
               onChange({ ...config, gapMm: Math.max(0, Number(e.target.value) || 0) })
             }
-            className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 font-mono-num"
+            className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-mono-num"
           />
         </div>
       </div>
 
       <div>
-        <label className="text-[11px] text-slate-600">
+        <label className="text-xs font-semibold text-slate-700">
           ความสูงบัตรคงที่ (mm — ใส่ 0 เพื่อปรับอัตโนมัติตามเนื้อหา)
         </label>
         <input
@@ -679,16 +867,16 @@ export function A4SheetInspector({
           onChange={(e) =>
             onChange({ ...config, cardHeightMm: Math.max(0, Number(e.target.value) || 0) })
           }
-          className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 font-mono-num"
+          className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-mono-num"
         />
       </div>
 
-      <label className="flex items-center gap-2 text-slate-700 pt-1">
+      <label className="flex items-center gap-2.5 text-sm font-medium text-slate-700 pt-1">
         <input
           type="checkbox"
           checked={config.showCutLines}
           onChange={(e) => onChange({ ...config, showCutLines: e.target.checked })}
-          className="rounded border-slate-300"
+          className="h-4 w-4 rounded border-slate-300"
         />
         แสดงเส้นประช่วยตัดกระดาษ (กรณีตั้งค่าบัตรไม่มีกรอบ)
       </label>

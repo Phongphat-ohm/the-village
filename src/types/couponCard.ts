@@ -17,14 +17,14 @@ export type CardBlockKind =
   | "barcode"
   | "divider"
   | "spacer"
-  | "row";
+  | "columns";
 
 export interface BaseBlockStyle {
   margin: BoxSpacing;
   padding: BoxSpacing;
   align: BlockAlign;
-  backgroundColor: string; // "" or hex
-  borderColor: string; // "" or hex
+  backgroundColor: string;
+  borderColor: string;
   borderWidth: number;
   borderRadius: number;
 }
@@ -49,7 +49,7 @@ export interface BadgeCardBlock extends BaseBlockStyle {
 export interface ImageCardBlock extends BaseBlockStyle {
   id: string;
   kind: "image";
-  dataUrl: string; // Base64 Data URL
+  dataUrl: string;
   widthPx: number;
   heightPx: number;
   objectFit: "contain" | "cover";
@@ -86,16 +86,26 @@ export type LeafCardBlock =
   | DividerCardBlock
   | SpacerCardBlock;
 
-export interface RowCardBlock extends BaseBlockStyle {
+export interface ColumnSlot {
   id: string;
-  kind: "row";
-  ratio: "50-50" | "35-65" | "65-35" | "30-70" | "70-30";
-  gapPx: number;
-  leftBlocks: LeafCardBlock[];
-  rightBlocks: LeafCardBlock[];
+  widthWeight: number; // proportional weight (e.g. 1, 2, 3)
+  verticalAlign: "top" | "center" | "bottom";
+  padding: BoxSpacing;
+  backgroundColor: string;
+  borderColor: string;
+  borderWidth: number;
+  borderRadius: number;
+  blocks: LeafCardBlock[];
 }
 
-export type CardBlock = LeafCardBlock | RowCardBlock;
+export interface ColumnsCardBlock extends BaseBlockStyle {
+  id: string;
+  kind: "columns";
+  gapPx: number;
+  columns: ColumnSlot[];
+}
+
+export type CardBlock = LeafCardBlock | ColumnsCardBlock;
 
 export interface CardContainerStyle {
   backgroundColor: string;
@@ -104,7 +114,7 @@ export interface CardContainerStyle {
   borderStyle: "solid" | "dashed" | "none";
   borderRadius: number;
   padding: BoxSpacing;
-  accentBarColor: string; // "" for none, or top accent stripe color
+  accentBarColor: string;
   accentBarHeight: number;
 }
 
@@ -118,7 +128,7 @@ export interface A4PrintConfig {
   orientation: "portrait" | "landscape";
   pageMarginMm: number;
   gapMm: number;
-  cardHeightMm: number; // 0 = auto
+  cardHeightMm: number;
   showCutLines: boolean;
 }
 
@@ -131,7 +141,9 @@ export const TEMPLATE_VARIABLES: Array<{ token: string; label: string }> = [
   { token: "{{code}}", label: "รหัสคูปอง" },
 ];
 
-export function formatCouponDiscountText(coupon: Pick<ShopCouponDto, "discount_type" | "discount_value">): string {
+export function formatCouponDiscountText(
+  coupon: Pick<ShopCouponDto, "discount_type" | "discount_value">
+): string {
   return coupon.discount_type === "fixed"
     ? `ลด ${formatBaht(coupon.discount_value)} บาท`
     : `ลด ${coupon.discount_value}%`;
@@ -161,8 +173,22 @@ export function zeroBox(v = 0): BoxSpacing {
   return { top: v, right: v, bottom: v, left: v };
 }
 
-export function makeBlockId(): string {
-  return `blk_${Math.random().toString(36).slice(2, 9)}`;
+export function makeBlockId(prefix = "blk"): string {
+  return `${prefix}_${Math.random().toString(36).slice(2, 9)}`;
+}
+
+export function createEmptyColumnSlot(weight = 1, initialBlocks: LeafCardBlock[] = []): ColumnSlot {
+  return {
+    id: makeBlockId("col"),
+    widthWeight: weight,
+    verticalAlign: "center",
+    padding: zeroBox(4),
+    backgroundColor: "",
+    borderColor: "",
+    borderWidth: 0,
+    borderRadius: 6,
+    blocks: initialBlocks,
+  };
 }
 
 export function createNewLeafBlock(kind: LeafCardBlock["kind"]): LeafCardBlock {
@@ -183,7 +209,7 @@ export function createNewLeafBlock(kind: LeafCardBlock["kind"]): LeafCardBlock {
         id,
         kind: "text",
         text: "{{name}}",
-        fontSize: 12,
+        fontSize: 13,
         fontWeight: "normal",
         color: "#0f172a",
       };
@@ -243,10 +269,10 @@ export function createNewLeafBlock(kind: LeafCardBlock["kind"]): LeafCardBlock {
 }
 
 export function createNewBlock(kind: CardBlockKind): CardBlock {
-  if (kind === "row") {
+  if (kind === "columns") {
     return {
-      id: makeBlockId(),
-      kind: "row",
+      id: makeBlockId("cols"),
+      kind: "columns",
       margin: { top: 4, right: 0, bottom: 4, left: 0 },
       padding: zeroBox(0),
       align: "left",
@@ -254,34 +280,69 @@ export function createNewBlock(kind: CardBlockKind): CardBlock {
       borderColor: "",
       borderWidth: 0,
       borderRadius: 6,
-      ratio: "65-35",
       gapPx: 10,
-      leftBlocks: [
-        {
-          ...createNewLeafBlock("text"),
-          align: "left",
-          fontWeight: "bold",
-          fontSize: 13,
-          text: "{{discount}}",
-        } as TextCardBlock,
-        {
-          ...createNewLeafBlock("text"),
-          align: "left",
-          fontSize: 10,
-          color: "#475569",
-          text: "{{min_purchase}} • หมดอายุ {{expire_date}}",
-        } as TextCardBlock,
-      ],
-      rightBlocks: [
-        {
-          ...createNewLeafBlock("barcode"),
-          format: "qr",
-          heightPx: 56,
-        } as BarcodeCardBlock,
+      columns: [
+        createEmptyColumnSlot(2, [
+          {
+            ...(createNewLeafBlock("text") as TextCardBlock),
+            align: "left",
+            fontWeight: "bold",
+            fontSize: 15,
+            text: "{{discount}}",
+          },
+          {
+            ...(createNewLeafBlock("text") as TextCardBlock),
+            align: "left",
+            fontSize: 10,
+            color: "#475569",
+            text: "{{min_purchase}} • ถึง {{expire_date}}",
+          },
+        ]),
+        createEmptyColumnSlot(1, [
+          {
+            ...(createNewLeafBlock("barcode") as BarcodeCardBlock),
+            format: "qr",
+            heightPx: 56,
+          },
+        ]),
       ],
     };
   }
   return createNewLeafBlock(kind);
+}
+
+/** Upgrades any legacy `kind: "row"` template JSON into the flexible multi-column `kind: "columns"` format. */
+export function normalizeCardTemplate(raw: unknown): CouponCardTemplate {
+  const obj = raw as { container?: CardContainerStyle; blocks?: Array<Record<string, unknown>> };
+  if (!obj || !obj.container || !Array.isArray(obj.blocks)) {
+    return structuredClone(STARTER_CARD_PRESETS.standard.template);
+  }
+  const normalizedBlocks: CardBlock[] = obj.blocks.map((b: Record<string, unknown>) => {
+    if (b.kind === "row") {
+      const ratio = String(b.ratio || "50-50");
+      const [w1, w2] = ratio.split("-").map((n) => Math.max(1, Number(n) || 50));
+      const left = (Array.isArray(b.leftBlocks) ? b.leftBlocks : []) as LeafCardBlock[];
+      const right = (Array.isArray(b.rightBlocks) ? b.rightBlocks : []) as LeafCardBlock[];
+      return {
+        id: String(b.id || makeBlockId("cols")),
+        kind: "columns",
+        margin: (b.margin as BoxSpacing) || zeroBox(0),
+        padding: (b.padding as BoxSpacing) || zeroBox(0),
+        align: "left",
+        backgroundColor: String(b.backgroundColor || ""),
+        borderColor: String(b.borderColor || ""),
+        borderWidth: Number(b.borderWidth) || 0,
+        borderRadius: Number(b.borderRadius) || 0,
+        gapPx: Number(b.gapPx) || 10,
+        columns: [createEmptyColumnSlot(w1, left), createEmptyColumnSlot(w2, right)],
+      };
+    }
+    return b as unknown as CardBlock;
+  });
+  return {
+    container: obj.container,
+    blocks: normalizedBlocks,
+  };
 }
 
 export const DEFAULT_A4_PRINT_CONFIG: A4PrintConfig = {
@@ -394,7 +455,7 @@ export const STARTER_CARD_PRESETS: Record<
           showCodeText: true,
           foregroundColor: "#0f172a",
           align: "center",
-          margin: { top: 0, right: 0, bottom: 0, left: 0 },
+          margin: zeroBox(0),
           padding: zeroBox(0),
           backgroundColor: "",
           borderColor: "",
@@ -405,8 +466,8 @@ export const STARTER_CARD_PRESETS: Record<
     },
   },
   minimal: {
-    label: "ตั๋วคูปองมินิมอล (2 คอลัมน์ในใบ)",
-    description: "ประหยัดกระดาษ วางข้อความซ้าย + QR/บาร์โค้ดขวา พร้อมกรอบเส้นประ",
+    label: "ตั๋วคูปองหลายคอลัมน์",
+    description: "วางข้อความคอลัมน์ซ้าย + QR/บาร์โค้ดคอลัมน์ขวา พร้อมกรอบเส้นประ",
     printConfig: { ...DEFAULT_A4_PRINT_CONFIG, columns: 2 },
     template: {
       container: {
@@ -421,9 +482,8 @@ export const STARTER_CARD_PRESETS: Record<
       },
       blocks: [
         {
-          id: "min_row",
-          kind: "row",
-          ratio: "65-35",
+          id: "min_cols",
+          kind: "columns",
           gapPx: 10,
           align: "left",
           margin: zeroBox(0),
@@ -432,68 +492,90 @@ export const STARTER_CARD_PRESETS: Record<
           borderColor: "",
           borderWidth: 0,
           borderRadius: 0,
-          leftBlocks: [
+          columns: [
             {
-              id: "min_shop",
-              kind: "text",
-              text: "{{shop_name}} • {{name}}",
-              fontSize: 9.5,
-              fontWeight: "bold",
-              color: "#334155",
-              align: "left",
-              margin: { top: 0, right: 0, bottom: 3, left: 0 },
-              padding: zeroBox(0),
+              id: "min_col_1",
+              widthWeight: 2,
+              verticalAlign: "center",
+              padding: zeroBox(2),
               backgroundColor: "",
               borderColor: "",
               borderWidth: 0,
-              borderRadius: 0,
+              borderRadius: 6,
+              blocks: [
+                {
+                  id: "min_shop",
+                  kind: "text",
+                  text: "{{shop_name}} • {{name}}",
+                  fontSize: 10,
+                  fontWeight: "bold",
+                  color: "#334155",
+                  align: "left",
+                  margin: { top: 0, right: 0, bottom: 3, left: 0 },
+                  padding: zeroBox(0),
+                  backgroundColor: "",
+                  borderColor: "",
+                  borderWidth: 0,
+                  borderRadius: 0,
+                },
+                {
+                  id: "min_disc",
+                  kind: "text",
+                  text: "{{discount}}",
+                  fontSize: 17,
+                  fontWeight: "bold",
+                  color: "#047857",
+                  align: "left",
+                  margin: { top: 0, right: 0, bottom: 3, left: 0 },
+                  padding: zeroBox(0),
+                  backgroundColor: "",
+                  borderColor: "",
+                  borderWidth: 0,
+                  borderRadius: 0,
+                },
+                {
+                  id: "min_exp",
+                  kind: "text",
+                  text: "{{min_purchase}}\nหมดอายุ: {{expire_date}}",
+                  fontSize: 9,
+                  fontWeight: "normal",
+                  color: "#64748b",
+                  align: "left",
+                  margin: zeroBox(0),
+                  padding: zeroBox(0),
+                  backgroundColor: "",
+                  borderColor: "",
+                  borderWidth: 0,
+                  borderRadius: 0,
+                },
+              ],
             },
             {
-              id: "min_disc",
-              kind: "text",
-              text: "{{discount}}",
-              fontSize: 16,
-              fontWeight: "bold",
-              color: "#047857",
-              align: "left",
-              margin: { top: 0, right: 0, bottom: 3, left: 0 },
-              padding: zeroBox(0),
+              id: "min_col_2",
+              widthWeight: 1,
+              verticalAlign: "center",
+              padding: zeroBox(2),
               backgroundColor: "",
               borderColor: "",
               borderWidth: 0,
-              borderRadius: 0,
-            },
-            {
-              id: "min_exp",
-              kind: "text",
-              text: "{{min_purchase}}\nหมดอายุ: {{expire_date}}",
-              fontSize: 8.5,
-              fontWeight: "normal",
-              color: "#64748b",
-              align: "left",
-              margin: zeroBox(0),
-              padding: zeroBox(0),
-              backgroundColor: "",
-              borderColor: "",
-              borderWidth: 0,
-              borderRadius: 0,
-            },
-          ],
-          rightBlocks: [
-            {
-              id: "min_qr",
-              kind: "barcode",
-              format: "qr",
-              heightPx: 58,
-              showCodeText: true,
-              foregroundColor: "#0f172a",
-              align: "center",
-              margin: zeroBox(0),
-              padding: zeroBox(0),
-              backgroundColor: "",
-              borderColor: "",
-              borderWidth: 0,
-              borderRadius: 0,
+              borderRadius: 6,
+              blocks: [
+                {
+                  id: "min_qr",
+                  kind: "barcode",
+                  format: "qr",
+                  heightPx: 58,
+                  showCodeText: true,
+                  foregroundColor: "#0f172a",
+                  align: "center",
+                  margin: zeroBox(0),
+                  padding: zeroBox(0),
+                  backgroundColor: "",
+                  borderColor: "",
+                  borderWidth: 0,
+                  borderRadius: 0,
+                },
+              ],
             },
           ],
         },
@@ -502,7 +584,7 @@ export const STARTER_CARD_PRESETS: Record<
   },
   promo_banner: {
     label: "บัตรโปรโมชั่นพร้อมรูปภาพ",
-    description: "มีบล็อกรูปภาพ/โลโก้ด้านบน + ป้ายส่วนลดสีทอง/เขียว + บาร์โค้ด",
+    description: "มีบล็อกรูปภาพ/โลโก้ด้านบน + ป้ายส่วนลดสีเขียว + บาร์โค้ด",
     printConfig: { ...DEFAULT_A4_PRINT_CONFIG, columns: 2 },
     template: {
       container: {

@@ -10,6 +10,7 @@ interface ModalProps {
   title: string;
   subtitle?: string;
   maxWidth?: ModalSize;
+  zIndexClass?: string;
   onSubmit?: () => void;
   footer?: ReactNode;
   children: ReactNode;
@@ -30,6 +31,7 @@ export function Modal({
   title,
   subtitle,
   maxWidth = "lg",
+  zIndexClass = "z-50",
   onSubmit,
   footer,
   children,
@@ -64,7 +66,7 @@ export function Modal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-xs"
+      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-xs`}
     >
       <div
         className={`flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl ${SIZE_MAP[maxWidth]}`}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type DragEvent } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowDown,
@@ -6,9 +6,10 @@ import {
   Barcode,
   ChevronLeft,
   ChevronRight,
-  Columns2,
+  Columns3,
   Copy,
   FileText,
+  GripVertical,
   ImageIcon,
   LayoutGrid,
   Minus,
@@ -28,6 +29,7 @@ import {
   createNewLeafBlock,
   DEFAULT_A4_PRINT_CONFIG,
   makeBlockId,
+  normalizeCardTemplate,
   STARTER_CARD_PRESETS,
   type A4PrintConfig,
   type CardBlock,
@@ -39,7 +41,13 @@ import { shopApi } from "../../../lib/shopApi";
 import { generateCouponSheetPdfBytes } from "../../../lib/pdfCouponSheet";
 import { swal } from "../../../lib/swal";
 import { PdfDocumentModal } from "../../certificates/PdfDocumentModal";
-import { CouponCardRenderer } from "./CouponCardRenderer";
+import {
+  CouponCardRenderer,
+  decodeDragPayload,
+  encodeDragPayload,
+  type DragPayload,
+  type DropTargetSpec,
+} from "./CouponCardRenderer";
 import {
   A4SheetInspector,
   BlockInspectorPanel,
@@ -58,9 +66,9 @@ const BLOCK_TYPE_LABELS: Record<CardBlockKind, string> = {
   badge: "ป้ายส่วนลด (Badge)",
   image: "รูปภาพ / โลโก้",
   barcode: "บาร์โค้ด / QR",
+  columns: "แบ่งคอลัมน์ (Columns)",
   divider: "เส้นคั่น (Divider)",
   spacer: "ช่องว่าง (Spacer)",
-  row: "แถว 2 คอลัมน์ (Row)",
 };
 
 export function CouponCardDesignerModal({
@@ -81,11 +89,14 @@ export function CouponCardDesignerModal({
 
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>("std_badge");
   const [inspectorTab, setInspectorTab] = useState<"block" | "card" | "a4">("block");
-  const [previewMode, setPreviewMode] = useState<"single" | "a4">("a4");
+  const [previewMode, setPreviewMode] = useState<"single" | "a4">("single");
   const [previewCouponIdx, setPreviewCouponIdx] = useState(0);
   const [a4PageIdx, setA4PageIdx] = useState(0);
   const [savingTpl, setSavingTpl] = useState(false);
   const [pdfOpen, setPdfOpen] = useState(false);
+
+  const [isDragging, setIsDragging] = useState(false);
+  const [treeDropHover, setTreeDropHover] = useState<string | null>(null);
 
   const sampleList: ShopCouponDto[] = useMemo(() => {
     if (couponsToPrint.length > 0) return couponsToPrint;
@@ -119,7 +130,7 @@ export function CouponCardDesignerModal({
       if (def) {
         setActiveTemplateId(def.id);
         setTemplateName(def.name);
-        setTemplate(JSON.parse(def.template_json));
+        setTemplate(normalizeCardTemplate(JSON.parse(def.template_json)));
         setPrintCfg({ ...DEFAULT_A4_PRINT_CONFIG, ...JSON.parse(def.print_config_json) });
       }
     } catch {
@@ -135,16 +146,16 @@ export function CouponCardDesignerModal({
     }
   }, [open, loadTemplates]);
 
-  // Find selected block (including nested inside a row)
+  // Find selected block (including nested inside any column)
   const selectedBlock: CardBlock | null = useMemo(() => {
     if (!selectedBlockId) return null;
     for (const b of template.blocks) {
       if (b.id === selectedBlockId) return b;
-      if (b.kind === "row") {
-        const l = b.leftBlocks.find((c) => c.id === selectedBlockId);
-        if (l) return l;
-        const r = b.rightBlocks.find((c) => c.id === selectedBlockId);
-        if (r) return r;
+      if (b.kind === "columns") {
+        for (const col of b.columns) {
+          const found = col.blocks.find((c) => c.id === selectedBlockId);
+          if (found) return found;
+        }
       }
     }
     return null;
@@ -155,11 +166,13 @@ export function CouponCardDesignerModal({
       ...prev,
       blocks: prev.blocks.map((b) => {
         if (b.id === id) return updated;
-        if (b.kind === "row" && updated.kind !== "row") {
+        if (b.kind === "columns" && updated.kind !== "columns") {
           return {
             ...b,
-            leftBlocks: b.leftBlocks.map((c) => (c.id === id ? (updated as LeafCardBlock) : c)),
-            rightBlocks: b.rightBlocks.map((c) => (c.id === id ? (updated as LeafCardBlock) : c)),
+            columns: b.columns.map((col) => ({
+              ...col,
+              blocks: col.blocks.map((c) => (c.id === id ? (updated as LeafCardBlock) : c)),
+            })),
           };
         }
         return b;
@@ -167,25 +180,114 @@ export function CouponCardDesignerModal({
     }));
   };
 
+  /** Unified Drag-and-Drop placement handler (works from Palette, Tree, and Card Canvas!) */
+  const handleDropAtTarget = useCallback((payload: DragPayload, target: DropTargetSpec) => {
+    setIsDragging(false);
+    setTreeDropHover(null);
+
+    if (payload.mode === "new") {
+      if (target.zone === "column" && payload.kind === "columns") {
+        swal.toastInfo("ไม่สามารถซ้อนบล็อกแบ่งคอลัมน์ไว้ในคอลัมน์ย่อยได้");
+        return;
+      }
+      const created =
+        target.zone === "column"
+          ? createNewLeafBlock(payload.kind as LeafCardBlock["kind"])
+          : createNewBlock(payload.kind);
+
+      setTemplate((prev) => {
+        if (target.zone === "root") {
+          const next = [...prev.blocks];
+          next.splice(Math.min(target.index, next.length), 0, created);
+          return { ...prev, blocks: next };
+        }
+        return {
+          ...prev,
+          blocks: prev.blocks.map((b) => {
+            if (b.id !== target.columnsBlockId || b.kind !== "columns") return b;
+            return {
+              ...b,
+              columns: b.columns.map((col) => {
+                if (col.id !== target.columnId) return col;
+                const next = [...col.blocks];
+                next.splice(Math.min(target.index, next.length), 0, created as LeafCardBlock);
+                return { ...col, blocks: next };
+              }),
+            };
+          }),
+        };
+      });
+      setSelectedBlockId(created.id);
+      setInspectorTab("block");
+      return;
+    }
+
+    // Move existing block
+    if (target.zone === "column" && payload.isColumnsContainer) {
+      swal.toastInfo("ไม่สามารถย้ายชุดคอลัมน์เข้าไปซ้อนในคอลัมน์ย่อยได้");
+      return;
+    }
+
+    setTemplate((prev) => {
+      let extracted: CardBlock | null = null;
+
+      // 1. Extract the dragged block from wherever it currently lives
+      const cleanedRoot: CardBlock[] = [];
+      for (const b of prev.blocks) {
+        if (b.id === payload.blockId) {
+          extracted = b;
+          continue;
+        }
+        if (b.kind === "columns") {
+          const nextCols = b.columns.map((col) => {
+            const found = col.blocks.find((c) => c.id === payload.blockId);
+            if (found) extracted = found;
+            return {
+              ...col,
+              blocks: col.blocks.filter((c) => c.id !== payload.blockId),
+            };
+          });
+          cleanedRoot.push({ ...b, columns: nextCols });
+        } else {
+          cleanedRoot.push(b);
+        }
+      }
+
+      if (!extracted) return prev;
+
+      // 2. Insert at target destination
+      if (target.zone === "root") {
+        const next = [...cleanedRoot];
+        next.splice(Math.min(target.index, next.length), 0, extracted);
+        return { ...prev, blocks: next };
+      }
+
+      if (extracted.kind === "columns") return prev;
+      const leafToInsert = extracted as LeafCardBlock;
+      return {
+        ...prev,
+        blocks: cleanedRoot.map((b) => {
+          if (b.id !== target.columnsBlockId || b.kind !== "columns") return b;
+          return {
+            ...b,
+            columns: b.columns.map((col) => {
+              if (col.id !== target.columnId) return col;
+              const next = [...col.blocks];
+              next.splice(Math.min(target.index, next.length), 0, leafToInsert);
+              return { ...col, blocks: next };
+            }),
+          };
+        }),
+      };
+    });
+    setSelectedBlockId(payload.blockId);
+    setInspectorTab("block");
+  }, []);
+
   const addTopBlock = (kind: CardBlockKind) => {
     const blk = createNewBlock(kind);
     setTemplate((prev) => ({ ...prev, blocks: [...prev.blocks, blk] }));
     setSelectedBlockId(blk.id);
-    setInspectorTab("block");
-  };
-
-  const addChildToRow = (rowId: string, side: "left" | "right", kind: LeafCardBlock["kind"]) => {
-    const child = createNewLeafBlock(kind);
-    setTemplate((prev) => ({
-      ...prev,
-      blocks: prev.blocks.map((b) => {
-        if (b.id !== rowId || b.kind !== "row") return b;
-        return side === "left"
-          ? { ...b, leftBlocks: [...b.leftBlocks, child] }
-          : { ...b, rightBlocks: [...b.rightBlocks, child] };
-      }),
-    }));
-    setSelectedBlockId(child.id);
     setInspectorTab("block");
   };
 
@@ -203,9 +305,12 @@ export function CouponCardDesignerModal({
     setTemplate((prev) => {
       const copy = structuredClone(prev.blocks[idx]);
       copy.id = makeBlockId();
-      if (copy.kind === "row") {
-        copy.leftBlocks = copy.leftBlocks.map((c) => ({ ...c, id: makeBlockId() }));
-        copy.rightBlocks = copy.rightBlocks.map((c) => ({ ...c, id: makeBlockId() }));
+      if (copy.kind === "columns") {
+        copy.columns = copy.columns.map((col) => ({
+          ...col,
+          id: makeBlockId("col"),
+          blocks: col.blocks.map((c) => ({ ...c, id: makeBlockId() })),
+        }));
       }
       const next = [...prev.blocks];
       next.splice(idx + 1, 0, copy);
@@ -220,11 +325,13 @@ export function CouponCardDesignerModal({
       blocks: prev.blocks
         .filter((b) => b.id !== id)
         .map((b) =>
-          b.kind === "row"
+          b.kind === "columns"
             ? {
                 ...b,
-                leftBlocks: b.leftBlocks.filter((c) => c.id !== id),
-                rightBlocks: b.rightBlocks.filter((c) => c.id !== id),
+                columns: b.columns.map((col) => ({
+                  ...col,
+                  blocks: col.blocks.filter((c) => c.id !== id),
+                })),
               }
             : b
         ),
@@ -232,14 +339,14 @@ export function CouponCardDesignerModal({
     if (selectedBlockId === id) setSelectedBlockId(null);
   };
 
-  const handleSaveTemplate = async (asNew = false) => {
+  const handleSaveTemplate = async () => {
     if (!templateName.trim()) {
       return swal.alertError("ข้อมูลไม่ครบ", "กรุณาตั้งชื่อแม่แบบบัตรส่วนลด");
     }
     setSavingTpl(true);
     try {
       const saved = await shopApi.saveCardTemplate({
-        id: asNew ? null : activeTemplateId,
+        id: activeTemplateId,
         name: templateName.trim(),
         template_json: JSON.stringify(template),
         print_config_json: JSON.stringify(printCfg),
@@ -270,72 +377,94 @@ export function CouponCardDesignerModal({
 
   const activeCoupon = sampleList[previewCouponIdx] ?? sampleList[0];
 
+  const makeTreeDropProps = (key: string, target: DropTargetSpec) => ({
+    onDragOver: (e: DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setTreeDropHover(key);
+    },
+    onDragLeave: (e: DragEvent) => {
+      e.stopPropagation();
+      if (treeDropHover === key) setTreeDropHover(null);
+    },
+    onDrop: (e: DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setTreeDropHover(null);
+      const payload = decodeDragPayload(e);
+      if (payload) handleDropAtTarget(payload, target);
+    },
+  });
+
   return createPortal(
-    <div className="fixed inset-0 z-[75] flex flex-col bg-slate-900/70 backdrop-blur-xs">
-      <div className="flex h-full w-full flex-col bg-slate-100 overflow-hidden">
-        {/* Top Studio Bar */}
-        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2.5 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-700 text-white">
-              <Palette className="h-4 w-4" />
-            </div>
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">
-                สตูดิโอออกแบบบัตรส่วนลด & จัดหน้าพิมพ์ A4 (Block Card Builder)
-              </h2>
-              <p className="text-[11px] text-slate-500">
-                ปรับแต่งบล็อก ข้อความ รูปภาพ บาร์โค้ด Margin/Padding แบบ Realtime • พร้อมพิมพ์{" "}
-                <b className="font-mono-num text-blue-700">{sampleList.length}</b> ใบ
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              value={templateName}
-              onChange={(e) => setTemplateName(e.target.value)}
-              placeholder="ชื่อแม่แบบบัตร..."
-              className="w-44 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium"
-            />
-            <button
-              type="button"
-              disabled={savingTpl}
-              onClick={() => handleSaveTemplate(false)}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <Save className="h-3.5 w-3.5 text-blue-700" />
-              บันทึกแม่แบบ
-            </button>
-            <button
-              type="button"
-              onClick={() => setPdfOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-blue-800"
-            >
-              <Printer className="h-3.5 w-3.5" />
-              สร้างแผ่นพิมพ์ A4 PDF ({sampleList.length} ใบ)
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100"
-              title="ปิดสตูดิโอ"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </header>
-
-        {/* 3-Column Studio Body */}
-        <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-12 overflow-hidden">
-          {/* Left Column: Presets + Saved Templates + Block Tree */}
-          <aside className="lg:col-span-3 border-r border-slate-200 bg-white flex flex-col min-h-0 overflow-hidden">
-            <div className="p-3 border-b border-slate-200 space-y-2 shrink-0">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                <Sparkles className="h-3 w-3 text-blue-600" /> แม่แบบเริ่มต้น (Starter Presets)
+    <>
+      <div className="fixed inset-0 z-[65] flex flex-col bg-slate-900/75 backdrop-blur-xs">
+        <div className="flex h-full w-full flex-col bg-slate-100 overflow-hidden">
+          {/* Top Studio Header — Large, clear controls */}
+          <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-3 shrink-0">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-700 text-white shadow-xs">
+                <Palette className="h-5 w-5" />
               </div>
-              <div className="grid grid-cols-3 gap-1">
-                {(Object.keys(STARTER_CARD_PRESETS) as Array<keyof typeof STARTER_CARD_PRESETS>).map(
-                  (key) => (
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  สตูดิโอออกแบบบัตรส่วนลด & จัดหน้าพิมพ์ A4
+                </h2>
+                <p className="text-xs text-slate-600">
+                  ลากบล็อกวางในบัตรหรือใส่ในคอลัมน์ได้อิสระ • พร้อมพิมพ์{" "}
+                  <b className="font-mono-num text-blue-700">{sampleList.length}</b> ใบ
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <input
+                value={templateName}
+                onChange={(e) => setTemplateName(e.target.value)}
+                placeholder="ชื่อแม่แบบบัตร..."
+                className="h-10 w-52 rounded-xl border border-slate-300 px-3 text-sm font-medium"
+              />
+              <button
+                type="button"
+                disabled={savingTpl}
+                onClick={handleSaveTemplate}
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+              >
+                <Save className="h-4 w-4 text-blue-700" />
+                บันทึกแม่แบบ
+              </button>
+              <button
+                type="button"
+                onClick={() => setPdfOpen(true)}
+                className="inline-flex h-10 items-center gap-2 rounded-xl bg-blue-700 px-4 text-sm font-bold text-white shadow-sm hover:bg-blue-800"
+              >
+                <Printer className="h-4 w-4" />
+                พิมพ์ / บันทึก PDF A4 ({sampleList.length} ใบ)
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="inline-flex h-10 items-center gap-1 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+                title="ปิดสตูดิโอ"
+              >
+                <X className="h-4 w-4" />
+                ปิด
+              </button>
+            </div>
+          </header>
+
+          {/* 3-Column Studio Body with generous readable widths */}
+          <div className="flex min-h-0 flex-1 flex-col lg:flex-row overflow-hidden">
+            {/* Left Column: Presets + Draggable Block Palette + Draggable Block Tree */}
+            <aside className="w-full lg:w-[360px] shrink-0 border-r border-slate-200 bg-white flex flex-col min-h-0 overflow-hidden">
+              <div className="p-3.5 border-b border-slate-200 space-y-2.5 shrink-0">
+                <div className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                  <Sparkles className="h-4 w-4 text-blue-600" /> เลือกแม่แบบเริ่มต้น (Presets)
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    Object.keys(STARTER_CARD_PRESETS) as Array<keyof typeof STARTER_CARD_PRESETS>
+                  ).map((key) => (
                     <button
                       key={key}
                       type="button"
@@ -345,391 +474,473 @@ export function CouponCardDesignerModal({
                         setPrintCfg(structuredClone(preset.printConfig));
                         setSelectedBlockId(preset.template.blocks[0]?.id ?? null);
                       }}
-                      className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:border-blue-400 hover:bg-blue-50"
+                      className="h-9 rounded-lg border border-slate-200 bg-slate-50 px-2 text-xs font-bold text-slate-700 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700"
                     >
-                      {key === "standard" ? "มาตรฐาน" : key === "minimal" ? "มินิมอล" : "พร้อมรูป"}
+                      {key === "standard" ? "มาตรฐาน" : key === "minimal" ? "หลายคอลัมน์" : "พร้อมรูป"}
                     </button>
-                  )
+                  ))}
+                </div>
+
+                {savedTemplates.length > 0 && (
+                  <div>
+                    <label className="text-xs font-semibold text-slate-600">แม่แบบที่บันทึกไว้</label>
+                    <div className="mt-1 flex gap-1.5">
+                      <select
+                        value={activeTemplateId ?? ""}
+                        onChange={(e) => {
+                          const id = Number(e.target.value);
+                          const found = savedTemplates.find((t) => t.id === id);
+                          if (found) {
+                            setActiveTemplateId(found.id);
+                            setTemplateName(found.name);
+                            setTemplate(normalizeCardTemplate(JSON.parse(found.template_json)));
+                            setPrintCfg({
+                              ...DEFAULT_A4_PRINT_CONFIG,
+                              ...JSON.parse(found.print_config_json),
+                            });
+                          }
+                        }}
+                        className="h-9 flex-1 rounded-lg border border-slate-300 px-2.5 text-sm"
+                      >
+                        {savedTemplates.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name}
+                          </option>
+                        ))}
+                      </select>
+                      {activeTemplateId && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await shopApi.deleteCardTemplate(activeTemplateId);
+                            setActiveTemplateId(null);
+                            loadTemplates();
+                          }}
+                          className="h-9 rounded-lg border border-red-200 bg-red-50 px-2.5 text-red-600 hover:bg-red-100"
+                          title="ลบแม่แบบนี้"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 )}
               </div>
 
-              {savedTemplates.length > 0 && (
-                <div>
-                  <label className="text-[11px] text-slate-500">แม่แบบที่บันทึกไว้</label>
-                  <div className="mt-1 flex gap-1">
-                    <select
-                      value={activeTemplateId ?? ""}
-                      onChange={(e) => {
-                        const id = Number(e.target.value);
-                        const found = savedTemplates.find((t) => t.id === id);
-                        if (found) {
-                          setActiveTemplateId(found.id);
-                          setTemplateName(found.name);
-                          setTemplate(JSON.parse(found.template_json));
-                          setPrintCfg({
-                            ...DEFAULT_A4_PRINT_CONFIG,
-                            ...JSON.parse(found.print_config_json),
-                          });
-                        }
-                      }}
-                      className="flex-1 rounded border border-slate-300 px-2 py-1 text-xs"
-                    >
-                      {savedTemplates.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name}
-                        </option>
-                      ))}
-                    </select>
-                    {activeTemplateId && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await shopApi.deleteCardTemplate(activeTemplateId);
-                          setActiveTemplateId(null);
-                          loadTemplates();
-                        }}
-                        className="rounded border border-red-200 bg-red-50 px-2 text-red-600 hover:bg-red-100"
-                        title="ลบแม่แบบนี้"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                  </div>
+              {/* Draggable & Clickable Block Palette */}
+              <div className="p-3.5 border-b border-slate-200 space-y-2 shrink-0">
+                <div className="text-xs font-bold text-slate-700">
+                  คลิกเพิ่ม หรือ ลากบล็อกไปวางในบัตร / ในคอลัมน์
                 </div>
-              )}
-            </div>
-
-            {/* Add Block Palette */}
-            <div className="p-3 border-b border-slate-200 space-y-1.5 shrink-0">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                + เพิ่มบล็อกใหม่ (Add Block)
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(
+                    [
+                      ["text", "ข้อความ", Type],
+                      ["badge", "ป้ายส่วนลด", Tag],
+                      ["image", "รูปภาพ/โลโก้", ImageIcon],
+                      ["barcode", "บาร์โค้ด/QR", Barcode],
+                      ["columns", "แบ่งคอลัมน์ (1-4)", Columns3],
+                      ["divider", "เส้นคั่น", Minus],
+                      ["spacer", "ช่องว่าง", MoveVertical],
+                    ] as const
+                  ).map(([kind, lbl, Icon]) => (
+                    <button
+                      key={kind}
+                      type="button"
+                      draggable
+                      onDragStart={(e) => {
+                        encodeDragPayload(e, { mode: "new", kind });
+                        setIsDragging(true);
+                      }}
+                      onDragEnd={() => {
+                        setIsDragging(false);
+                        setTreeDropHover(null);
+                      }}
+                      onClick={() => addTopBlock(kind)}
+                      className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs font-bold text-slate-800 cursor-grab active:cursor-grabbing hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700"
+                    >
+                      <Icon className="h-4 w-4 shrink-0 text-blue-600" />
+                      <span className="truncate">{lbl}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="grid grid-cols-3 gap-1">
+
+              {/* Draggable Block Tree List */}
+              <div className="flex-1 overflow-y-auto p-3 space-y-2">
+                <div className="text-xs font-bold text-slate-500 px-1">
+                  โครงสร้างบล็อกบนบัตร (ลากย้ายได้)
+                </div>
+
+                {template.blocks.map((blk, idx) => {
+                  const isSel = selectedBlockId === blk.id;
+                  const rootTreeKey = `tree_root_${idx}`;
+                  return (
+                    <div
+                      key={blk.id}
+                      draggable
+                      onDragStart={(e) => {
+                        e.stopPropagation();
+                        encodeDragPayload(e, {
+                          mode: "move",
+                          blockId: blk.id,
+                          isColumnsContainer: blk.kind === "columns",
+                        });
+                        setIsDragging(true);
+                      }}
+                      onDragEnd={() => {
+                        setIsDragging(false);
+                        setTreeDropHover(null);
+                      }}
+                      {...makeTreeDropProps(rootTreeKey, { zone: "root", index: idx })}
+                      className={`rounded-xl border p-2.5 text-sm transition ${
+                        treeDropHover === rootTreeKey
+                          ? "border-t-4 border-t-blue-600 bg-blue-50/60"
+                          : isSel
+                            ? "border-blue-600 bg-blue-50/50 shadow-2xs"
+                            : "border-slate-200 bg-white"
+                      }`}
+                    >
+                      <div
+                        onClick={() => {
+                          setSelectedBlockId(blk.id);
+                          setInspectorTab("block");
+                        }}
+                        className="flex items-center justify-between gap-1.5 cursor-pointer"
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <GripVertical className="h-4 w-4 shrink-0 text-slate-400 cursor-grab" />
+                          <span className="font-bold text-slate-800 truncate">
+                            {idx + 1}. {BLOCK_TYPE_LABELS[blk.kind]}
+                            {blk.kind === "columns" ? ` (${blk.columns.length})` : ""}
+                          </span>
+                        </div>
+                        <div
+                          className="flex items-center gap-0.5 shrink-0"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => moveTopBlock(idx, -1)}
+                            className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                            title="เลื่อนขึ้น"
+                          >
+                            <ArrowUp className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveTopBlock(idx, 1)}
+                            className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                            title="เลื่อนลง"
+                          >
+                            <ArrowDown className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => duplicateTopBlock(idx)}
+                            className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-blue-700"
+                            title="ทำซ้ำ"
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeBlockById(blk.id)}
+                            className="rounded-md p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600"
+                            title="ลบ"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {blk.kind === "columns" && (
+                        <div className="mt-2.5 space-y-2 border-t border-slate-200 pt-2.5">
+                          {blk.columns.map((col, colIdx) => {
+                            const colDropKey = `tree_col_${col.id}`;
+                            return (
+                              <div
+                                key={col.id}
+                                {...makeTreeDropProps(colDropKey, {
+                                  zone: "column",
+                                  columnsBlockId: blk.id,
+                                  columnId: col.id,
+                                  index: col.blocks.length,
+                                })}
+                                className={`rounded-lg border p-2 space-y-1.5 transition ${
+                                  treeDropHover === colDropKey
+                                    ? "border-blue-600 bg-blue-50"
+                                    : "border-slate-200 bg-slate-50"
+                                }`}
+                              >
+                                <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+                                  <span>คอลัมน์ที่ {colIdx + 1}</span>
+                                  <span className="text-[11px] font-normal text-slate-400">
+                                    ลากบล็อกมาวางได้
+                                  </span>
+                                </div>
+
+                                {col.blocks.map((child, childIdx) => (
+                                  <div
+                                    key={child.id}
+                                    draggable
+                                    onDragStart={(e) => {
+                                      e.stopPropagation();
+                                      encodeDragPayload(e, {
+                                        mode: "move",
+                                        blockId: child.id,
+                                        isColumnsContainer: false,
+                                      });
+                                      setIsDragging(true);
+                                    }}
+                                    onDragEnd={() => {
+                                      setIsDragging(false);
+                                      setTreeDropHover(null);
+                                    }}
+                                    {...makeTreeDropProps(`tree_child_${child.id}`, {
+                                      zone: "column",
+                                      columnsBlockId: blk.id,
+                                      columnId: col.id,
+                                      index: childIdx,
+                                    })}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setSelectedBlockId(child.id);
+                                      setInspectorTab("block");
+                                    }}
+                                    className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs cursor-pointer ${
+                                      selectedBlockId === child.id
+                                        ? "bg-blue-700 text-white font-bold"
+                                        : "bg-white border border-slate-200 text-slate-800 font-medium hover:border-blue-400"
+                                    }`}
+                                  >
+                                    <span className="inline-flex items-center gap-1.5 truncate">
+                                      <GripVertical className="h-3.5 w-3.5 opacity-60 cursor-grab" />
+                                      {BLOCK_TYPE_LABELS[child.kind]}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        removeBlockById(child.id);
+                                      }}
+                                      className="rounded px-1 text-sm leading-none opacity-80 hover:opacity-100"
+                                      title="ลบบล็อกย่อย"
+                                    >
+                                      ×
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </aside>
+
+            {/* Center Column: Realtime Interactive Preview */}
+            <section className="flex-1 flex flex-col min-h-0 overflow-hidden bg-slate-200/75">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2.5 shrink-0">
+                <div className="inline-flex rounded-xl bg-slate-100 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewMode("single")}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-bold transition ${
+                      previewMode === "single"
+                        ? "bg-white text-blue-700 shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    <FileText className="h-4 w-4" />
+                    ออกแบบ 1 ใบ (ขยายชัด)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewMode("a4")}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-bold transition ${
+                      previewMode === "a4"
+                        ? "bg-white text-blue-700 shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    <LayoutGrid className="h-4 w-4" />
+                    ตัวอย่างแผ่น A4 ({printCfg.columns} คอลัมน์)
+                  </button>
+                </div>
+
+                {previewMode === "single" ? (
+                  <div className="flex items-center gap-2 text-sm font-mono-num font-semibold text-slate-700">
+                    <button
+                      type="button"
+                      disabled={previewCouponIdx <= 0}
+                      onClick={() => setPreviewCouponIdx((i) => Math.max(0, i - 1))}
+                      className="rounded-lg border border-slate-300 bg-white p-1.5 disabled:opacity-40"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <span>
+                      ใบที่ {previewCouponIdx + 1}/{sampleList.length} ({activeCoupon.code})
+                    </span>
+                    <button
+                      type="button"
+                      disabled={previewCouponIdx >= sampleList.length - 1}
+                      onClick={() =>
+                        setPreviewCouponIdx((i) => Math.min(sampleList.length - 1, i + 1))
+                      }
+                      className="rounded-lg border border-slate-300 bg-white p-1.5 disabled:opacity-40"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 text-sm font-mono-num font-semibold text-slate-700">
+                    <button
+                      type="button"
+                      disabled={a4PageIdx <= 0}
+                      onClick={() => setA4PageIdx((i) => Math.max(0, i - 1))}
+                      className="rounded-lg border border-slate-300 bg-white p-1.5 disabled:opacity-40"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <span>
+                      หน้า A4: {a4PageIdx + 1} / {totalA4Pages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={a4PageIdx >= totalA4Pages - 1}
+                      onClick={() => setA4PageIdx((i) => Math.min(totalA4Pages - 1, i + 1))}
+                      className="rounded-lg border border-slate-300 bg-white p-1.5 disabled:opacity-40"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex-1 overflow-auto p-6 flex justify-center items-start">
+                {previewMode === "single" ? (
+                  <div className="w-full max-w-lg rounded-2xl bg-white/80 p-6 shadow-md border border-slate-300/80 space-y-3">
+                    <div className="text-center text-xs font-medium text-slate-500">
+                      คลิกที่บล็อกบนบัตรเพื่อแก้ไข หรือลากบล็อกวางสลับตำแหน่ง / ใส่ในคอลัมน์ได้เลย
+                    </div>
+                    <CouponCardRenderer
+                      template={template}
+                      coupon={activeCoupon}
+                      shopName={shopName}
+                      fixedHeightMm={printCfg.cardHeightMm}
+                      selectedBlockId={selectedBlockId}
+                      onSelectBlock={(id) => {
+                        setSelectedBlockId(id);
+                        setInspectorTab("block");
+                      }}
+                      isDragging={isDragging}
+                      onBlockDragStart={() => setIsDragging(true)}
+                      onBlockDragEnd={() => setIsDragging(false)}
+                      onDropAtTarget={handleDropAtTarget}
+                    />
+                  </div>
+                ) : (
+                  <div
+                    style={{
+                      width: printCfg.orientation === "landscape" ? "780px" : "560px",
+                      minHeight: printCfg.orientation === "landscape" ? "551px" : "792px",
+                      padding: `${Math.round(printCfg.pageMarginMm * 2.6)}px`,
+                    }}
+                    className="bg-white shadow-xl border border-slate-300 shrink-0 transition-all"
+                  >
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: `repeat(${printCfg.columns}, minmax(0, 1fr))`,
+                        gap: `${Math.round(printCfg.gapMm * 2.6)}px`,
+                      }}
+                    >
+                      {currentPageSlice.map((cpn) => (
+                        <div
+                          key={cpn.id || cpn.code}
+                          className={
+                            template.container.borderStyle === "none" && printCfg.showCutLines
+                              ? "border border-dashed border-slate-300"
+                              : ""
+                          }
+                        >
+                          <CouponCardRenderer
+                            template={template}
+                            coupon={cpn}
+                            shopName={shopName}
+                            fixedHeightMm={printCfg.cardHeightMm}
+                            selectedBlockId={selectedBlockId}
+                            onSelectBlock={(id) => {
+                              setSelectedBlockId(id);
+                              setInspectorTab("block");
+                            }}
+                            isDragging={isDragging}
+                            onBlockDragStart={() => setIsDragging(true)}
+                            onBlockDragEnd={() => setIsDragging(false)}
+                            onDropAtTarget={handleDropAtTarget}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* Right Column: Large, Clear Property Inspector */}
+            <aside className="w-full lg:w-[380px] shrink-0 border-l border-slate-200 bg-white flex flex-col min-h-0 overflow-hidden">
+              <div className="grid grid-cols-3 border-b border-slate-200 text-sm font-bold shrink-0">
                 {(
                   [
-                    ["text", "ข้อความ", Type],
-                    ["badge", "ป้ายลด", Tag],
-                    ["image", "รูปภาพ", ImageIcon],
-                    ["barcode", "บาร์โค้ด", Barcode],
-                    ["row", "2 คอลัมน์", Columns2],
-                    ["divider", "เส้นคั่น", Minus],
-                    ["spacer", "ช่องว่าง", MoveVertical],
+                    ["block", "บล็อกที่เลือก"],
+                    ["card", "กรอบบัตร"],
+                    ["a4", "ตั้งค่าแผ่น A4"],
                   ] as const
-                ).map(([kind, lbl, Icon]) => (
+                ).map(([tabId, lbl]) => (
                   <button
-                    key={kind}
+                    key={tabId}
                     type="button"
-                    onClick={() => addTopBlock(kind)}
-                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:border-blue-500 hover:text-blue-700"
+                    onClick={() => setInspectorTab(tabId)}
+                    className={`py-3 border-b-2 transition ${
+                      inspectorTab === tabId
+                        ? "border-blue-700 text-blue-700 bg-blue-50/40"
+                        : "border-transparent text-slate-500 hover:text-slate-800"
+                    }`}
                   >
-                    <Icon className="h-3 w-3 shrink-0 text-blue-600" />
-                    <span className="truncate">{lbl}</span>
+                    {lbl}
                   </button>
                 ))}
               </div>
-            </div>
 
-            {/* Block Tree List */}
-            <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5">
-              {template.blocks.map((blk, idx) => {
-                const isSel = selectedBlockId === blk.id;
-                return (
-                  <div
-                    key={blk.id}
-                    className={`rounded-lg border p-2 text-xs ${
-                      isSel ? "border-blue-600 bg-blue-50/50" : "border-slate-200 bg-white"
-                    }`}
-                  >
-                    <div
-                      onClick={() => {
-                        setSelectedBlockId(blk.id);
-                        setInspectorTab("block");
-                      }}
-                      className="flex items-center justify-between gap-1 cursor-pointer"
-                    >
-                      <span className="font-semibold text-slate-800 truncate">
-                        {idx + 1}. {BLOCK_TYPE_LABELS[blk.kind]}
-                      </span>
-                      <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          onClick={() => moveTopBlock(idx, -1)}
-                          className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                        >
-                          <ArrowUp className="h-3 w-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => moveTopBlock(idx, 1)}
-                          className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                        >
-                          <ArrowDown className="h-3 w-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => duplicateTopBlock(idx)}
-                          className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-blue-700"
-                        >
-                          <Copy className="h-3 w-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => removeBlockById(blk.id)}
-                          className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {blk.kind === "row" && (
-                      <div className="mt-2 grid grid-cols-2 gap-1.5 border-t border-slate-200/80 pt-2">
-                        {(["left", "right"] as const).map((side) => {
-                          const list = side === "left" ? blk.leftBlocks : blk.rightBlocks;
-                          return (
-                            <div key={side} className="rounded bg-slate-50 p-1.5 space-y-1">
-                              <div className="text-[10px] font-bold text-slate-500">
-                                {side === "left" ? "คอลัมน์ซ้าย" : "คอลัมน์ขวา"}
-                              </div>
-                              {list.map((child) => (
-                                <div
-                                  key={child.id}
-                                  onClick={() => {
-                                    setSelectedBlockId(child.id);
-                                    setInspectorTab("block");
-                                  }}
-                                  className={`flex items-center justify-between rounded px-1.5 py-0.5 text-[10px] cursor-pointer ${
-                                    selectedBlockId === child.id
-                                      ? "bg-blue-600 text-white font-semibold"
-                                      : "bg-white border border-slate-200 text-slate-700"
-                                  }`}
-                                >
-                                  <span className="truncate">{child.kind}</span>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      removeBlockById(child.id);
-                                    }}
-                                    className="opacity-75 hover:opacity-100"
-                                  >
-                                    ×
-                                  </button>
-                                </div>
-                              ))}
-                              <select
-                                value=""
-                                onChange={(e) => {
-                                  if (e.target.value) {
-                                    addChildToRow(
-                                      blk.id,
-                                      side,
-                                      e.target.value as LeafCardBlock["kind"]
-                                    );
-                                  }
-                                }}
-                                className="w-full rounded border border-dashed border-slate-300 bg-white px-1 py-0.5 text-[10px] text-blue-700"
-                              >
-                                <option value="">+ เพิ่มบล็อกย่อย</option>
-                                <option value="text">ข้อความ</option>
-                                <option value="badge">ป้ายลด</option>
-                                <option value="image">รูปภาพ</option>
-                                <option value="barcode">บาร์โค้ด/QR</option>
-                              </select>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </aside>
-
-          {/* Center Column: Realtime Preview (Single Card Zoom vs A4 Print Sheet) */}
-          <section className="lg:col-span-6 flex flex-col min-h-0 overflow-hidden bg-slate-200/70">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white/90 px-4 py-2 shrink-0">
-              <div className="inline-flex rounded-lg bg-slate-100 p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setPreviewMode("single")}
-                  className={`inline-flex items-center gap-1 rounded-md px-3 py-1 text-xs font-semibold ${
-                    previewMode === "single"
-                      ? "bg-white text-blue-700 shadow-2xs"
-                      : "text-slate-600"
-                  }`}
-                >
-                  <FileText className="h-3.5 w-3.5" />1 ใบขยายชัด
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewMode("a4")}
-                  className={`inline-flex items-center gap-1 rounded-md px-3 py-1 text-xs font-semibold ${
-                    previewMode === "a4"
-                      ? "bg-white text-blue-700 shadow-2xs"
-                      : "text-slate-600"
-                  }`}
-                >
-                  <LayoutGrid className="h-3.5 w-3.5" />
-                  แผ่นกระดาษ A4 ({printCfg.columns} คอลัมน์)
-                </button>
-              </div>
-
-              {previewMode === "single" ? (
-                <div className="flex items-center gap-1.5 text-xs font-mono-num">
-                  <button
-                    type="button"
-                    disabled={previewCouponIdx <= 0}
-                    onClick={() => setPreviewCouponIdx((i) => Math.max(0, i - 1))}
-                    className="rounded border border-slate-300 bg-white p-1 disabled:opacity-40"
-                  >
-                    <ChevronLeft className="h-3.5 w-3.5" />
-                  </button>
-                  <span>
-                    ตัวอย่างใบที่ {previewCouponIdx + 1} / {sampleList.length} ({activeCoupon.code})
-                  </span>
-                  <button
-                    type="button"
-                    disabled={previewCouponIdx >= sampleList.length - 1}
-                    onClick={() =>
-                      setPreviewCouponIdx((i) => Math.min(sampleList.length - 1, i + 1))
-                    }
-                    className="rounded border border-slate-300 bg-white p-1 disabled:opacity-40"
-                  >
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ) : (
-                <div className="flex items-center gap-1.5 text-xs font-mono-num">
-                  <button
-                    type="button"
-                    disabled={a4PageIdx <= 0}
-                    onClick={() => setA4PageIdx((i) => Math.max(0, i - 1))}
-                    className="rounded border border-slate-300 bg-white p-1 disabled:opacity-40"
-                  >
-                    <ChevronLeft className="h-3.5 w-3.5" />
-                  </button>
-                  <span>
-                    แผ่น A4 หน้า {a4PageIdx + 1} / {totalA4Pages}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={a4PageIdx >= totalA4Pages - 1}
-                    onClick={() => setA4PageIdx((i) => Math.min(totalA4Pages - 1, i + 1))}
-                    className="rounded border border-slate-300 bg-white p-1 disabled:opacity-40"
-                  >
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              )}
-            </div>
-
-            <div className="flex-1 overflow-auto p-6 flex justify-center items-start">
-              {previewMode === "single" ? (
-                <div className="w-full max-w-md rounded-2xl bg-white/60 p-6 shadow-sm border border-slate-300/60">
-                  <CouponCardRenderer
-                    template={template}
-                    coupon={activeCoupon}
-                    shopName={shopName}
-                    fixedHeightMm={printCfg.cardHeightMm}
-                    selectedBlockId={selectedBlockId}
-                    onSelectBlock={(id) => {
+              <div className="flex-1 overflow-y-auto p-4">
+                {inspectorTab === "block" && (
+                  <BlockInspectorPanel
+                    block={selectedBlock}
+                    onChange={(updated) => {
+                      if (selectedBlock) updateBlockById(selectedBlock.id, updated);
+                    }}
+                    onSelectChildBlock={(id) => {
                       setSelectedBlockId(id);
                       setInspectorTab("block");
                     }}
                   />
-                </div>
-              ) : (
-                /* Scaled A4 Sheet Realtime Preview */
-                <div
-                  style={{
-                    width: printCfg.orientation === "landscape" ? "780px" : "560px",
-                    minHeight: printCfg.orientation === "landscape" ? "551px" : "792px",
-                    padding: `${Math.round(printCfg.pageMarginMm * 2.6)}px`,
-                  }}
-                  className="bg-white shadow-xl border border-slate-300 shrink-0 transition-all"
-                >
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: `repeat(${printCfg.columns}, minmax(0, 1fr))`,
-                      gap: `${Math.round(printCfg.gapMm * 2.6)}px`,
-                    }}
-                  >
-                    {currentPageSlice.map((cpn) => (
-                      <div
-                        key={cpn.id || cpn.code}
-                        className={
-                          template.container.borderStyle === "none" && printCfg.showCutLines
-                            ? "border border-dashed border-slate-300"
-                            : ""
-                        }
-                      >
-                        <CouponCardRenderer
-                          template={template}
-                          coupon={cpn}
-                          shopName={shopName}
-                          fixedHeightMm={printCfg.cardHeightMm}
-                          selectedBlockId={selectedBlockId}
-                          onSelectBlock={(id) => {
-                            setSelectedBlockId(id);
-                            setInspectorTab("block");
-                          }}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          </section>
-
-          {/* Right Column: Property Inspector */}
-          <aside className="lg:col-span-3 border-l border-slate-200 bg-white flex flex-col min-h-0 overflow-hidden">
-            <div className="grid grid-cols-3 border-b border-slate-200 text-xs font-semibold shrink-0">
-              {(
-                [
-                  ["block", "บล็อกที่เลือก"],
-                  ["card", "กรอบบัตร"],
-                  ["a4", "ตั้งค่า A4"],
-                ] as const
-              ).map(([tabId, lbl]) => (
-                <button
-                  key={tabId}
-                  type="button"
-                  onClick={() => setInspectorTab(tabId)}
-                  className={`py-2.5 border-b-2 transition ${
-                    inspectorTab === tabId
-                      ? "border-blue-700 text-blue-700 bg-blue-50/30"
-                      : "border-transparent text-slate-500 hover:text-slate-800"
-                  }`}
-                >
-                  {lbl}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-3.5">
-              {inspectorTab === "block" && (
-                <BlockInspectorPanel
-                  block={selectedBlock}
-                  onChange={(updated) => {
-                    if (selectedBlock) updateBlockById(selectedBlock.id, updated);
-                  }}
-                />
-              )}
-              {inspectorTab === "card" && (
-                <CardContainerInspector
-                  container={template.container}
-                  onChange={(container) => setTemplate((p) => ({ ...p, container }))}
-                />
-              )}
-              {inspectorTab === "a4" && (
-                <A4SheetInspector config={printCfg} onChange={setPrintCfg} />
-              )}
-            </div>
-          </aside>
+                )}
+                {inspectorTab === "card" && (
+                  <CardContainerInspector
+                    container={template.container}
+                    onChange={(container) => setTemplate((p) => ({ ...p, container }))}
+                  />
+                )}
+                {inspectorTab === "a4" && (
+                  <A4SheetInspector config={printCfg} onChange={setPrintCfg} />
+                )}
+              </div>
+            </aside>
+          </div>
         </div>
       </div>
 
@@ -743,7 +954,7 @@ export function CouponCardDesignerModal({
         }
         onClose={() => setPdfOpen(false)}
       />
-    </div>,
+    </>,
     document.body
   );
 }
