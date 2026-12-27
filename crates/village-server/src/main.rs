@@ -22,14 +22,43 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         tracing_subscriber::fmt().with_env_filter(env_filter).init();
     }
 
-    let pool = PgPoolOptions::new()
-        .max_connections(config.db_max_connections)
-        .acquire_timeout(Duration::from_secs(10))
-        .connect(&config.database_url)
-        .await?;
+    let mut pool_opt = None;
+    let max_attempts = 15u32;
+    for attempt in 1..=max_attempts {
+        match PgPoolOptions::new()
+            .max_connections(config.db_max_connections)
+            .acquire_timeout(Duration::from_secs(5))
+            .connect(&config.database_url)
+            .await
+        {
+            Ok(p) => {
+                pool_opt = Some(p);
+                break;
+            }
+            Err(err) if attempt < max_attempts => {
+                tracing::warn!(
+                    attempt,
+                    max_attempts,
+                    error = %err,
+                    "PostgreSQL not ready yet; retrying in 2s..."
+                );
+                tokio::time::sleep(Duration::from_secs(2)).await;
+            }
+            Err(err) => {
+                tracing::error!(error = %err, "Failed to connect to PostgreSQL after {max_attempts} attempts");
+                return Err(err.into());
+            }
+        }
+    }
+    let pool = pool_opt.expect("PostgreSQL pool must be initialized");
 
     if config.run_migrations {
-        MIGRATOR.run(&pool).await?;
+        tracing::info!("Running PostgreSQL migrations...");
+        if let Err(err) = MIGRATOR.run(&pool).await {
+            tracing::error!(error = %err, "PostgreSQL migration failed");
+            return Err(err.into());
+        }
+        tracing::info!("PostgreSQL migrations completed.");
     }
 
     let bind_addr = config.bind_addr.clone();

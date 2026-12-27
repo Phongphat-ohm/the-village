@@ -14,9 +14,9 @@ services:
       - village_pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-village} -d ${POSTGRES_DB:-the_village}"]
-      interval: 10s
+      interval: 3s
       timeout: 5s
-      retries: 5
+      retries: 15
 
   api:
     container_name: thevillage-api
@@ -28,9 +28,10 @@ services:
       - "host.docker.internal:host-gateway"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
-      interval: 30s
+      interval: 5s
       timeout: 5s
-      retries: 3
+      start_period: 25s
+      retries: 12
 
   web:
     container_name: thevillage-web
@@ -41,9 +42,10 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/health || exit 1"]
-      interval: 30s
+      interval: 5s
       timeout: 5s
-      retries: 3
+      start_period: 10s
+      retries: 10
 
   caddy:
     container_name: thevillage-caddy
