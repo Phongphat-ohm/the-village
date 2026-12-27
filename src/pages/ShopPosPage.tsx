@@ -526,217 +526,111 @@ export default function ShopPosPage() {
     },
   };
 
+  const totalDiscount = itemDiscountTotal + billDiscountAmount + couponDiscount;
+
   return (
     <div
       className={
         fullscreen
-          ? "fixed inset-0 z-[60] flex flex-col bg-slate-100 p-3 sm:p-4 overflow-hidden"
-          : "flex flex-col gap-3"
+          ? "fixed inset-0 z-[60] flex flex-col gap-2.5 bg-slate-100 p-3 overflow-hidden"
+          : "flex flex-col gap-2.5 h-[calc(100vh-116px)] min-h-[580px] overflow-hidden"
       }
     >
-      {/* Top POS Bar: Smart 3-Mode Scan Bar + Quick Controls */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-xs space-y-2.5 shrink-0">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
+      {/* Compact Single-Row Top Command Strip: Unified 3-Mode Scan Bar + Quick Controls */}
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-2xs shrink-0">
+        {/* 3-Mode Pill Switcher */}
+        <div className="inline-flex rounded-xl bg-slate-100 p-1 shrink-0">
+          {(
+            [
+              ["product", "สินค้า", "F2", Barcode, "bg-blue-700 text-white"],
+              ["member", "สมาชิก", "F4", User, "bg-indigo-700 text-white"],
+              ["coupon", "คูปอง", "F7", TicketPercent, "bg-emerald-700 text-white"],
+            ] as const
+          ).map(([mode, lbl, k, Icon, activeCls]) => (
             <button
+              key={mode}
               type="button"
-              onClick={() => focusScanMode("product")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                scanMode === "product"
-                  ? "bg-blue-700 text-white shadow-xs"
-                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+              onClick={() => focusScanMode(mode)}
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
+                scanMode === mode ? `${activeCls} shadow-2xs` : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              <Barcode className="h-3.5 w-3.5" />
-              สินค้า <kbd className="rounded bg-black/15 px-1 text-[10px]">F2</kbd>
+              <Icon className="h-3.5 w-3.5" />
+              {lbl}
+              <kbd className="rounded bg-black/15 px-1 text-[10px] font-mono-num">{k}</kbd>
             </button>
-            <button
-              type="button"
-              onClick={() => focusScanMode("member")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                scanMode === "member"
-                  ? "bg-indigo-700 text-white shadow-xs"
-                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-              }`}
-            >
-              <User className="h-3.5 w-3.5" />
-              สมาชิก <kbd className="rounded bg-black/15 px-1 text-[10px]">F4</kbd>
-            </button>
-            <button
-              type="button"
-              onClick={() => focusScanMode("coupon")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                scanMode === "coupon"
-                  ? "bg-emerald-700 text-white shadow-xs"
-                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-              }`}
-            >
-              <TicketPercent className="h-3.5 w-3.5" />
-              บัตรส่วนลด <kbd className="rounded bg-black/15 px-1 text-[10px]">F7</kbd>
-            </button>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setHoldOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
-            >
-              <PauseCircle className="h-3.5 w-3.5" />
-              พักบิล ({heldBills.length}) <kbd className="rounded bg-amber-200/70 px-1 text-[10px]">F8</kbd>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShortcutsOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-            >
-              <Keyboard className="h-3.5 w-3.5" />
-              คีย์ลัด <kbd className="rounded bg-slate-200 px-1 text-[10px]">F1</kbd>
-            </button>
-            <button
-              type="button"
-              onClick={() => setFullscreen((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
-            >
-              {fullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-              {fullscreen ? "ออกเต็มจอ" : "เต็มหน้าจอ"}{" "}
-              <kbd className="rounded bg-white/20 px-1 text-[10px]">F11</kbd>
-            </button>
-          </div>
+          ))}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
-          <form onSubmit={handleUnifiedScanSubmit} className="md:col-span-8 relative flex items-center">
-            <span
-              className={`absolute left-2.5 rounded-md px-2 py-0.5 text-[11px] font-bold ${scanMeta[scanMode].badge}`}
+        {/* Unified High-Contrast Scan Input */}
+        <form onSubmit={handleUnifiedScanSubmit} className="relative flex-1 min-w-[220px] flex items-center">
+          <input
+            ref={scanRef}
+            value={scanInput}
+            onChange={(e) => setScanInput(e.target.value)}
+            placeholder={scanMeta[scanMode].placeholder}
+            className={`h-10 w-full rounded-xl border-2 px-3.5 pr-9 text-sm font-mono-num font-semibold focus:outline-none ${scanMeta[scanMode].ring}`}
+          />
+          {scanInput && (
+            <button
+              type="button"
+              onClick={() => setScanInput("")}
+              className="absolute right-2.5 text-slate-400 hover:text-slate-600"
             >
-              {scanMode === "product" ? "สินค้า" : scanMode === "member" ? "สมาชิก" : "คูปอง"}
-            </span>
-            <input
-              ref={scanRef}
-              value={scanInput}
-              onChange={(e) => setScanInput(e.target.value)}
-              placeholder={scanMeta[scanMode].placeholder}
-              className={`w-full rounded-xl border-2 pl-20 pr-9 py-2.5 text-sm font-mono-num font-semibold focus:outline-none ${scanMeta[scanMode].ring}`}
-            />
-            {scanInput && (
-              <button
-                type="button"
-                onClick={() => setScanInput("")}
-                className="absolute right-2.5 text-slate-400 hover:text-slate-600"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </form>
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </form>
 
-          <div className="md:col-span-4 relative">
-            <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
-            <input
-              ref={searchRef}
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-              placeholder="ค้นหาชื่อสินค้าในกริด... (F3)"
-              className="w-full rounded-xl border border-slate-300 bg-slate-50 pl-9 pr-3 py-2.5 text-sm focus:border-blue-600 focus:bg-white focus:outline-none"
-            />
-          </div>
+        {/* Right Action Controls */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setHoldOpen(true)}
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 text-xs font-bold text-amber-800 hover:bg-amber-100"
+          >
+            <PauseCircle className="h-4 w-4" />
+            พักบิล ({heldBills.length})
+            <kbd className="rounded bg-amber-200/70 px-1 text-[10px] font-mono-num">F8</kbd>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShortcutsOpen(true)}
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700 hover:bg-slate-100"
+          >
+            <Keyboard className="h-4 w-4" />
+            <span className="hidden sm:inline">คีย์ลัด</span>
+            <kbd className="rounded bg-slate-200 px-1 text-[10px] font-mono-num">F1</kbd>
+          </button>
+          <button
+            type="button"
+            onClick={() => setFullscreen((v) => !v)}
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-slate-900 px-3 text-xs font-bold text-white hover:bg-slate-800"
+          >
+            {fullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+            <span className="hidden sm:inline">{fullscreen ? "ออกเต็มจอ" : "เต็มจอ"}</span>
+            <kbd className="rounded bg-white/20 px-1 text-[10px] font-mono-num">F11</kbd>
+          </button>
         </div>
       </div>
 
-      {/* Main 2-Column Workspace */}
-      <div className={`grid grid-cols-1 lg:grid-cols-12 gap-3 ${fullscreen ? "min-h-0 flex-1 overflow-hidden" : ""}`}>
-        {/* Left: Categories + Product Grid */}
-        <div className={`lg:col-span-7 xl:col-span-8 flex flex-col gap-2.5 ${fullscreen ? "min-h-0 overflow-hidden" : ""}`}>
-          <div className="flex flex-wrap gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setSelectedCat("all")}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                selectedCat === "all"
-                  ? "bg-blue-700 text-white shadow-xs"
-                  : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
-              }`}
-            >
-              ทั้งหมด ({products.length})
-            </button>
-            {categories.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => setSelectedCat(c.id)}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                  selectedCat === c.id
-                    ? "bg-blue-700 text-white shadow-xs"
-                    : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
-                }`}
-              >
-                {c.name}
-              </button>
-            ))}
-          </div>
-
-          <div className={`grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 ${fullscreen ? "overflow-y-auto pr-1 pb-2" : ""}`}>
-            {filteredProducts.map((p) => {
-              const isMeasured = p.measure_group !== "unit" || p.sale_mode === "weight_kg";
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => addProductToCart(p)}
-                  className="group rounded-xl border border-slate-200 bg-white p-3.5 text-left transition hover:border-blue-500 hover:shadow-md active:scale-[0.99]"
-                >
-                  <div className="flex items-start justify-between gap-1">
-                    <span className="text-[11px] font-mono-num text-slate-400">{p.sku}</span>
-                    {isMeasured && (
-                      <span className="inline-flex items-center gap-0.5 rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">
-                        {p.measure_group === "volume" ? (
-                          <Droplets className="h-3 w-3" />
-                        ) : p.measure_group === "length" ? (
-                          <Ruler className="h-3 w-3" />
-                        ) : (
-                          <Scale className="h-3 w-3" />
-                        )}
-                        {p.unit_name}
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-1.5 font-bold text-sm text-slate-900 line-clamp-2 min-h-[2.5rem] leading-snug">
-                    {p.name}
-                  </div>
-                  <div className="mt-2.5 flex items-end justify-between font-mono-num">
-                    <div>
-                      <span className="text-lg font-extrabold text-blue-700">{formatBaht(p.sale_price)}</span>
-                      <span className="text-[10px] text-slate-400 ml-0.5">/{p.unit_name}</span>
-                    </div>
-                    <span
-                      className={`text-[11px] font-semibold ${
-                        p.stock_qty <= 0 ? "text-red-600" : p.stock_qty <= p.min_stock ? "text-amber-600" : "text-slate-500"
-                      }`}
-                    >
-                      เหลือ {isMeasured ? p.stock_qty.toFixed(2) : p.stock_qty}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Right: Hero Total + Cart + Checkout */}
-        <div className={`lg:col-span-5 xl:col-span-4 flex flex-col ${fullscreen ? "min-h-0 overflow-hidden" : ""}`}>
-          <div className={`rounded-2xl border border-slate-200 bg-white p-4 shadow-xs flex flex-col gap-3 ${fullscreen ? "min-h-0 flex-1 overflow-hidden" : "sticky top-3"}`}>
-            {/* Hero Total Display */}
-            <div className="rounded-xl bg-slate-900 px-4 py-3 text-white flex items-center justify-between shrink-0">
-              <div>
-                <div className="text-[11px] text-slate-300 flex items-center gap-1.5">
-                  <ShoppingCart className="h-3.5 w-3.5 text-blue-400" />
-                  ยอดชำระสุทธิ ({cart.length} รายการ)
-                </div>
-                <div className="text-3xl sm:text-4xl font-extrabold font-mono-num tracking-tight text-white mt-0.5">
-                  {formatBaht(grandTotal)}
-                  <span className="text-sm font-medium text-slate-300 ml-1.5">บาท</span>
-                </div>
-              </div>
+      {/* Main 60/40 Fast-Scan Cashier Workspace */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 min-h-0 flex-1 overflow-hidden">
+        {/* LEFT 60% (7 cols): Full-Height Cashier Cart Table + Member / Discount / Coupon Bar */}
+        <div className="lg:col-span-7 flex flex-col min-h-0 rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
+          {/* Cart Header */}
+          <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/80 px-4 py-2.5 shrink-0">
+            <div className="flex items-center gap-2">
+              <ShoppingCart className="h-4 w-4 text-blue-700" />
+              <span className="text-sm font-bold text-slate-900">รายการขายในตะกร้า</span>
+              <span className="rounded-full bg-blue-100 px-2 py-0.5 font-mono-num text-xs font-bold text-blue-800">
+                {cart.length} รายการ
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="hidden sm:inline text-[11px] font-mono-num text-slate-400">
+                ↑↓ เลือกแถว • +/- ปรับจำนวน • Del ลบ
+              </span>
               {cart.length > 0 && (
                 <button
                   type="button"
@@ -744,127 +638,184 @@ export default function ShopPosPage() {
                     setCart([]);
                     setAppliedCoupon(null);
                   }}
-                  className="rounded-lg bg-white/10 px-2.5 py-1.5 text-xs font-medium text-red-300 hover:bg-red-500/20"
+                  className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-bold text-red-600 hover:bg-red-100"
                 >
-                  ล้างตะกร้า
+                  ล้างบิล
                 </button>
               )}
             </div>
+          </div>
 
-            {/* Member Autocomplete */}
-            <div className="shrink-0">
-              <Autocomplete
-                size="sm"
-                options={memberOptions}
-                value={selectedMemberId}
-                onChange={(v) => setSelectedMemberId(v ? Number(v) : null)}
-                placeholder="สมาชิกร้านค้า (F4 สแกน / พิมพ์ค้นหา — เว้นว่าง = ลูกค้าทั่วไป)"
-                emptyText="ไม่พบสมาชิกร้านค้า"
-              />
-            </div>
-
-            {/* Cart Lines */}
-            <div className={`space-y-1.5 overflow-y-auto pr-1 ${fullscreen ? "min-h-0 flex-1" : "max-h-[300px]"}`}>
-              {cart.length === 0 ? (
-                <div className="py-10 text-center text-sm text-slate-400">
-                  ยิงบาร์โค้ด (F2) หรือคลิกสินค้าเพื่อเพิ่มลงตะกร้า
+          {/* Scrollable Cashier Table */}
+          <div className="flex-1 overflow-y-auto">
+            {cart.length === 0 ? (
+              <div className="flex h-full flex-col items-center justify-center p-8 text-center text-slate-400">
+                <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 mb-3">
+                  <Barcode className="h-8 w-8" />
                 </div>
-              ) : (
-                cart.map((line, idx) => {
-                  const isMeasured = line.product.measure_group !== "unit" || line.product.sale_mode === "weight_kg";
-                  const isFocused = idx === selectedCartIdx;
-                  return (
-                    <div
-                      key={line.product.id}
-                      onClick={() => setSelectedCartIdx(idx)}
-                      className={`rounded-xl border p-2.5 transition cursor-pointer ${
-                        isFocused
-                          ? "border-blue-500 bg-blue-50/40 shadow-2xs"
-                          : "border-slate-200 bg-white hover:border-slate-300"
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="text-sm font-bold text-slate-900 leading-tight">
-                          {line.product.name}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setCart((p) => p.filter((_, i) => i !== idx));
-                          }}
-                          className="text-slate-400 hover:text-red-600"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                      <div className="mt-1.5 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1">
+                <div className="text-base font-bold text-slate-600">พร้อมสแกนบาร์โค้ดขายสินค้า</div>
+                <p className="mt-1 text-xs text-slate-400">
+                  ยิงบาร์โค้ดที่ช่องด้านบน (F2) หรือคลิกเลือกสินค้าด่วนจากแผงด้านขวา
+                </p>
+              </div>
+            ) : (
+              <table className="w-full border-collapse text-sm">
+                <thead className="sticky top-0 z-10 bg-slate-100/95 text-[11px] font-bold uppercase tracking-wide text-slate-600 border-b border-slate-200">
+                  <tr>
+                    <th className="w-10 py-2.5 pl-3 text-center">#</th>
+                    <th className="py-2.5 px-2 text-left">รายการสินค้า</th>
+                    <th className="w-24 py-2.5 px-2 text-right">ราคา/หน่วย</th>
+                    <th className="w-36 py-2.5 px-2 text-center">จำนวน</th>
+                    <th className="w-28 py-2.5 px-2 text-right">รวม (บาท)</th>
+                    <th className="w-10 py-2.5 pr-3 text-center"></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {cart.map((line, idx) => {
+                    const isMeasured =
+                      line.product.measure_group !== "unit" || line.product.sale_mode === "weight_kg";
+                    const isFocused = idx === selectedCartIdx;
+                    const lineTotal = line.qty * line.product.sale_price - calcLineDiscount(line);
+                    return (
+                      <tr
+                        key={line.product.id}
+                        onClick={() => setSelectedCartIdx(idx)}
+                        className={`cursor-pointer transition ${
+                          isFocused ? "bg-blue-50/80" : "hover:bg-slate-50"
+                        }`}
+                      >
+                        <td className="py-2.5 pl-3 text-center font-mono-num text-xs font-bold text-slate-400">
+                          {idx + 1}
+                        </td>
+                        <td className="py-2.5 px-2">
+                          <div className="font-bold text-slate-900 leading-snug">
+                            {line.product.name}
+                          </div>
+                          <div className="flex items-center gap-1.5 font-mono-num text-[11px] text-slate-400">
+                            <span>{line.product.sku}</span>
+                            {isMeasured && (
+                              <span className="rounded bg-blue-100 px-1.5 py-0.2 text-[10px] font-bold text-blue-700">
+                                ชั่ง/ตวง ({line.product.unit_name})
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono-num text-xs font-semibold text-slate-600">
+                          {formatBaht(line.product.sale_price)}
+                        </td>
+                        <td className="py-2.5 px-2">
+                          <div className="flex items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setCart((p) =>
+                                  p.map((x, i) =>
+                                    i === idx
+                                      ? {
+                                          ...x,
+                                          qty: Math.max(
+                                            0.001,
+                                            Math.round(
+                                              (x.qty - (isMeasured ? 0.5 : 1)) * 1000
+                                            ) / 1000
+                                          ),
+                                        }
+                                      : x
+                                  )
+                                );
+                              }}
+                              className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                            >
+                              <Minus className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (isMeasured) setMeasureProduct(line.product);
+                              }}
+                              className={`min-w-[64px] rounded-md px-1.5 py-1 text-center font-mono-num text-xs font-extrabold ${
+                                isMeasured
+                                  ? "bg-blue-50 text-blue-800 hover:bg-blue-100"
+                                  : "text-slate-900"
+                              }`}
+                              title={isMeasured ? "คลิกเพื่อชั่ง/ตวงใหม่" : undefined}
+                            >
+                              {isMeasured ? line.qty.toFixed(3) : line.qty} {line.product.unit_name}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setCart((p) =>
+                                  p.map((x, i) =>
+                                    i === idx
+                                      ? {
+                                          ...x,
+                                          qty:
+                                            Math.round((x.qty + (isMeasured ? 0.5 : 1)) * 1000) /
+                                            1000,
+                                        }
+                                      : x
+                                  )
+                                );
+                              }}
+                              className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono-num text-base font-extrabold text-slate-900">
+                          {formatBaht(lineTotal)}
+                        </td>
+                        <td className="py-2.5 pr-3 text-center">
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              setCart((p) =>
-                                p.map((x, i) =>
-                                  i === idx
-                                    ? { ...x, qty: Math.max(0.001, Math.round((x.qty - (isMeasured ? 0.5 : 1)) * 1000) / 1000) }
-                                    : x
-                                )
-                              );
+                              setCart((p) => p.filter((_, i) => i !== idx));
                             }}
-                            className="rounded-md border border-slate-300 bg-white p-1 hover:bg-slate-100"
+                            className="rounded-md p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                            title="ลบรายการนี้"
                           >
-                            <Minus className="h-3.5 w-3.5" />
+                            <Trash2 className="h-4 w-4" />
                           </button>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (isMeasured) setMeasureProduct(line.product);
-                            }}
-                            className="min-w-[74px] text-center text-xs font-mono-num font-bold text-slate-900"
-                            title={isMeasured ? "คลิกเพื่อชั่ง/ตวงใหม่" : undefined}
-                          >
-                            {isMeasured ? line.qty.toFixed(3) : line.qty} {line.product.unit_name}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setCart((p) =>
-                                p.map((x, i) =>
-                                  i === idx
-                                    ? { ...x, qty: Math.round((x.qty + (isMeasured ? 0.5 : 1)) * 1000) / 1000 }
-                                    : x
-                                )
-                              );
-                            }}
-                            className="rounded-md border border-slate-300 bg-white p-1 hover:bg-slate-100"
-                          >
-                            <Plus className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                        <div className="font-mono-num text-base font-extrabold text-slate-900">
-                          {formatBaht(line.qty * line.product.sale_price - calcLineDiscount(line))}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
 
-            {/* Discount + Coupon + Checkout Button */}
-            <div className="border-t border-slate-200 pt-2.5 space-y-2 shrink-0">
-              <div className="grid grid-cols-2 gap-1.5">
+          {/* Cart Footer Controls: Member + Bill Discount + Coupon */}
+          <div className="border-t border-slate-200 bg-slate-50/90 p-3 space-y-2 shrink-0">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center">
+              <div className="md:col-span-5">
+                <Autocomplete
+                  size="sm"
+                  options={memberOptions}
+                  value={selectedMemberId}
+                  onChange={(v) => setSelectedMemberId(v ? Number(v) : null)}
+                  placeholder="สมาชิกร้านค้า (F4 — เว้นว่าง = ลูกค้าทั่วไป)"
+                  emptyText="ไม่พบสมาชิกร้านค้า"
+                />
+              </div>
+
+              <div className="md:col-span-3 flex gap-1">
                 <select
                   value={billDiscountType}
-                  onChange={(e) => setBillDiscountType(e.target.value as "none" | "fixed" | "percent")}
-                  className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-medium"
+                  onChange={(e) =>
+                    setBillDiscountType(e.target.value as "none" | "fixed" | "percent")
+                  }
+                  className="h-9 flex-1 rounded-lg border border-slate-300 bg-white px-2 text-xs font-semibold"
                 >
-                  <option value="none">ส่วนลดท้ายบิล (F6)</option>
-                  <option value="fixed">ลดท้ายบิล (บาท)</option>
-                  <option value="percent">ลดท้ายบิล (%)</option>
+                  <option value="none">ลดท้ายบิล (F6)</option>
+                  <option value="fixed">ลด (บาท)</option>
+                  <option value="percent">ลด (%)</option>
                 </select>
                 <input
                   ref={billDiscRef}
@@ -873,14 +824,14 @@ export default function ShopPosPage() {
                   disabled={billDiscountType === "none"}
                   value={billDiscountValue}
                   onChange={(e) => setBillDiscountValue(e.target.value)}
-                  placeholder="มูลค่าส่วนลด"
-                  className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-mono-num disabled:bg-slate-100"
+                  placeholder="0"
+                  className="h-9 w-16 rounded-lg border border-slate-300 bg-white px-2 text-right font-mono-num text-xs font-bold disabled:bg-slate-100"
                 />
               </div>
 
-              <div className="flex gap-1.5">
+              <div className="md:col-span-4 flex gap-1">
                 <div className="relative flex-1">
-                  <TicketPercent className="absolute left-2.5 top-2 h-3.5 w-3.5 text-emerald-600" />
+                  <TicketPercent className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-emerald-600" />
                   <input
                     value={couponCode}
                     onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
@@ -890,50 +841,175 @@ export default function ShopPosPage() {
                         applyCouponByCode(couponCode);
                       }
                     }}
-                    placeholder="รหัสคูปอง (หรือกด F7 สแกน)"
-                    className="w-full rounded-lg border border-slate-300 pl-8 pr-2 py-1.5 text-xs font-mono-num uppercase"
+                    placeholder="รหัสคูปอง (F7)"
+                    className="h-9 w-full rounded-lg border border-slate-300 bg-white pl-8 pr-2 font-mono-num text-xs font-bold uppercase"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={() => applyCouponByCode(couponCode)}
-                  className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                  className="h-9 rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700 shrink-0"
                 >
-                  ใช้คูปอง
+                  ใช้
                 </button>
               </div>
+            </div>
 
-              {appliedCoupon && (
-                <div className="flex items-center justify-between text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1">
-                  <span className="font-semibold">คูปอง {appliedCoupon.code}</span>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono-num font-bold">-{formatBaht(appliedCoupon.discount)} บ.</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAppliedCoupon(null);
-                        setCouponCode("");
-                      }}
-                      className="text-emerald-700 hover:text-red-600"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+            {appliedCoupon && (
+              <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-800">
+                <span className="font-bold">
+                  ใช้คูปอง {appliedCoupon.code} สำเร็จ
+                </span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono-num font-extrabold">
+                    -{formatBaht(appliedCoupon.discount)} บาท
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAppliedCoupon(null);
+                      setCouponCode("");
+                    }}
+                    className="text-emerald-700 hover:text-red-600"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
                 </div>
-              )}
+              </div>
+            )}
+          </div>
+        </div>
 
+        {/* RIGHT 40% (5 cols): Hero Total + Compact Quick-Pick Products + Giant Checkout */}
+        <div className="lg:col-span-5 flex flex-col gap-2.5 min-h-0 overflow-hidden">
+          {/* Hero Grand Total Display */}
+          <div className="rounded-2xl bg-slate-900 p-4 text-white shadow-sm shrink-0 space-y-2">
+            <div className="flex items-center justify-between text-xs text-slate-300">
+              <span>ยอดชำระสุทธิ</span>
+              <span className="font-mono-num">
+                {selectedMember ? `สมาชิก: ${selectedMember.full_name}` : "ลูกค้าทั่วไป"}
+              </span>
+            </div>
+            <div className="flex items-baseline justify-between gap-2">
+              <div className="text-4xl xl:text-5xl font-extrabold font-mono-num tracking-tight text-white">
+                {formatBaht(grandTotal)}
+              </div>
+              <span className="text-sm font-semibold text-slate-300">บาท</span>
+            </div>
+            {totalDiscount > 0 && (
+              <div className="flex items-center justify-between border-t border-white/10 pt-2 text-xs font-mono-num">
+                <span className="text-slate-400">ยอดก่อนลด {formatBaht(subtotal)} บ.</span>
+                <span className="font-bold text-emerald-400">
+                  ส่วนลดรวม -{formatBaht(totalDiscount)} บ.
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Quick-Pick Product Drawer (Scrollable) */}
+          <div className="flex flex-col flex-1 min-h-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-2xs overflow-hidden gap-2">
+            <div className="relative shrink-0">
+              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+              <input
+                ref={searchRef}
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
+                placeholder="ค้นหาสินค้าด่วน (สินค้าไม่มีบาร์โค้ด / ชั่งน้ำหนัก)... (F3)"
+                className="h-9 w-full rounded-xl border border-slate-300 bg-slate-50 pl-9 pr-3 text-xs font-medium focus:border-blue-600 focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div className="flex gap-1.5 overflow-x-auto pb-1 shrink-0">
               <button
                 type="button"
-                disabled={cart.length === 0}
-                onClick={openCheckout}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-blue-700 py-3.5 text-base font-extrabold text-white shadow-sm hover:bg-blue-800 disabled:opacity-50"
+                onClick={() => setSelectedCat("all")}
+                className={`rounded-full px-3 py-1 text-[11px] font-bold whitespace-nowrap transition ${
+                  selectedCat === "all"
+                    ? "bg-blue-700 text-white"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
               >
-                <CreditCard className="h-5 w-5" />
-                รับชำระเงิน ({formatBaht(grandTotal)} บ.)
-                <kbd className="rounded bg-white/20 px-1.5 py-0.5 text-xs font-mono-num">F9</kbd>
+                ทั้งหมด ({products.length})
               </button>
+              {categories.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setSelectedCat(c.id)}
+                  className={`rounded-full px-3 py-1 text-[11px] font-bold whitespace-nowrap transition ${
+                    selectedCat === c.id
+                      ? "bg-blue-700 text-white"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
+                >
+                  {c.name}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-2 overflow-y-auto pr-0.5 flex-1 content-start">
+              {filteredProducts.map((p) => {
+                const isMeasured = p.measure_group !== "unit" || p.sale_mode === "weight_kg";
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => addProductToCart(p)}
+                    className="group rounded-xl border border-slate-200 bg-slate-50/50 p-2.5 text-left transition hover:border-blue-500 hover:bg-white hover:shadow-xs active:scale-[0.98]"
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="font-mono-num text-[10px] text-slate-400 truncate">
+                        {p.sku}
+                      </span>
+                      {isMeasured && (
+                        <span className="inline-flex items-center gap-0.5 rounded bg-blue-100 px-1 py-0.5 text-[9px] font-bold text-blue-700 shrink-0">
+                          {p.measure_group === "volume" ? (
+                            <Droplets className="h-2.5 w-2.5" />
+                          ) : p.measure_group === "length" ? (
+                            <Ruler className="h-2.5 w-2.5" />
+                          ) : (
+                            <Scale className="h-2.5 w-2.5" />
+                          )}
+                          {p.unit_name}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-1 text-xs font-bold text-slate-900 line-clamp-2 min-h-[2rem] leading-tight">
+                      {p.name}
+                    </div>
+                    <div className="mt-1.5 flex items-baseline justify-between font-mono-num">
+                      <span className="text-sm font-extrabold text-blue-700">
+                        ฿{formatBaht(p.sale_price)}
+                      </span>
+                      <span
+                        className={`text-[10px] font-semibold ${
+                          p.stock_qty <= 0
+                            ? "text-red-600"
+                            : p.stock_qty <= p.min_stock
+                              ? "text-amber-600"
+                              : "text-slate-400"
+                        }`}
+                      >
+                        {isMeasured ? p.stock_qty.toFixed(1) : p.stock_qty}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
+
+          {/* Pinned Giant Checkout Button */}
+          <button
+            type="button"
+            disabled={cart.length === 0}
+            onClick={openCheckout}
+            className="h-14 w-full shrink-0 inline-flex items-center justify-center gap-2.5 rounded-2xl bg-blue-700 text-lg font-extrabold text-white shadow-md hover:bg-blue-800 active:scale-[0.99] disabled:opacity-45 transition"
+          >
+            <CreditCard className="h-5 w-5" />
+            รับชำระเงิน ({formatBaht(grandTotal)} บ.)
+            <kbd className="rounded-md bg-white/20 px-2 py-0.5 text-xs font-mono-num">F9</kbd>
+          </button>
         </div>
       </div>
 
