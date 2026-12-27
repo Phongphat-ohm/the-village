@@ -97,7 +97,7 @@ export function resolvePriceTagTemplateText(
 export function expandPriceTagItems(items: PriceTagPrintItem[]): ShopProductDto[] {
   const result: ShopProductDto[] = [];
   for (const it of items) {
-    const count = Math.max(0, Math.min(500, Math.floor(it.qty)));
+    const count = Math.max(0, Math.min(2000, Math.floor(it.qty)));
     for (let i = 0; i < count; i++) {
       result.push(it.product);
     }

@@ -5,8 +5,6 @@ import {
   ArrowUp,
   Barcode,
   CheckSquare,
-  ChevronLeft,
-  ChevronRight,
   Columns3,
   Copy,
   FileText,
@@ -121,7 +119,6 @@ export function PriceTagDesignerModal({
   const [previewMode, setPreviewMode] = useState<"single" | "a4">("single");
   const [previewCountMode, setPreviewCountMode] = useState<"actual" | "custom">("actual");
   const [customPreviewCount, setCustomPreviewCount] = useState(24);
-  const [a4PageIdx, setA4PageIdx] = useState(0);
   const [zoom, setZoom] = useState(100);
   const [savingTpl, setSavingTpl] = useState(false);
   const [pdfOpen, setPdfOpen] = useState(false);
@@ -147,7 +144,6 @@ export function PriceTagDesignerModal({
 
   useEffect(() => {
     if (!open) return;
-    setA4PageIdx(0);
     loadTemplates();
     if (initialSelectedProduct) {
       setQtyByProductId({ [initialSelectedProduct.id]: 4 });
@@ -198,7 +194,7 @@ export function PriceTagDesignerModal({
     if (previewMode === "a4" && previewCountMode === "custom") {
       const base =
         expandedSelectedProducts.length > 0 ? expandedSelectedProducts : [createSampleProduct()];
-      const count = Math.max(1, Math.min(200, Math.floor(customPreviewCount) || 1));
+      const count = Math.max(1, Math.min(1000, Math.floor(customPreviewCount) || 1));
       return Array.from({ length: count }, (_, i) => base[i % base.length]);
     }
     return expandedSelectedProducts.length > 0 ? expandedSelectedProducts : [createSampleProduct()];
@@ -454,15 +450,6 @@ export function PriceTagDesignerModal({
   );
 
   const a4TotalPages = Math.max(1, Math.ceil(productsForPdf.length / metrics.perPage));
-  const safeA4PageIdx = Math.min(a4PageIdx, a4TotalPages - 1);
-  const a4PageSlice = useMemo(
-    () =>
-      productsForPdf.slice(
-        safeA4PageIdx * metrics.perPage,
-        (safeA4PageIdx + 1) * metrics.perPage
-      ),
-    [productsForPdf, safeA4PageIdx, metrics.perPage]
-  );
 
   if (!open) return null;
 
@@ -980,7 +967,7 @@ export function PriceTagDesignerModal({
                 <CanvasZoomBar zoom={zoom} onChangeZoom={setZoom} />
               </div>
 
-              {/* Docked A4 Count & Pagination Toolbar (cleanly docked, never floating over canvas) */}
+              {/* Docked A4 Count Toolbar (continuous multi-sheet scroll, no pagination) */}
               {previewMode === "a4" && (
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2 shrink-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -991,10 +978,7 @@ export function PriceTagDesignerModal({
                     <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs font-bold">
                       <button
                         type="button"
-                        onClick={() => {
-                          setPreviewCountMode("actual");
-                          setA4PageIdx(0);
-                        }}
+                        onClick={() => setPreviewCountMode("actual")}
                         className={`rounded-md px-2.5 py-1 transition ${
                           previewCountMode === "actual"
                             ? "bg-blue-700 text-white"
@@ -1005,10 +989,7 @@ export function PriceTagDesignerModal({
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          setPreviewCountMode("custom");
-                          setA4PageIdx(0);
-                        }}
+                        onClick={() => setPreviewCountMode("custom")}
                         className={`rounded-md px-2.5 py-1 transition ${
                           previewCountMode === "custom"
                             ? "bg-blue-700 text-white"
@@ -1019,17 +1000,16 @@ export function PriceTagDesignerModal({
                       </button>
                     </div>
 
-                    {previewCountMode === "custom" ? (
+                    {previewCountMode === "custom" && (
                       <div className="flex flex-wrap items-center gap-1.5">
                         <input
                           type="number"
                           min={1}
-                          max={200}
+                          max={1000}
                           value={customPreviewCount}
                           onChange={(e) => {
-                            const val = Math.max(1, Math.min(200, Number(e.target.value) || 1));
+                            const val = Math.max(1, Math.min(1000, Number(e.target.value) || 1));
                             setCustomPreviewCount(val);
-                            setA4PageIdx(0);
                           }}
                           className="h-8 w-16 rounded-lg border border-slate-300 bg-white px-2 text-center font-mono-num text-xs font-bold"
                         />
@@ -1037,15 +1017,12 @@ export function PriceTagDesignerModal({
                           { label: `เต็มแผ่น (${metrics.perPage})`, count: metrics.perPage },
                           { label: "12", count: 12 },
                           { label: "24", count: 24 },
-                          { label: "36", count: 36 },
+                          { label: "50", count: 50 },
                         ].map((btn) => (
                           <button
                             key={btn.label}
                             type="button"
-                            onClick={() => {
-                              setCustomPreviewCount(btn.count);
-                              setA4PageIdx(0);
-                            }}
+                            onClick={() => setCustomPreviewCount(btn.count)}
                             className={`h-8 rounded-lg border px-2 font-mono-num text-xs font-semibold transition ${
                               customPreviewCount === btn.count
                                 ? "border-blue-700 bg-blue-50 text-blue-700"
@@ -1056,36 +1033,17 @@ export function PriceTagDesignerModal({
                           </button>
                         ))}
                       </div>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-xs text-slate-600">
-                        <Scissors className="h-3.5 w-3.5 text-blue-600" />
-                        <span className="font-mono-num font-semibold text-slate-800">
-                          {printCfg.columns}×{metrics.rowsPerPage} = {metrics.perPage} ป้าย/แผ่น
-                        </span>
-                      </span>
                     )}
                   </div>
 
-                  <div className="flex items-center gap-1.5 font-mono-num text-xs font-bold text-slate-700">
-                    <button
-                      type="button"
-                      disabled={safeA4PageIdx <= 0}
-                      onClick={() => setA4PageIdx(Math.max(0, safeA4PageIdx - 1))}
-                      className="rounded-lg border border-slate-300 bg-white p-1 disabled:opacity-40 hover:bg-slate-100"
-                    >
-                      <ChevronLeft className="h-4 w-4" />
-                    </button>
-                    <span>
-                      แผ่น {safeA4PageIdx + 1}/{a4TotalPages} (รวม {productsForPdf.length} ป้าย)
+                  <div className="flex items-center gap-2 text-xs text-slate-600">
+                    <Scissors className="h-3.5 w-3.5 text-blue-600" />
+                    <span className="font-mono-num font-bold text-slate-800">
+                      รวม {productsForPdf.length} ป้าย • {a4TotalPages} แผ่น A4 ({printCfg.columns}×{metrics.rowsPerPage}/แผ่น)
                     </span>
-                    <button
-                      type="button"
-                      disabled={safeA4PageIdx >= a4TotalPages - 1}
-                      onClick={() => setA4PageIdx(Math.min(a4TotalPages - 1, safeA4PageIdx + 1))}
-                      className="rounded-lg border border-slate-300 bg-white p-1 disabled:opacity-40 hover:bg-slate-100"
-                    >
-                      <ChevronRight className="h-4 w-4" />
-                    </button>
+                    <span className="hidden xl:inline text-slate-500">
+                      • เลื่อนลงเพื่อดูทุกแผ่น
+                    </span>
                   </div>
                 </div>
               )}
@@ -1153,7 +1111,7 @@ export function PriceTagDesignerModal({
                     template={template}
                     config={effectivePrintCfg}
                     shopName={shopName}
-                    pageSlice={a4PageSlice}
+                    allProducts={productsForPdf}
                     zoom={zoom}
                     selectedBlockId={selectedBlockId}
                     onSelectBlock={(id) => {
