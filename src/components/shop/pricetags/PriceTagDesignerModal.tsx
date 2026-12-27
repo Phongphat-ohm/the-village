@@ -44,6 +44,7 @@ import {
   DEFAULT_PRICE_TAG_A4_CONFIG,
   expandPriceTagItems,
   normalizePriceTagTemplate,
+  resolveEffectiveTagHeightMm,
   STARTER_PRICE_TAG_PRESETS,
   type PriceTagA4Config,
   type PriceTagPrintItem,
@@ -439,7 +440,18 @@ export function PriceTagDesignerModal({
     });
   };
 
-  const metrics = useMemo(() => computePriceTagGridMetrics(printCfg), [printCfg]);
+  const effectivePrintCfg = useMemo<PriceTagA4Config>(
+    () => ({
+      ...printCfg,
+      tagHeightMm: resolveEffectiveTagHeightMm(template, printCfg),
+    }),
+    [template, printCfg]
+  );
+
+  const metrics = useMemo(
+    () => computePriceTagGridMetrics(effectivePrintCfg),
+    [effectivePrintCfg]
+  );
 
   const a4TotalPages = Math.max(1, Math.ceil(productsForPdf.length / metrics.perPage));
   const safeA4PageIdx = Math.min(a4PageIdx, a4TotalPages - 1);
@@ -1096,7 +1108,12 @@ export function PriceTagDesignerModal({
                         ตัวอย่าง: {activeSampleProduct.name}
                       </span>
                       <span className="font-mono-num font-bold text-blue-700">
-                        {metrics.tagWidthMm.toFixed(0)} × {printCfg.tagHeightMm} mm
+                        {metrics.tagWidthMm.toFixed(0)} × {effectivePrintCfg.tagHeightMm.toFixed(1)} mm
+                        {printCfg.heightMode === "auto_content"
+                          ? " (อัตโนมัติ)"
+                          : printCfg.heightMode === "auto_rows"
+                            ? ` (${printCfg.targetRowsPerPage ?? 8} แถว/แผ่น)`
+                            : ""}
                       </span>
                     </div>
 
@@ -1115,7 +1132,7 @@ export function PriceTagDesignerModal({
                         template={template}
                         product={activeSampleProduct}
                         shopName={shopName}
-                        fixedHeightMm={printCfg.tagHeightMm}
+                        fixedHeightMm={effectivePrintCfg.tagHeightMm}
                         selectedBlockId={selectedBlockId}
                         onSelectBlock={(id) => {
                           setSelectedBlockId(id);
@@ -1134,7 +1151,7 @@ export function PriceTagDesignerModal({
                 ) : (
                   <PriceTagA4Preview
                     template={template}
-                    config={printCfg}
+                    config={effectivePrintCfg}
                     shopName={shopName}
                     pageSlice={a4PageSlice}
                     zoom={zoom}
@@ -1196,7 +1213,11 @@ export function PriceTagDesignerModal({
                   />
                 )}
                 {inspectorTab === "a4" && (
-                  <PriceTagA4Inspector config={printCfg} onChange={setPrintCfg} />
+                  <PriceTagA4Inspector
+                    config={printCfg}
+                    template={template}
+                    onChange={setPrintCfg}
+                  />
                 )}
               </div>
             </aside>
@@ -1212,7 +1233,7 @@ export function PriceTagDesignerModal({
         subtitle={`${shopName} • แม่แบบ: ${templateName}`}
         filename="shop_price_tags_a4.pdf"
         generateBytes={() =>
-          generatePriceTagSheetPdfBytes(productsForPdf, template, printCfg, shopName)
+          generatePriceTagSheetPdfBytes(productsForPdf, template, effectivePrintCfg, shopName)
         }
         onClose={() => setPdfOpen(false)}
       />

@@ -26,6 +26,8 @@ export interface PriceTagTemplate {
   blocks: CardBlock[];
 }
 
+export type PriceTagHeightMode = "manual" | "auto_content" | "auto_rows";
+
 /**
  * Flush-grid A4 print configuration: gap is always 0mm so adjacent tags touch edge-to-edge
  * and can be sliced cleanly with a straight ruler/guillotine cutter.
@@ -35,6 +37,8 @@ export interface PriceTagA4Config {
   orientation: "portrait" | "landscape";
   pageMarginMm: number;
   tagHeightMm: number;
+  heightMode?: PriceTagHeightMode;
+  targetRowsPerPage?: number;
   cutLineStyle: "solid" | "dashed" | "none";
   cutLineColor: string;
 }
@@ -101,6 +105,91 @@ export function expandPriceTagItems(items: PriceTagPrintItem[]): ShopProductDto[
   return result;
 }
 
+const PX_TO_MM = 0.264583;
+
+function estimateLeafHeightPx(blk: LeafCardBlock): number {
+  const mY = blk.margin.top + blk.margin.bottom;
+  const pY = blk.padding.top + blk.padding.bottom;
+  const bY = blk.borderWidth > 0 ? blk.borderWidth * 2 : 0;
+
+  switch (blk.kind) {
+    case "spacer":
+      return blk.heightPx;
+    case "divider":
+      return mY + Math.max(1, blk.thickness);
+    case "text": {
+      const lines = Math.max(1, blk.text.split("\n").length);
+      return mY + pY + bY + Math.ceil(lines * blk.fontSize * 1.35);
+    }
+    case "badge": {
+      const lines = Math.max(1, blk.text.split("\n").length);
+      return mY + pY + bY + Math.ceil(lines * blk.fontSize * 1.25);
+    }
+    case "image":
+      return mY + pY + bY + blk.heightPx;
+    case "barcode": {
+      const textH = blk.showCodeText ? 14 : 0;
+      return mY + pY + bY + blk.heightPx + textH;
+    }
+  }
+}
+
+/**
+ * Estimates the exact vertical height (in mm) required to comfortably fit all
+ * blocks, padding, and accent bar of a PriceTagTemplate without clipping.
+ */
+export function estimatePriceTagContentHeightMm(template: PriceTagTemplate): number {
+  const { container, blocks } = template;
+  let totalPx =
+    (container.accentBarColor && container.accentBarHeight > 0 ? container.accentBarHeight : 0) +
+    container.padding.top +
+    container.padding.bottom;
+
+  for (const blk of blocks) {
+    if (blk.kind !== "columns") {
+      totalPx += estimateLeafHeightPx(blk);
+    } else {
+      const mY = blk.margin.top + blk.margin.bottom;
+      const pY = blk.padding.top + blk.padding.bottom;
+      const bY = blk.borderWidth > 0 ? blk.borderWidth * 2 : 0;
+      let maxColPx = 0;
+      for (const col of blk.columns) {
+        const colPad = col.padding.top + col.padding.bottom + (col.borderWidth > 0 ? col.borderWidth * 2 : 0);
+        const colBlocksPx = col.blocks.reduce((sum, child) => sum + estimateLeafHeightPx(child), 0);
+        maxColPx = Math.max(maxColPx, colPad + colBlocksPx);
+      }
+      totalPx += mY + pY + bY + maxColPx;
+    }
+  }
+
+  // Convert CSS px to mm + 3mm breathing room, rounded to 1 decimal place
+  const mm = totalPx * PX_TO_MM + 3;
+  return Math.max(18, Math.min(140, Math.round(mm * 10) / 10));
+}
+
+/**
+ * Resolves the effective tag height (mm) according to heightMode:
+ * - "auto_content": fits all blocks automatically
+ * - "auto_rows": divides printable A4 height evenly by targetRowsPerPage (zero wasted bottom strip)
+ * - "manual": uses config.tagHeightMm directly
+ */
+export function resolveEffectiveTagHeightMm(
+  template: PriceTagTemplate,
+  config: PriceTagA4Config
+): number {
+  const mode = config.heightMode ?? "manual";
+  if (mode === "auto_content") {
+    return estimatePriceTagContentHeightMm(template);
+  }
+  if (mode === "auto_rows") {
+    const pageH = config.orientation === "landscape" ? 210 : 297;
+    const printableH = Math.max(40, pageH - config.pageMarginMm * 2);
+    const rows = Math.max(1, Math.min(16, Math.floor(config.targetRowsPerPage ?? 8)));
+    return Math.max(15, Math.floor((printableH / rows) * 10) / 10);
+  }
+  return Math.max(15, config.tagHeightMm || 35);
+}
+
 export function computePriceTagGridMetrics(config: PriceTagA4Config) {
   const pageW = config.orientation === "landscape" ? 297 : 210;
   const pageH = config.orientation === "landscape" ? 210 : 297;
@@ -117,6 +206,8 @@ export const DEFAULT_PRICE_TAG_A4_CONFIG: PriceTagA4Config = {
   orientation: "portrait",
   pageMarginMm: 8,
   tagHeightMm: 35,
+  heightMode: "auto_content",
+  targetRowsPerPage: 8,
   cutLineStyle: "solid",
   cutLineColor: "#94a3b8",
 };

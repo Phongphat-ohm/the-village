@@ -21,10 +21,14 @@ import {
 import {
   computePriceTagGridMetrics,
   createNewPriceTagLeafBlock,
+  estimatePriceTagContentHeightMm,
   PRICE_TAG_SIZE_PRESETS,
   PRICE_TAG_VARIABLES,
+  resolveEffectiveTagHeightMm,
   type PriceTagA4Config,
   type PriceTagContainerStyle,
+  type PriceTagHeightMode,
+  type PriceTagTemplate,
 } from "../../../types/priceTag";
 
 const LEAF_BLOCK_OPTIONS: Array<{ kind: LeafCardBlock["kind"]; label: string }> = [
@@ -630,12 +634,18 @@ export function PriceTagContainerInspector({
 
 export function PriceTagA4Inspector({
   config,
+  template,
   onChange,
 }: {
   config: PriceTagA4Config;
+  template: PriceTagTemplate;
   onChange: (next: PriceTagA4Config) => void;
 }) {
-  const metrics = computePriceTagGridMetrics(config);
+  const heightMode: PriceTagHeightMode = config.heightMode ?? "manual";
+  const effectiveHeightMm = resolveEffectiveTagHeightMm(template, config);
+  const effectiveConfig = { ...config, tagHeightMm: effectiveHeightMm };
+  const metrics = computePriceTagGridMetrics(effectiveConfig);
+  const autoContentMm = estimatePriceTagContentHeightMm(template);
 
   return (
     <div className="space-y-4">
@@ -647,7 +657,7 @@ export function PriceTagA4Inspector({
             <button
               key={p.id}
               type="button"
-              onClick={() => onChange({ ...config, ...p.config })}
+              onClick={() => onChange({ ...config, ...p.config, heightMode: "manual" })}
               className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-left hover:border-blue-500 hover:bg-blue-50"
             >
               <span className="text-xs font-bold text-slate-800">{p.label}</span>
@@ -699,33 +709,109 @@ export function PriceTagA4Inspector({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="text-xs font-bold text-slate-700">ความสูงป้าย (mm)</label>
-          <input
-            type="number"
-            min={18}
-            max={120}
-            value={config.tagHeightMm}
-            onChange={(e) =>
-              onChange({ ...config, tagHeightMm: Math.max(18, Number(e.target.value) || 35) })
-            }
-            className="mt-1.5 h-10 w-full rounded-lg border border-slate-300 px-3 font-mono-num text-sm"
-          />
+      {/* Height Calculation Mode */}
+      <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5">
+        <label className="text-xs font-bold text-slate-700">โหมดคำนวณความสูงป้าย</label>
+        <div className="grid grid-cols-3 gap-1.5">
+          {(
+            [
+              ["auto_content", "อัตโนมัติ (พอดีเนื้อหา)"],
+              ["auto_rows", "เต็มแผ่น (ตามแถว)"],
+              ["manual", "กำหนดเอง (mm)"],
+            ] as const
+          ).map(([mode, lbl]) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() =>
+                onChange({
+                  ...config,
+                  heightMode: mode,
+                  tagHeightMm: mode === "manual" ? effectiveHeightMm : config.tagHeightMm,
+                })
+              }
+              className={`rounded-lg border px-2 py-2 text-[11px] font-bold leading-tight transition ${
+                heightMode === mode
+                  ? "border-blue-700 bg-blue-700 text-white"
+                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              {lbl}
+            </button>
+          ))}
         </div>
-        <div>
-          <label className="text-xs font-bold text-slate-700">ขอบกระดาษ A4 (mm)</label>
-          <input
-            type="number"
-            min={0}
-            max={25}
-            value={config.pageMarginMm}
-            onChange={(e) =>
-              onChange({ ...config, pageMarginMm: Math.max(0, Number(e.target.value) || 0) })
-            }
-            className="mt-1.5 h-10 w-full rounded-lg border border-slate-300 px-3 font-mono-num text-sm"
-          />
-        </div>
+
+        {heightMode === "auto_content" && (
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+            คำนวณอัตโนมัติจากบล็อกและฟอนต์บนป้าย:{" "}
+            <b className="font-mono-num">{autoContentMm.toFixed(1)} mm</b> (ปรับเปลี่ยนให้อัตโนมัติเมื่อแก้บล็อก)
+          </div>
+        )}
+
+        {heightMode === "auto_rows" && (
+          <div>
+            <label className="text-xs font-bold text-slate-700">จำนวนแถวต่อ 1 แผ่น A4</label>
+            <div className="mt-1 flex items-center gap-2">
+              <input
+                type="number"
+                min={1}
+                max={16}
+                value={config.targetRowsPerPage ?? 8}
+                onChange={(e) =>
+                  onChange({
+                    ...config,
+                    targetRowsPerPage: Math.max(1, Math.min(16, Number(e.target.value) || 8)),
+                  })
+                }
+                className="h-9 w-20 rounded-lg border border-slate-300 bg-white px-2.5 text-center font-mono-num text-sm font-bold"
+              />
+              <span className="text-xs text-slate-600">
+                แถว → สูงป้ายละ <b className="font-mono-num text-blue-700">{effectiveHeightMm.toFixed(1)} mm</b>
+              </span>
+            </div>
+          </div>
+        )}
+
+        {heightMode === "manual" && (
+          <div className="flex items-end gap-2">
+            <div className="flex-1">
+              <label className="text-xs font-bold text-slate-700">ความสูงป้าย (mm)</label>
+              <input
+                type="number"
+                min={18}
+                max={140}
+                step={0.5}
+                value={config.tagHeightMm}
+                onChange={(e) =>
+                  onChange({ ...config, tagHeightMm: Math.max(18, Number(e.target.value) || 35) })
+                }
+                className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 font-mono-num text-sm"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => onChange({ ...config, tagHeightMm: autoContentMm })}
+              className="h-10 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-bold text-blue-700 hover:bg-blue-100 whitespace-nowrap"
+              title="ปรับความสูงให้พอดีกับบล็อกปัจจุบัน"
+            >
+              พอดีเนื้อหา ({autoContentMm}mm)
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div>
+        <label className="text-xs font-bold text-slate-700">ขอบกระดาษ A4 (mm)</label>
+        <input
+          type="number"
+          min={0}
+          max={25}
+          value={config.pageMarginMm}
+          onChange={(e) =>
+            onChange({ ...config, pageMarginMm: Math.max(0, Number(e.target.value) || 0) })
+          }
+          className="mt-1.5 h-10 w-full rounded-lg border border-slate-300 px-3 font-mono-num text-sm"
+        />
       </div>
 
       {/* Shared Cutting Line */}
@@ -764,7 +850,7 @@ export function PriceTagA4Inspector({
       <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900 space-y-1">
         <div className="font-bold">สรุปขนาดป้ายต่อแผ่น A4 (วางชิดกัน 0mm)</div>
         <div className="font-mono-num">
-          • ขนาดป้ายจริง: <b>{metrics.tagWidthMm.toFixed(1)} × {config.tagHeightMm} mm</b>
+          • ขนาดป้ายจริง: <b>{metrics.tagWidthMm.toFixed(1)} × {effectiveHeightMm.toFixed(1)} mm</b>
         </div>
         <div className="font-mono-num">
           • จัดเรียง: <b>{config.columns} คอลัมน์ × {metrics.rowsPerPage} แถว = {metrics.perPage} ป้าย/แผ่น</b>
