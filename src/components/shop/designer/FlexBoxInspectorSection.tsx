@@ -10,6 +10,7 @@ import type {
   CardBlockKind,
 } from "../../../types/couponCard";
 import { CanvaColorPicker } from "./CanvaColorPicker";
+import { BackgroundImageControls } from "./BackgroundImageControls";
 
 const ADD_OPTIONS: Array<{ kind: CardBlockKind; label: string }> = [
   { kind: "text", label: "ข้อความ (Text)" },
@@ -221,6 +222,13 @@ export function FlexBoxInspectorSection({
           </div>
         </div>
       </div>
+
+      <BackgroundImageControls
+        label="ภาพพื้นหลังกล่อง (Box Background)"
+        value={block.backgroundImage}
+        paletteColors={paletteColors}
+        onChange={(backgroundImage) => onChange({ ...block, backgroundImage })}
+      />
 
       {/* Add Component Dropdown (same clean UX as Layer Tree) */}
       <div className="border-t border-indigo-200/70 pt-2.5 space-y-1.5">

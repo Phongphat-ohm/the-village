@@ -121,6 +121,22 @@ export type BoxAlignItems = "flex-start" | "center" | "flex-end" | "stretch";
 
 export type BoxWidthMode = "full" | "auto" | "grow";
 
+export type BgImageFit = "cover" | "contain" | "fill" | "custom";
+export type BgImageRepeat = "no-repeat" | "repeat" | "repeat-x" | "repeat-y";
+
+export interface BackgroundImageStyle {
+  dataUrl: string;
+  fit: BgImageFit;
+  scalePct?: number;
+  posX: number;
+  posY: number;
+  repeat: BgImageRepeat;
+  opacity: number;
+  blurPx: number;
+  overlayColor: string;
+  overlayOpacity: number;
+}
+
 export interface BoxCardBlock extends BaseBlockStyle {
   id: string;
   kind: "box";
@@ -132,6 +148,7 @@ export interface BoxCardBlock extends BaseBlockStyle {
   widthMode?: BoxWidthMode;
   flexGrow?: number;
   borderStyle: "solid" | "dashed";
+  backgroundImage?: BackgroundImageStyle | null;
   blocks: CardBlock[];
 }
 
@@ -139,6 +156,7 @@ export type CardBlock = LeafCardBlock | ColumnsCardBlock | BoxCardBlock;
 
 export interface CardContainerStyle {
   backgroundColor: string;
+  backgroundImage?: BackgroundImageStyle | null;
   borderColor: string;
   borderWidth: number;
   borderStyle: "solid" | "dashed" | "none";

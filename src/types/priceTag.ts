@@ -1,6 +1,7 @@
 import type { ShopProductDto } from "./shop";
 import {
   zeroBox,
+  type BackgroundImageStyle,
   type BoxCardBlock,
   type BoxSpacing,
   type CardBlock,
@@ -17,6 +18,7 @@ import { getUnitShortLabel } from "../lib/shopMeasures";
  */
 export interface PriceTagContainerStyle {
   backgroundColor: string;
+  backgroundImage?: BackgroundImageStyle | null;
   padding: BoxSpacing;
   accentBarColor: string;
   accentBarHeight: number;

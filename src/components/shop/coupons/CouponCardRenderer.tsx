@@ -15,6 +15,7 @@ import {
   type DragPayload,
   type DropTargetSpec,
 } from "../designer/useBlockDragDrop";
+import { BackgroundImageLayers } from "../designer/BackgroundImageLayers";
 
 export type { DragPayload, DropTargetSpec };
 
@@ -383,14 +384,14 @@ export function CouponCardRenderer({
           }}
           className={
             interactive
-              ? `group/box relative cursor-grab active:cursor-grabbing transition rounded ${
+              ? `group/box relative overflow-hidden cursor-grab active:cursor-grabbing transition rounded [&>*:not([aria-hidden='true'])]:relative [&>*:not([aria-hidden='true'])]:z-[1] ${
                   isHoverBoxEnd
                     ? "ring-2 ring-blue-600 bg-blue-50/40"
                     : isBoxSelected
                       ? "ring-2 ring-blue-600 ring-offset-1"
                       : "hover:ring-1 hover:ring-blue-400"
                 }`
-              : ""
+              : "relative overflow-hidden [&>*:not([aria-hidden='true'])]:relative [&>*:not([aria-hidden='true'])]:z-[1]"
           }
           style={{
             ...sizeStyle,
@@ -417,6 +418,7 @@ export function CouponCardRenderer({
             boxSizing: "border-box",
           }}
         >
+          <BackgroundImageLayers bg={blk.backgroundImage} />
           {isHoverBefore && <div className="h-1.5 w-full rounded-full bg-blue-600 mb-1 animate-pulse" />}
           {blk.blocks.map((child, childIdx) =>
             renderAnyBlock(child, {
@@ -580,6 +582,7 @@ export function CouponCardRenderer({
       }}
       className="relative flex flex-col w-full select-none"
     >
+      <BackgroundImageLayers bg={container.backgroundImage} />
       {container.accentBarColor && container.accentBarHeight > 0 && (
         <div
           style={{
@@ -588,6 +591,7 @@ export function CouponCardRenderer({
             width: "100%",
             flexShrink: 0,
           }}
+          className="relative z-[1]"
         />
       )}
 
@@ -598,7 +602,7 @@ export function CouponCardRenderer({
           paddingBottom: `${container.padding.bottom}px`,
           paddingLeft: `${container.padding.left}px`,
         }}
-        className="flex-1 flex flex-col justify-center"
+        className="relative z-[1] flex-1 flex flex-col justify-center"
       >
         {blocks.length === 0 && interactive ? (
           <div

@@ -16,6 +16,7 @@ import { swal } from "../../../lib/swal";
 import type { DesignerFontOption } from "../../../lib/designerFonts";
 import type { DesignerColorPalette } from "../../../lib/designerPalettes";
 import { CanvaColorPicker } from "../designer/CanvaColorPicker";
+import { BackgroundImageControls } from "../designer/BackgroundImageControls";
 import { FlexBoxInspectorSection } from "../designer/FlexBoxInspectorSection";
 
 function BoxSpacingEditor({
@@ -736,6 +737,13 @@ export function CardContainerInspector({
           />
         </div>
       </div>
+
+      <BackgroundImageControls
+        label="ภาพพื้นหลังบัตรคูปอง"
+        value={container.backgroundImage}
+        paletteColors={paletteColors}
+        onChange={(backgroundImage) => onChange({ ...container, backgroundImage })}
+      />
 
       <div className="grid grid-cols-3 gap-2.5">
         <div>

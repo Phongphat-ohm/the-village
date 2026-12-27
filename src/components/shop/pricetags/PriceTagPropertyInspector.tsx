@@ -20,6 +20,7 @@ import {
 } from "../../../types/couponCard";
 import { FlexBoxInspectorSection } from "../designer/FlexBoxInspectorSection";
 import { CanvaColorPicker } from "../designer/CanvaColorPicker";
+import { BackgroundImageControls } from "../designer/BackgroundImageControls";
 import type { DesignerFontOption } from "../../../lib/designerFonts";
 import type { DesignerColorPalette } from "../../../lib/designerPalettes";
 import {
@@ -637,6 +638,13 @@ export function PriceTagContainerInspector({
           />
         </div>
       </div>
+
+      <BackgroundImageControls
+        label="ภาพพื้นหลังป้ายราคา"
+        value={container.backgroundImage}
+        paletteColors={paletteColors}
+        onChange={(backgroundImage) => onChange({ ...container, backgroundImage })}
+      />
 
       <div className="grid grid-cols-2 gap-3">
         <div>
