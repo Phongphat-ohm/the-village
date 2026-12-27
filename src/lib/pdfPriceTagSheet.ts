@@ -232,14 +232,14 @@ async function renderBlockToPdfContent(
       );
       const rowCols: Column[] = [];
       for (const child of blk.blocks) {
-        const node = await renderLeafToPdfContent(child, product, shopName, colW);
+        const node = await renderBlockToPdfContent(child, product, shopName, colW);
         rowCols.push({ width: "*", stack: [node] });
       }
       innerContent = { columns: rowCols, columnGap: gapPt };
     } else {
       const stackNodes: Content[] = [];
       for (const child of blk.blocks) {
-        stackNodes.push(await renderLeafToPdfContent(child, product, shopName, innerW));
+        stackNodes.push(await renderBlockToPdfContent(child, product, shopName, innerW));
       }
       innerContent = { stack: stackNodes.length > 0 ? stackNodes : [{ text: " " }] };
     }

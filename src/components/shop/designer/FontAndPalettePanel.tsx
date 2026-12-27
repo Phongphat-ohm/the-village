@@ -65,7 +65,7 @@ export function applyPaletteToBlocks(
       return {
         ...blk,
         borderColor: blk.borderWidth > 0 ? colors.border : blk.borderColor,
-        blocks: blk.blocks.map((c, cIdx) => applyPaletteToLeaf(c, colors, cIdx)),
+        blocks: applyPaletteToBlocks(blk.blocks, colors),
       };
     }
     return applyPaletteToLeaf(blk, colors, idx);

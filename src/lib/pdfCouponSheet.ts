@@ -226,14 +226,14 @@ async function renderBlockToPdfContent(
       );
       const rowCols: Column[] = [];
       for (const child of blk.blocks) {
-        const node = await renderLeafToPdfContent(child, coupon, shopName, colW);
+        const node = await renderBlockToPdfContent(child, coupon, shopName, colW);
         rowCols.push({ width: "*", stack: [node] });
       }
       innerContent = { columns: rowCols, columnGap: gapPt };
     } else {
       const stackNodes: Content[] = [];
       for (const child of blk.blocks) {
-        stackNodes.push(await renderLeafToPdfContent(child, coupon, shopName, innerW));
+        stackNodes.push(await renderBlockToPdfContent(child, coupon, shopName, innerW));
       }
       innerContent = { stack: stackNodes.length > 0 ? stackNodes : [{ text: " " }] };
     }

@@ -2,6 +2,7 @@ import type { ChangeEvent } from "react";
 import { AlignCenter, AlignLeft, AlignRight, Plus, Trash2, Upload } from "lucide-react";
 import {
   createEmptyColumnSlot,
+  createNewBlock,
   createNewLeafBlock,
   TEMPLATE_VARIABLES,
   type A4PrintConfig,
@@ -171,7 +172,7 @@ export function BlockInspectorPanel({
           block={block}
           paletteColors={paletteColors}
           onChange={onChange}
-          createChildLeaf={createNewLeafBlock}
+          createChildBlock={createNewBlock}
           onSelectChildBlock={onSelectChildBlock}
         />
       )}

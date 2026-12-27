@@ -34,18 +34,18 @@ export function encodeDropSpecAttr(target: DropTargetSpec): string {
 }
 
 function isTargetAllowed(payload: DragPayload, target: DropTargetSpec): boolean {
-  if (target.zone === "column" || target.zone === "box") {
+  // Boxes accept ANY block (including nested boxes and columns!), just not dropping a box into itself
+  if (target.zone === "box") {
+    if (payload.mode === "move" && payload.blockId === target.boxBlockId) return false;
+    return true;
+  }
+  // Columns only accept leaf blocks
+  if (target.zone === "column") {
     if (payload.mode === "new" && (payload.kind === "columns" || payload.kind === "box")) {
       return false;
     }
     if (payload.mode === "move" && payload.isColumnsContainer) return false;
-    if (
-      payload.mode === "move" &&
-      ((target.zone === "column" && payload.blockId === target.columnsBlockId) ||
-        (target.zone === "box" && payload.blockId === target.boxBlockId))
-    ) {
-      return false;
-    }
+    if (payload.mode === "move" && payload.blockId === target.columnsBlockId) return false;
   }
   return true;
 }

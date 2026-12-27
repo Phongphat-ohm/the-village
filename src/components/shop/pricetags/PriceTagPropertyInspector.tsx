@@ -24,6 +24,7 @@ import type { DesignerFontOption } from "../../../lib/designerFonts";
 import type { DesignerColorPalette } from "../../../lib/designerPalettes";
 import {
   computePriceTagGridMetrics,
+  createNewPriceTagBlock,
   createNewPriceTagLeafBlock,
   estimatePriceTagContentHeightMm,
   PRICE_TAG_SIZE_PRESETS,
@@ -168,7 +169,7 @@ export function PriceTagBlockInspector({
           block={block}
           paletteColors={paletteColors}
           onChange={onChange}
-          createChildLeaf={createNewPriceTagLeafBlock}
+          createChildBlock={createNewPriceTagBlock}
           onSelectChildBlock={onSelectChildBlock}
         />
       )}

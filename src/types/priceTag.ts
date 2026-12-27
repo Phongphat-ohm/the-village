@@ -137,6 +137,35 @@ function estimateLeafHeightPx(blk: LeafCardBlock): number {
   }
 }
 
+function estimateAnyBlockHeightPx(blk: CardBlock): number {
+  if (blk.kind === "columns") {
+    const mY = blk.margin.top + blk.margin.bottom;
+    const pY = blk.padding.top + blk.padding.bottom;
+    const bY = blk.borderWidth > 0 ? blk.borderWidth * 2 : 0;
+    let maxColPx = 0;
+    for (const col of blk.columns) {
+      const colPad =
+        col.padding.top + col.padding.bottom + (col.borderWidth > 0 ? col.borderWidth * 2 : 0);
+      const colBlocksPx = col.blocks.reduce((sum, child) => sum + estimateLeafHeightPx(child), 0);
+      maxColPx = Math.max(maxColPx, colPad + colBlocksPx);
+    }
+    return mY + pY + bY + maxColPx;
+  }
+  if (blk.kind === "box") {
+    const mY = blk.margin.top + blk.margin.bottom;
+    const pY = blk.padding.top + blk.padding.bottom;
+    const bY = blk.borderWidth > 0 ? blk.borderWidth * 2 : 0;
+    const childrenHeights = blk.blocks.map(estimateAnyBlockHeightPx);
+    const innerH =
+      blk.flexDirection === "row"
+        ? Math.max(0, ...childrenHeights)
+        : childrenHeights.reduce((a, b) => a + b, 0) +
+          Math.max(0, childrenHeights.length - 1) * blk.gapPx;
+    return mY + pY + bY + innerH;
+  }
+  return estimateLeafHeightPx(blk);
+}
+
 /**
  * Fallback mathematical estimate (in mm) when no live DOM measurement is available.
  * In the interactive studio, `measuredHeightMm` from the real DOM measurer takes precedence.
@@ -152,32 +181,7 @@ export function estimatePriceTagContentHeightMm(
     container.padding.bottom;
 
   for (const blk of blocks) {
-    if (blk.kind === "columns") {
-      const mY = blk.margin.top + blk.margin.bottom;
-      const pY = blk.padding.top + blk.padding.bottom;
-      const bY = blk.borderWidth > 0 ? blk.borderWidth * 2 : 0;
-      let maxColPx = 0;
-      for (const col of blk.columns) {
-        const colPad =
-          col.padding.top + col.padding.bottom + (col.borderWidth > 0 ? col.borderWidth * 2 : 0);
-        const colBlocksPx = col.blocks.reduce((sum, child) => sum + estimateLeafHeightPx(child), 0);
-        maxColPx = Math.max(maxColPx, colPad + colBlocksPx);
-      }
-      totalPx += mY + pY + bY + maxColPx;
-    } else if (blk.kind === "box") {
-      const mY = blk.margin.top + blk.margin.bottom;
-      const pY = blk.padding.top + blk.padding.bottom;
-      const bY = blk.borderWidth > 0 ? blk.borderWidth * 2 : 0;
-      const childrenHeights = blk.blocks.map((child) => estimateLeafHeightPx(child));
-      const innerH =
-        blk.flexDirection === "row"
-          ? Math.max(0, ...childrenHeights)
-          : childrenHeights.reduce((a, b) => a + b, 0) +
-            Math.max(0, childrenHeights.length - 1) * blk.gapPx;
-      totalPx += mY + pY + bY + innerH;
-    } else {
-      totalPx += estimateLeafHeightPx(blk);
-    }
+    totalPx += estimateAnyBlockHeightPx(blk);
   }
 
   const mm = Math.ceil((totalPx * PX_TO_MM + 2) * 10) / 10;
@@ -392,7 +396,7 @@ export function createNewPriceTagBlock(kind: CardBlock["kind"]): CardBlock {
     const blk: BoxCardBlock = {
       id: `ptb_${Math.random().toString(36).slice(2, 9)}`,
       kind: "box",
-      label: "กล่องจัดวาง (Flex)",
+      label: "กล่อง (Box)",
       margin: { top: 2, right: 0, bottom: 2, left: 0 },
       padding: { top: 6, right: 8, bottom: 6, left: 8 },
       align: "left",
@@ -406,24 +410,9 @@ export function createNewPriceTagBlock(kind: CardBlock["kind"]): CardBlock {
       alignItems: "center",
       flexWrap: "nowrap",
       gapPx: 6,
-      blocks: [
-        {
-          ...createNewPriceTagLeafBlock("text"),
-          label: "ชื่อสินค้า",
-          text: "{{name}}",
-          align: "left",
-          fontSize: 12,
-          fontWeight: "bold",
-          margin: zeroBox(0),
-        } as LeafCardBlock,
-        {
-          ...createNewPriceTagLeafBlock("badge"),
-          label: "ราคา",
-          text: "฿{{price}}",
-          fontSize: 15,
-          margin: zeroBox(0),
-        } as LeafCardBlock,
-      ],
+      widthMode: "full",
+      flexGrow: 1,
+      blocks: [],
     };
     return blk;
   }

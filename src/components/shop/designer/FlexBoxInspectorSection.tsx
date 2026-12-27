@@ -5,37 +5,43 @@ import type {
   BoxCardBlock,
   BoxFlexDirection,
   BoxJustifyContent,
-  LeafCardBlock,
+  BoxWidthMode,
+  CardBlock,
+  CardBlockKind,
 } from "../../../types/couponCard";
 import { CanvaColorPicker } from "./CanvaColorPicker";
 
-const CHILD_OPTIONS: Array<{ kind: LeafCardBlock["kind"]; label: string }> = [
-  { kind: "text", label: "ข้อความ" },
-  { kind: "badge", label: "ป้ายเด่น" },
-  { kind: "barcode", label: "บาร์โค้ด/QR" },
-  { kind: "image", label: "รูปภาพ" },
-  { kind: "divider", label: "เส้นคั่น" },
-  { kind: "spacer", label: "ช่องว่าง" },
+const ADD_OPTIONS: Array<{ kind: CardBlockKind; label: string }> = [
+  { kind: "text", label: "ข้อความ (Text)" },
+  { kind: "badge", label: "ป้ายเด่น (Badge)" },
+  { kind: "barcode", label: "บาร์โค้ด / QR" },
+  { kind: "image", label: "รูปภาพ / โลโก้" },
+  { kind: "box", label: "กล่องซ้อนในกล่อง (Nested Box)" },
+  { kind: "columns", label: "แบ่งคอลัมน์ (Columns)" },
+  { kind: "divider", label: "เส้นคั่น (Divider)" },
+  { kind: "spacer", label: "ช่องว่าง (Spacer)" },
 ];
 
 export function FlexBoxInspectorSection({
   block,
   paletteColors,
   onChange,
-  createChildLeaf,
+  createChildBlock,
   onSelectChildBlock,
 }: {
   block: BoxCardBlock;
   paletteColors?: DesignerColorPalette["colors"];
   onChange: (updated: BoxCardBlock) => void;
-  createChildLeaf: (kind: LeafCardBlock["kind"]) => LeafCardBlock;
+  createChildBlock: (kind: CardBlockKind) => CardBlock;
   onSelectChildBlock?: (id: string) => void;
 }) {
+  const widthMode: BoxWidthMode = block.widthMode ?? "full";
+
   return (
     <div className="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/40 p-3">
       <div className="flex items-center gap-2 text-sm font-bold text-indigo-900">
         <Box className="h-4 w-4 text-indigo-700" />
-        ตั้งค่ากล่องจัดวาง (Flex Box)
+        ตั้งค่ากล่องจัดวาง (Flex Auto-Layout)
       </div>
 
       {/* Direction */}
@@ -62,6 +68,54 @@ export function FlexBoxInspectorSection({
             </button>
           ))}
         </div>
+      </div>
+
+      {/* Width / Flex-Grow Sizing */}
+      <div className="space-y-2">
+        <label className="text-xs font-bold text-slate-700">ขนาดความกว้าง / สัดส่วน (Sizing)</label>
+        <div className="grid grid-cols-3 gap-1.5">
+          {(
+            [
+              ["full", "เต็ม 100%"],
+              ["grow", "แบ่งสัดส่วน"],
+              ["auto", "พอดีเนื้อหา"],
+            ] as Array<[BoxWidthMode, string]>
+          ).map(([m, lbl]) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => onChange({ ...block, widthMode: m })}
+              className={`h-8 rounded-lg border text-[11px] font-bold transition ${
+                widthMode === m
+                  ? "border-blue-700 bg-blue-700 text-white"
+                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              {lbl}
+            </button>
+          ))}
+        </div>
+        {widthMode === "grow" && (
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold text-slate-600">สัดส่วน (flex-grow):</span>
+            <div className="flex gap-1">
+              {[1, 2, 3, 4].map((w) => (
+                <button
+                  key={w}
+                  type="button"
+                  onClick={() => onChange({ ...block, flexGrow: w })}
+                  className={`h-7 w-8 rounded border font-mono-num text-xs font-bold ${
+                    (block.flexGrow ?? 1) === w
+                      ? "border-blue-700 bg-blue-50 text-blue-700"
+                      : "border-slate-300 bg-white text-slate-700"
+                  }`}
+                >
+                  {w}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Justify & Align */}
@@ -168,28 +222,31 @@ export function FlexBoxInspectorSection({
         </div>
       </div>
 
-      {/* Quick Add Child Block */}
-      <div className="border-t border-indigo-200/70 pt-2.5">
-        <label className="text-xs font-bold text-slate-700">
-          เพิ่มบล็อกลงในกล่องนี้ ({block.blocks.length} ชิ้น)
+      {/* Add Component Dropdown (same clean UX as Layer Tree) */}
+      <div className="border-t border-indigo-200/70 pt-2.5 space-y-1.5">
+        <label className="text-xs font-bold text-slate-700 flex items-center gap-1">
+          <Plus className="h-3.5 w-3.5 text-indigo-700" />
+          เพิ่มคอมโพเนนต์ลงในกล่องนี้ ({block.blocks.length} ชิ้น)
         </label>
-        <div className="mt-1.5 flex flex-wrap gap-1.5">
-          {CHILD_OPTIONS.map((opt) => (
-            <button
-              key={opt.kind}
-              type="button"
-              onClick={() => {
-                const created = createChildLeaf(opt.kind);
-                onChange({ ...block, blocks: [...block.blocks, created] });
-                onSelectChildBlock?.(created.id);
-              }}
-              className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-xs font-semibold text-indigo-800 hover:bg-indigo-100"
-            >
-              <Plus className="h-3 w-3" />
-              {opt.label}
-            </button>
+        <select
+          value=""
+          onChange={(e) => {
+            const kind = e.target.value as CardBlockKind;
+            if (!kind) return;
+            const created = createChildBlock(kind);
+            onChange({ ...block, blocks: [...block.blocks, created] });
+            onSelectChildBlock?.(created.id);
+            e.target.value = "";
+          }}
+          className="h-10 w-full rounded-lg border border-indigo-300 bg-white px-3 text-sm font-semibold text-indigo-900 hover:border-indigo-500 cursor-pointer"
+        >
+          <option value="">+ เลือกคอมโพเนนต์ที่จะใส่ในกล่อง...</option>
+          {ADD_OPTIONS.map((opt) => (
+            <option key={opt.kind} value={opt.kind}>
+              + {opt.label}
+            </option>
           ))}
-        </div>
+        </select>
       </div>
     </div>
   );

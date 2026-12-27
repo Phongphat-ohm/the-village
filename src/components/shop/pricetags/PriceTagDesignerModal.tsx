@@ -1,15 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  ArrowDown,
-  ArrowUp,
   Barcode,
   Box,
   CheckSquare,
   Columns3,
-  Copy,
   FileText,
-  GripVertical,
   ImageIcon,
   Keyboard,
   Layers,
@@ -32,12 +28,18 @@ import {
   X,
 } from "lucide-react";
 import type { ShopCardTemplateDto, ShopCategoryDto, ShopProductDto } from "../../../types/shop";
+import type { CardBlock, CardBlockKind, LeafCardBlock } from "../../../types/couponCard";
 import {
-  makeBlockId,
-  type CardBlock,
-  type CardBlockKind,
-  type LeafCardBlock,
-} from "../../../types/couponCard";
+  duplicateBlockRecursive,
+  extractBlockRecursive,
+  findBlockRecursive,
+  flattenBlockIds,
+  insertBlockAtTargetRecursive,
+  isDescendantBlock,
+  moveBlockRecursive,
+  removeBlockRecursive,
+  updateBlockRecursive,
+} from "../../../lib/blockTreeUtils";
 import {
   computePriceTagGridMetrics,
   createNewPriceTagBlock,
@@ -59,12 +61,11 @@ import { renderReactSheetsToA4PdfBytes } from "../../../lib/pdfDomSnapshot";
 import { swal } from "../../../lib/swal";
 import { PdfDocumentModal } from "../../certificates/PdfDocumentModal";
 import {
-  encodeDropSpecAttr,
-  isSameDropTarget,
   useBlockDragDrop,
   type DragPayload,
   type DropTargetSpec,
 } from "../designer/useBlockDragDrop";
+import { BlockLayerTree } from "../designer/BlockLayerTree";
 import { DragGhostOverlay } from "../designer/DragGhostOverlay";
 import { CanvasZoomBar, useCanvasWheelZoom } from "../designer/CanvasZoomBar";
 import { applyPaletteToBlocks, FontAndPalettePanel } from "../designer/FontAndPalettePanel";
@@ -273,180 +274,66 @@ export function PriceTagDesignerModal({
 
   const selectedBlock: CardBlock | null = useMemo(() => {
     if (!selectedBlockId) return null;
-    for (const b of template.blocks) {
-      if (b.id === selectedBlockId) return b;
-      if (b.kind === "columns") {
-        for (const col of b.columns) {
-          const found = col.blocks.find((c) => c.id === selectedBlockId);
-          if (found) return found;
-        }
-      } else if (b.kind === "box") {
-        const found = b.blocks.find((c) => c.id === selectedBlockId);
-        if (found) return found;
-      }
-    }
-    return null;
+    return findBlockRecursive(template.blocks, selectedBlockId);
   }, [selectedBlockId, template.blocks]);
 
   const updateBlockById = (id: string, updated: CardBlock) => {
     setTemplate((prev) => ({
       ...prev,
-      blocks: prev.blocks.map((b) => {
-        if (b.id === id) return updated;
-        if (b.kind === "columns" && updated.kind !== "columns" && updated.kind !== "box") {
-          return {
-            ...b,
-            columns: b.columns.map((col) => ({
-              ...col,
-              blocks: col.blocks.map((c) => (c.id === id ? (updated as LeafCardBlock) : c)),
-            })),
-          };
-        }
-        if (b.kind === "box" && updated.kind !== "columns" && updated.kind !== "box") {
-          return {
-            ...b,
-            blocks: b.blocks.map((c) => (c.id === id ? (updated as LeafCardBlock) : c)),
-          };
-        }
-        return b;
-      }),
+      blocks: updateBlockRecursive(prev.blocks, id, updated),
     }));
   };
 
   const handleDropAtTarget = useCallback((payload: DragPayload, target: DropTargetSpec) => {
     if (payload.mode === "new") {
-      if (
-        (target.zone === "column" || target.zone === "box") &&
-        (payload.kind === "columns" || payload.kind === "box")
-      ) {
-        swal.toastInfo("ไม่สามารถซ้อนกล่องหรือคอลัมน์ไว้ภายในกล่อง/คอลัมน์ย่อยได้");
+      if (target.zone === "column" && (payload.kind === "columns" || payload.kind === "box")) {
+        swal.toastInfo("คอลัมน์ย่อยรองรับเฉพาะบล็อกทั่วไป (ถ้าต้องการซ้อนให้ใส่ในกล่อง Box แทน)");
         return;
       }
       const created =
-        target.zone === "column" || target.zone === "box"
+        target.zone === "column"
           ? createNewPriceTagLeafBlock(payload.kind as LeafCardBlock["kind"])
           : createNewPriceTagBlock(payload.kind);
 
-      setTemplate((prev) => {
-        if (target.zone === "root") {
-          const next = [...prev.blocks];
-          next.splice(Math.min(target.index, next.length), 0, created);
-          return { ...prev, blocks: next };
-        }
-        if (target.zone === "box") {
-          return {
-            ...prev,
-            blocks: prev.blocks.map((b) => {
-              if (b.id !== target.boxBlockId || b.kind !== "box") return b;
-              const next = [...b.blocks];
-              next.splice(Math.min(target.index, next.length), 0, created as LeafCardBlock);
-              return { ...b, blocks: next };
-            }),
-          };
-        }
-        return {
-          ...prev,
-          blocks: prev.blocks.map((b) => {
-            if (b.id !== target.columnsBlockId || b.kind !== "columns") return b;
-            return {
-              ...b,
-              columns: b.columns.map((col) => {
-                if (col.id !== target.columnId) return col;
-                const next = [...col.blocks];
-                next.splice(Math.min(target.index, next.length), 0, created as LeafCardBlock);
-                return { ...col, blocks: next };
-              }),
-            };
-          }),
-        };
-      });
+      setTemplate((prev) => ({
+        ...prev,
+        blocks: insertBlockAtTargetRecursive(prev.blocks, target, created),
+      }));
       setSelectedBlockId(created.id);
       setInspectorTab("block");
       return;
     }
 
-    // Move existing block
+    // Move existing block recursively (with circular-drop protection)
     setTemplate((prev) => {
-      let extracted: CardBlock | null = null;
-      const without: CardBlock[] = [];
-
-      for (const b of prev.blocks) {
-        if (b.id === payload.blockId) {
-          extracted = b;
-          continue;
-        }
-        if (b.kind === "columns") {
-          const nextCols = b.columns.map((col) => {
-            const kept = col.blocks.filter((c) => {
-              if (c.id === payload.blockId) {
-                extracted = c;
-                return false;
-              }
-              return true;
-            });
-            return { ...col, blocks: kept };
-          });
-          without.push({ ...b, columns: nextCols });
-        } else if (b.kind === "box") {
-          const kept = b.blocks.filter((c) => {
-            if (c.id === payload.blockId) {
-              extracted = c;
-              return false;
-            }
-            return true;
-          });
-          without.push({ ...b, blocks: kept });
-        } else {
-          without.push(b);
-        }
+      if (
+        target.zone === "box" &&
+        isDescendantBlock(prev.blocks, payload.blockId, target.boxBlockId)
+      ) {
+        return prev;
       }
-
+      if (
+        target.zone === "column" &&
+        isDescendantBlock(prev.blocks, payload.blockId, target.columnsBlockId)
+      ) {
+        return prev;
+      }
+      const { extracted, remaining } = extractBlockRecursive(prev.blocks, payload.blockId);
       if (!extracted) return prev;
       if (
-        (target.zone === "column" || target.zone === "box") &&
+        target.zone === "column" &&
         (extracted.kind === "columns" || extracted.kind === "box")
       ) {
         return prev;
       }
-
-      if (target.zone === "root") {
-        const next = [...without];
-        next.splice(Math.min(target.index, next.length), 0, extracted);
-        return { ...prev, blocks: next };
-      }
-
-      const leaf = extracted as LeafCardBlock;
-      if (target.zone === "box") {
-        return {
-          ...prev,
-          blocks: without.map((b) => {
-            if (b.id !== target.boxBlockId || b.kind !== "box") return b;
-            const next = [...b.blocks];
-            next.splice(Math.min(target.index, next.length), 0, leaf);
-            return { ...b, blocks: next };
-          }),
-        };
-      }
-
       return {
         ...prev,
-        blocks: without.map((b) => {
-          if (b.id !== target.columnsBlockId || b.kind !== "columns") return b;
-          return {
-            ...b,
-            columns: b.columns.map((col) => {
-              if (col.id !== target.columnId) return col;
-              const next = [...col.blocks];
-              next.splice(Math.min(target.index, next.length), 0, leaf);
-              return { ...col, blocks: next };
-            }),
-          };
-        }),
+        blocks: insertBlockAtTargetRecursive(remaining, target, extracted),
       };
     });
     setSelectedBlockId(payload.blockId);
     setInspectorTab("block");
-  }, []);
+  }, [setTemplate]);
 
   const { dragState, isDragging, activeDropTarget, startPointerDrag } =
     useBlockDragDrop(handleDropAtTarget);
@@ -458,60 +345,39 @@ export function PriceTagDesignerModal({
     setInspectorTab("block");
   };
 
-  const moveTopBlock = (idx: number, dir: -1 | 1) => {
-    const nextIdx = idx + dir;
-    if (nextIdx < 0 || nextIdx >= template.blocks.length) return;
-    setTemplate((prev) => {
-      const next = [...prev.blocks];
-      const [item] = next.splice(idx, 1);
-      next.splice(nextIdx, 0, item);
-      return { ...prev, blocks: next };
-    });
+  const addBlockIntoBox = (boxId: string, kind: CardBlockKind) => {
+    const nb = createNewPriceTagBlock(kind);
+    setTemplate((prev) => ({
+      ...prev,
+      blocks: insertBlockAtTargetRecursive(
+        prev.blocks,
+        { zone: "box", boxBlockId: boxId, index: 9999 },
+        nb
+      ),
+    }));
+    setSelectedBlockId(nb.id);
+    setInspectorTab("block");
   };
 
-  const duplicateTopBlock = (idx: number) => {
-    const copy = structuredClone(template.blocks[idx]);
-    copy.id = makeBlockId();
-    if (copy.kind === "columns") {
-      copy.columns = copy.columns.map((col) => ({
-        ...col,
-        id: makeBlockId("col"),
-        blocks: col.blocks.map((c) => ({ ...c, id: makeBlockId() })),
-      }));
-    } else if (copy.kind === "box") {
-      copy.blocks = copy.blocks.map((c) => ({ ...c, id: makeBlockId() }));
-    }
+  const moveBlockById = (id: string, dir: -1 | 1) => {
+    setTemplate((prev) => ({
+      ...prev,
+      blocks: moveBlockRecursive(prev.blocks, id, dir),
+    }));
+  };
+
+  const duplicateBlockById = (id: string) => {
     setTemplate((prev) => {
-      const next = [...prev.blocks];
-      next.splice(idx + 1, 0, copy);
-      return { ...prev, blocks: next };
+      const { blocks, newId } = duplicateBlockRecursive(prev.blocks, id);
+      if (newId) setSelectedBlockId(newId);
+      return { ...prev, blocks };
     });
-    setSelectedBlockId(copy.id);
   };
 
   const removeBlockById = (id: string) => {
     setTemplate((prev) => ({
       ...prev,
-      blocks: prev.blocks
-        .filter((b) => b.id !== id)
-        .map((b) => {
-          if (b.kind === "columns") {
-            return {
-              ...b,
-              columns: b.columns.map((col) => ({
-                ...col,
-                blocks: col.blocks.filter((c) => c.id !== id),
-              })),
-            };
-          }
-          if (b.kind === "box") {
-            return {
-              ...b,
-              blocks: b.blocks.filter((c) => c.id !== id),
-            };
-          }
-          return b;
-        }),
+      blocks: removeBlockRecursive(prev.blocks, id),
     }));
     if (selectedBlockId === id) setSelectedBlockId(null);
   };
@@ -572,20 +438,7 @@ export function PriceTagDesignerModal({
 
   const a4TotalPages = Math.max(1, Math.ceil(productsForPdf.length / metrics.perPage));
 
-  const flatBlockIds = useMemo(() => {
-    const ids: string[] = [];
-    for (const b of template.blocks) {
-      ids.push(b.id);
-      if (b.kind === "columns") {
-        for (const col of b.columns) {
-          for (const c of col.blocks) ids.push(c.id);
-        }
-      } else if (b.kind === "box") {
-        for (const c of b.blocks) ids.push(c.id);
-      }
-    }
-    return ids;
-  }, [template.blocks]);
+  const flatBlockIds = useMemo(() => flattenBlockIds(template.blocks), [template.blocks]);
 
   useDesignerShortcuts({
     enabled: open && !pdfOpen,
@@ -600,51 +453,13 @@ export function PriceTagDesignerModal({
     },
     onPrintPdf: () => setPdfOpen(true),
     onDuplicateSelected: () => {
-      if (!selectedBlockId) return;
-      const topIdx = template.blocks.findIndex((b) => b.id === selectedBlockId);
-      if (topIdx >= 0) {
-        duplicateTopBlock(topIdx);
-      } else {
-        // Duplicate nested leaf inside box or column
-        setTemplate((prev) => ({
-          ...prev,
-          blocks: prev.blocks.map((b) => {
-            if (b.kind === "box") {
-              const i = b.blocks.findIndex((c) => c.id === selectedBlockId);
-              if (i >= 0) {
-                const copy = { ...structuredClone(b.blocks[i]), id: makeBlockId() };
-                const next = [...b.blocks];
-                next.splice(i + 1, 0, copy);
-                setSelectedBlockId(copy.id);
-                return { ...b, blocks: next };
-              }
-            }
-            if (b.kind === "columns") {
-              return {
-                ...b,
-                columns: b.columns.map((col) => {
-                  const i = col.blocks.findIndex((c) => c.id === selectedBlockId);
-                  if (i < 0) return col;
-                  const copy = { ...structuredClone(col.blocks[i]), id: makeBlockId() };
-                  const next = [...col.blocks];
-                  next.splice(i + 1, 0, copy);
-                  setSelectedBlockId(copy.id);
-                  return { ...col, blocks: next };
-                }),
-              };
-            }
-            return b;
-          }),
-        }));
-      }
+      if (selectedBlockId) duplicateBlockById(selectedBlockId);
     },
     onDeleteSelected: () => {
       if (selectedBlockId) removeBlockById(selectedBlockId);
     },
     onMoveSelected: (dir) => {
-      if (!selectedBlockId) return;
-      const topIdx = template.blocks.findIndex((b) => b.id === selectedBlockId);
-      if (topIdx >= 0) moveTopBlock(topIdx, dir);
+      if (selectedBlockId) moveBlockById(selectedBlockId, dir);
     },
     onSelectAdjacent: (dir) => {
       if (flatBlockIds.length === 0) return;
@@ -1014,248 +829,26 @@ export function PriceTagDesignerModal({
                     </div>
                   </div>
 
-                  {/* Draggable Block Tree */}
+                  {/* Collapsible Recursive Block Layer Tree */}
                   <div className="flex-1 overflow-y-auto p-3 space-y-2">
                     <div className="text-xs font-bold text-slate-500 px-1">
-                      โครงสร้างบล็อกบนป้าย (ลากย้ายได้)
+                      โครงสร้างบล็อกบนป้าย (พับ/กางกล่อง & ลากย้ายได้)
                     </div>
-                    {template.blocks.map((blk, idx) => {
-                      const isSel = selectedBlockId === blk.id;
-                      const rootTreeSpec: DropTargetSpec = { zone: "root", index: idx };
-                      const isRootTreeHover = isSameDropTarget(activeDropTarget, rootTreeSpec);
-                      return (
-                        <div
-                          key={blk.id}
-                          data-drop-spec={encodeDropSpecAttr(rootTreeSpec)}
-                          onPointerDown={(e) =>
-                            startPointerDrag(e, {
-                              mode: "move",
-                              blockId: blk.id,
-                              isColumnsContainer: blk.kind === "columns" || blk.kind === "box",
-                              label: `ย้าย: ${blk.label?.trim() || BLOCK_TYPE_LABELS[blk.kind]}`,
-                            })
-                          }
-                          className={`rounded-xl border p-2.5 text-sm transition select-none ${
-                            isRootTreeHover
-                              ? "border-t-4 border-t-blue-600 bg-blue-50/60"
-                              : isSel
-                                ? "border-blue-600 bg-blue-50/50 shadow-2xs"
-                                : "border-slate-200 bg-white"
-                          }`}
-                        >
-                          <div
-                            onClick={() => {
-                              setSelectedBlockId(blk.id);
-                              setInspectorTab("block");
-                            }}
-                            className="flex items-center justify-between gap-1.5 cursor-pointer"
-                          >
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <GripVertical className="h-4 w-4 shrink-0 text-slate-400 cursor-grab" />
-                              <span className="font-bold text-slate-800 truncate">
-                                {idx + 1}. {blk.label?.trim() || BLOCK_TYPE_LABELS[blk.kind]}
-                                {blk.kind === "columns" ? ` (${blk.columns.length})` : ""}
-                                {blk.kind === "box"
-                                  ? ` (${blk.flexDirection === "row" ? "Row" : "Col"})`
-                                  : ""}
-                              </span>
-                            </div>
-                            <div
-                              className="flex items-center gap-0.5 shrink-0"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <button
-                                type="button"
-                                data-no-drag="true"
-                                onClick={() => moveTopBlock(idx, -1)}
-                                className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100"
-                              >
-                                <ArrowUp className="h-3.5 w-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                data-no-drag="true"
-                                onClick={() => moveTopBlock(idx, 1)}
-                                className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100"
-                              >
-                                <ArrowDown className="h-3.5 w-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                data-no-drag="true"
-                                onClick={() => duplicateTopBlock(idx)}
-                                className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-blue-700"
-                              >
-                                <Copy className="h-3.5 w-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                data-no-drag="true"
-                                onClick={() => removeBlockById(blk.id)}
-                                className="rounded-md p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
-                          </div>
-
-                          {blk.kind === "box" && (() => {
-                            const boxEndSpec: DropTargetSpec = {
-                              zone: "box",
-                              boxBlockId: blk.id,
-                              index: blk.blocks.length,
-                            };
-                            return (
-                              <div
-                                data-drop-spec={encodeDropSpecAttr(boxEndSpec)}
-                                className={`mt-2.5 rounded-lg border p-2 space-y-1.5 transition ${
-                                  isSameDropTarget(activeDropTarget, boxEndSpec)
-                                    ? "border-blue-600 bg-blue-50"
-                                    : "border-indigo-200 bg-indigo-50/40"
-                                }`}
-                              >
-                                <div className="flex items-center justify-between text-xs font-bold text-indigo-800">
-                                  <span>ภายในกล่อง ({blk.blocks.length})</span>
-                                  <span className="text-[11px] font-normal text-slate-400">
-                                    ลากบล็อกมาวางได้
-                                  </span>
-                                </div>
-                                {blk.blocks.map((child, childIdx) => {
-                                  const childSpec: DropTargetSpec = {
-                                    zone: "box",
-                                    boxBlockId: blk.id,
-                                    index: childIdx,
-                                  };
-                                  return (
-                                    <div
-                                      key={child.id}
-                                      data-drop-spec={encodeDropSpecAttr(childSpec)}
-                                      onPointerDown={(e) =>
-                                        startPointerDrag(e, {
-                                          mode: "move",
-                                          blockId: child.id,
-                                          isColumnsContainer: false,
-                                          label: `ย้าย: ${child.label?.trim() || BLOCK_TYPE_LABELS[child.kind]}`,
-                                        })
-                                      }
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setSelectedBlockId(child.id);
-                                        setInspectorTab("block");
-                                      }}
-                                      className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs cursor-grab active:cursor-grabbing ${
-                                        isSameDropTarget(activeDropTarget, childSpec)
-                                          ? "border-t-2 border-t-blue-600 bg-blue-50 text-blue-900 font-bold"
-                                          : selectedBlockId === child.id
-                                            ? "bg-blue-700 text-white font-bold"
-                                            : "bg-white border border-slate-200 text-slate-800 font-medium"
-                                      }`}
-                                    >
-                                      <span className="inline-flex items-center gap-1.5 truncate">
-                                        <GripVertical className="h-3.5 w-3.5 opacity-60" />
-                                        {child.label?.trim() || BLOCK_TYPE_LABELS[child.kind]}
-                                      </span>
-                                      <button
-                                        type="button"
-                                        data-no-drag="true"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          removeBlockById(child.id);
-                                        }}
-                                        className="rounded px-1 text-sm leading-none opacity-80 hover:opacity-100"
-                                      >
-                                        ×
-                                      </button>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            );
-                          })()}
-
-                          {blk.kind === "columns" && (
-                            <div className="mt-2.5 space-y-2 border-t border-slate-200 pt-2.5">
-                              {blk.columns.map((col, colIdx) => {
-                                const colEndSpec: DropTargetSpec = {
-                                  zone: "column",
-                                  columnsBlockId: blk.id,
-                                  columnId: col.id,
-                                  index: col.blocks.length,
-                                };
-                                return (
-                                  <div
-                                    key={col.id}
-                                    data-drop-spec={encodeDropSpecAttr(colEndSpec)}
-                                    className={`rounded-lg border p-2 space-y-1.5 transition ${
-                                      isSameDropTarget(activeDropTarget, colEndSpec)
-                                        ? "border-blue-600 bg-blue-50"
-                                        : "border-slate-200 bg-slate-50"
-                                    }`}
-                                  >
-                                    <div className="flex items-center justify-between text-xs font-bold text-slate-700">
-                                      <span>คอลัมน์ที่ {colIdx + 1}</span>
-                                      <span className="text-[11px] font-normal text-slate-400">
-                                        ลากมาวางได้
-                                      </span>
-                                    </div>
-                                    {col.blocks.map((child, childIdx) => {
-                                      const childSpec: DropTargetSpec = {
-                                        zone: "column",
-                                        columnsBlockId: blk.id,
-                                        columnId: col.id,
-                                        index: childIdx,
-                                      };
-                                      return (
-                                        <div
-                                          key={child.id}
-                                          data-drop-spec={encodeDropSpecAttr(childSpec)}
-                                          onPointerDown={(e) =>
-                                            startPointerDrag(e, {
-                                              mode: "move",
-                                              blockId: child.id,
-                                              isColumnsContainer: false,
-                                              label: `ย้าย: ${BLOCK_TYPE_LABELS[child.kind]}`,
-                                            })
-                                          }
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            setSelectedBlockId(child.id);
-                                            setInspectorTab("block");
-                                          }}
-                                          className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs cursor-grab active:cursor-grabbing ${
-                                            isSameDropTarget(activeDropTarget, childSpec)
-                                              ? "border-t-2 border-t-blue-600 bg-blue-50 text-blue-900 font-bold"
-                                              : selectedBlockId === child.id
-                                                ? "bg-blue-700 text-white font-bold"
-                                                : "bg-white border border-slate-200 text-slate-800 font-medium"
-                                          }`}
-                                        >
-                                          <span className="inline-flex items-center gap-1.5 truncate">
-                                            <GripVertical className="h-3.5 w-3.5 opacity-60" />
-                                            {child.label?.trim() || BLOCK_TYPE_LABELS[child.kind]}
-                                          </span>
-                                          <button
-                                            type="button"
-                                            data-no-drag="true"
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              removeBlockById(child.id);
-                                            }}
-                                            className="rounded px-1 text-sm leading-none opacity-80 hover:opacity-100"
-                                          >
-                                            ×
-                                          </button>
-                                        </div>
-                                      );
-                                    })}
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
+                    <BlockLayerTree
+                      blocks={template.blocks}
+                      selectedBlockId={selectedBlockId}
+                      blockTypeLabels={BLOCK_TYPE_LABELS}
+                      activeDropTarget={activeDropTarget}
+                      onSelectBlock={(id) => {
+                        setSelectedBlockId(id);
+                        setInspectorTab("block");
+                      }}
+                      onStartPointerDrag={startPointerDrag}
+                      onMoveBlock={moveBlockById}
+                      onDuplicateBlock={duplicateBlockById}
+                      onRemoveBlock={removeBlockById}
+                      onAddBlockIntoBox={addBlockIntoBox}
+                    />
                   </div>
                 </>
               )}

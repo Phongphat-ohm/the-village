@@ -341,6 +341,227 @@ export function PriceTagRenderer({
     );
   };
 
+  const renderAnyBlock = (blk: CardBlock, dropSpec: DropTargetSpec) => {
+    if (blk.kind === "box") {
+      const isBoxSelected = selectedBlockId === blk.id;
+      const boxEndSpec: DropTargetSpec = {
+        zone: "box",
+        boxBlockId: blk.id,
+        index: blk.blocks.length,
+      };
+      const isHoverBefore = isSameDropTarget(activeDropTarget, dropSpec);
+      const isHoverBoxEnd = isSameDropTarget(activeDropTarget, boxEndSpec);
+      const widthMode = blk.widthMode ?? "full";
+      const sizeStyle: CSSProperties =
+        widthMode === "grow"
+          ? { flexGrow: Math.max(1, blk.flexGrow ?? 1), flexBasis: 0, minWidth: 0 }
+          : widthMode === "auto"
+            ? { width: "fit-content", maxWidth: "100%" }
+            : { width: "100%" };
+
+      return (
+        <div
+          key={blk.id}
+          data-drop-spec={dndEnabled ? encodeDropSpecAttr(boxEndSpec) : undefined}
+          onPointerDown={(e) => {
+            if (onSelectBlock) onSelectBlock(blk.id);
+            if (!dndEnabled) return;
+            onStartPointerDrag?.(e, {
+              mode: "move",
+              blockId: blk.id,
+              isColumnsContainer: false,
+              label: `ย้าย: ${blk.label || "กล่อง (Box)"}`,
+            });
+          }}
+          onClick={(e) => {
+            if (onSelectBlock) {
+              e.stopPropagation();
+              onSelectBlock(blk.id);
+            }
+          }}
+          className={
+            interactive
+              ? `group/box relative cursor-grab active:cursor-grabbing transition ${
+                  isHoverBoxEnd
+                    ? "ring-2 ring-blue-600 bg-blue-50/40"
+                    : isBoxSelected
+                      ? "ring-2 ring-blue-600 ring-offset-1"
+                      : "hover:ring-1 hover:ring-blue-400"
+                }`
+              : ""
+          }
+          style={{
+            ...sizeStyle,
+            marginTop: `${blk.margin.top}px`,
+            marginRight: `${blk.margin.right}px`,
+            marginBottom: `${blk.margin.bottom}px`,
+            marginLeft: `${blk.margin.left}px`,
+            paddingTop: `${blk.padding.top}px`,
+            paddingRight: `${blk.padding.right}px`,
+            paddingBottom: `${blk.padding.bottom}px`,
+            paddingLeft: `${blk.padding.left}px`,
+            backgroundColor: blk.backgroundColor || undefined,
+            border:
+              blk.borderWidth > 0 && blk.borderColor
+                ? `${blk.borderWidth}px ${blk.borderStyle || "solid"} ${blk.borderColor}`
+                : undefined,
+            borderRadius: blk.borderRadius ? `${blk.borderRadius}px` : undefined,
+            display: "flex",
+            flexDirection: blk.flexDirection,
+            justifyContent: blk.justifyContent,
+            alignItems: blk.alignItems,
+            flexWrap: blk.flexWrap || "nowrap",
+            gap: `${blk.gapPx}px`,
+            boxSizing: "border-box",
+          }}
+        >
+          {isHoverBefore && <div className="h-1.5 w-full bg-blue-600 mb-1 animate-pulse" />}
+          {blk.blocks.map((child, childIdx) =>
+            renderAnyBlock(child, {
+              zone: "box",
+              boxBlockId: blk.id,
+              index: childIdx,
+            })
+          )}
+          {interactive && (blk.blocks.length === 0 || isDragging) && (
+            <div className="my-0.5 flex items-center justify-center gap-1 border border-dashed border-blue-300 bg-blue-50/60 px-2 py-1 text-[11px] font-semibold text-blue-700 pointer-events-none">
+              <PlusCircle className="h-3.5 w-3.5" />
+              วางบล็อกใน{blk.label || "กล่อง"}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    if (blk.kind !== "columns") {
+      return renderLeaf(blk, dropSpec);
+    }
+
+    const isColsSelected = selectedBlockId === blk.id;
+    const isHoverCols = isSameDropTarget(activeDropTarget, dropSpec);
+    const templateColsCss = blk.columns
+      .map((c) => `minmax(0, ${Math.max(1, c.widthWeight || 1)}fr)`)
+      .join(" ");
+
+    return (
+      <div
+        key={blk.id}
+        data-drop-spec={dndEnabled ? encodeDropSpecAttr(dropSpec) : undefined}
+        onPointerDown={(e) => {
+          if (onSelectBlock) {
+            onSelectBlock(blk.id);
+          }
+          if (!dndEnabled) return;
+          onStartPointerDrag?.(e, {
+            mode: "move",
+            blockId: blk.id,
+            isColumnsContainer: true,
+            label: `ย้ายกล่อง ${blk.columns.length} คอลัมน์`,
+          });
+        }}
+        onClick={(e) => {
+          if (onSelectBlock) {
+            e.stopPropagation();
+            onSelectBlock(blk.id);
+          }
+        }}
+        className={
+          interactive
+            ? `group/cols relative cursor-grab active:cursor-grabbing transition w-full ${
+                isColsSelected
+                  ? "ring-2 ring-blue-600 ring-offset-1"
+                  : "hover:ring-1 hover:ring-blue-400"
+              }`
+            : "w-full"
+        }
+        style={{
+          marginTop: `${blk.margin.top}px`,
+          marginRight: `${blk.margin.right}px`,
+          marginBottom: `${blk.margin.bottom}px`,
+          marginLeft: `${blk.margin.left}px`,
+          paddingTop: `${blk.padding.top}px`,
+          paddingRight: `${blk.padding.right}px`,
+          paddingBottom: `${blk.padding.bottom}px`,
+          paddingLeft: `${blk.padding.left}px`,
+          backgroundColor: blk.backgroundColor || undefined,
+          border:
+            blk.borderWidth > 0 && blk.borderColor
+              ? `${blk.borderWidth}px solid ${blk.borderColor}`
+              : undefined,
+          borderRadius: blk.borderRadius ? `${blk.borderRadius}px` : undefined,
+        }}
+      >
+        {isHoverCols && <div className="h-1.5 w-full bg-blue-600 mb-1 animate-pulse" />}
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: templateColsCss || "1fr",
+            gap: `${blk.gapPx}px`,
+          }}
+        >
+          {blk.columns.map((col, colIdx) => {
+            const colEndSpec: DropTargetSpec = {
+              zone: "column",
+              columnsBlockId: blk.id,
+              columnId: col.id,
+              index: col.blocks.length,
+            };
+            const isColHover = isSameDropTarget(activeDropTarget, colEndSpec);
+            const alignItemsCss =
+              col.verticalAlign === "top"
+                ? "flex-start"
+                : col.verticalAlign === "bottom"
+                  ? "flex-end"
+                  : "center";
+
+            return (
+              <div
+                key={col.id}
+                data-drop-spec={dndEnabled ? encodeDropSpecAttr(colEndSpec) : undefined}
+                style={{
+                  paddingTop: `${col.padding.top}px`,
+                  paddingRight: `${col.padding.right}px`,
+                  paddingBottom: `${col.padding.bottom}px`,
+                  paddingLeft: `${col.padding.left}px`,
+                  backgroundColor: col.backgroundColor || undefined,
+                  border:
+                    col.borderWidth > 0 && col.borderColor
+                      ? `${col.borderWidth}px solid ${col.borderColor}`
+                      : undefined,
+                  borderRadius: col.borderRadius ? `${col.borderRadius}px` : undefined,
+                  justifyContent: alignItemsCss,
+                }}
+                className={`min-w-0 flex flex-col transition ${
+                  isColHover
+                    ? "ring-2 ring-blue-600 bg-blue-50/70"
+                    : isDragging || (interactive && col.blocks.length === 0)
+                      ? "outline-1 outline-dashed outline-blue-300 bg-blue-50/20"
+                      : ""
+                }`}
+              >
+                {col.blocks.map((child, childIdx) =>
+                  renderLeaf(child, {
+                    zone: "column",
+                    columnsBlockId: blk.id,
+                    columnId: col.id,
+                    index: childIdx,
+                  })
+                )}
+
+                {interactive && (col.blocks.length === 0 || isDragging) && (
+                  <div className="my-1 flex items-center justify-center gap-1 border border-dashed border-blue-300 bg-blue-50/60 px-2 py-1.5 text-[11px] font-semibold text-blue-700 pointer-events-none">
+                    <PlusCircle className="h-3.5 w-3.5" />
+                    วางบล็อกในคอลัมน์ {colIdx + 1}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div
       style={{
@@ -373,219 +594,7 @@ export function PriceTagRenderer({
         }}
         className="flex-1 flex flex-col justify-center"
       >
-        {blocks.map((blk, rootIdx) => {
-          const rootSpec: DropTargetSpec = { zone: "root", index: rootIdx };
-
-          if (blk.kind === "box") {
-            const isBoxSelected = selectedBlockId === blk.id;
-            const boxEndSpec: DropTargetSpec = {
-              zone: "box",
-              boxBlockId: blk.id,
-              index: blk.blocks.length,
-            };
-            const isHoverRoot = isSameDropTarget(activeDropTarget, rootSpec);
-            const isHoverBoxEnd = isSameDropTarget(activeDropTarget, boxEndSpec);
-
-            return (
-              <div
-                key={blk.id}
-                data-drop-spec={dndEnabled ? encodeDropSpecAttr(boxEndSpec) : undefined}
-                onPointerDown={(e) => {
-                  if (onSelectBlock) onSelectBlock(blk.id);
-                  if (!dndEnabled) return;
-                  onStartPointerDrag?.(e, {
-                    mode: "move",
-                    blockId: blk.id,
-                    isColumnsContainer: true,
-                    label: `ย้าย: ${blk.label || "กล่องจัดวาง (Flex)"}`,
-                  });
-                }}
-                onClick={(e) => {
-                  if (onSelectBlock) {
-                    e.stopPropagation();
-                    onSelectBlock(blk.id);
-                  }
-                }}
-                className={
-                  interactive
-                    ? `group/box relative cursor-grab active:cursor-grabbing transition ${
-                        isHoverBoxEnd
-                          ? "ring-2 ring-blue-600 bg-blue-50/40"
-                          : isBoxSelected
-                            ? "ring-2 ring-blue-600 ring-offset-1"
-                            : "hover:ring-1 hover:ring-blue-400"
-                      }`
-                    : ""
-                }
-                style={{
-                  marginTop: `${blk.margin.top}px`,
-                  marginRight: `${blk.margin.right}px`,
-                  marginBottom: `${blk.margin.bottom}px`,
-                  marginLeft: `${blk.margin.left}px`,
-                  paddingTop: `${blk.padding.top}px`,
-                  paddingRight: `${blk.padding.right}px`,
-                  paddingBottom: `${blk.padding.bottom}px`,
-                  paddingLeft: `${blk.padding.left}px`,
-                  backgroundColor: blk.backgroundColor || undefined,
-                  border:
-                    blk.borderWidth > 0 && blk.borderColor
-                      ? `${blk.borderWidth}px ${blk.borderStyle || "solid"} ${blk.borderColor}`
-                      : undefined,
-                  borderRadius: blk.borderRadius ? `${blk.borderRadius}px` : undefined,
-                  display: "flex",
-                  flexDirection: blk.flexDirection,
-                  justifyContent: blk.justifyContent,
-                  alignItems: blk.alignItems,
-                  flexWrap: blk.flexWrap || "nowrap",
-                  gap: `${blk.gapPx}px`,
-                }}
-              >
-                {isHoverRoot && <div className="h-1.5 w-full bg-blue-600 mb-1 animate-pulse" />}
-                {blk.blocks.map((child, childIdx) =>
-                  renderLeaf(child, {
-                    zone: "box",
-                    boxBlockId: blk.id,
-                    index: childIdx,
-                  })
-                )}
-                {interactive && (blk.blocks.length === 0 || isDragging) && (
-                  <div className="my-0.5 flex items-center justify-center gap-1 border border-dashed border-blue-300 bg-blue-50/60 px-2 py-1 text-[11px] font-semibold text-blue-700 pointer-events-none">
-                    <PlusCircle className="h-3.5 w-3.5" />
-                    วางบล็อกใน{blk.label || "กล่อง"}
-                  </div>
-                )}
-              </div>
-            );
-          }
-
-          if (blk.kind !== "columns") {
-            return renderLeaf(blk, rootSpec);
-          }
-
-          const isColsSelected = selectedBlockId === blk.id;
-          const isHoverCols = isSameDropTarget(activeDropTarget, rootSpec);
-          const templateColsCss = blk.columns
-            .map((c) => `minmax(0, ${Math.max(1, c.widthWeight || 1)}fr)`)
-            .join(" ");
-
-          return (
-            <div
-              key={blk.id}
-              data-drop-spec={dndEnabled ? encodeDropSpecAttr(rootSpec) : undefined}
-              onPointerDown={(e) => {
-                if (onSelectBlock) {
-                  onSelectBlock(blk.id);
-                }
-                if (!dndEnabled) return;
-                onStartPointerDrag?.(e, {
-                  mode: "move",
-                  blockId: blk.id,
-                  isColumnsContainer: true,
-                  label: `ย้ายกล่อง ${blk.columns.length} คอลัมน์`,
-                });
-              }}
-              onClick={(e) => {
-                if (onSelectBlock) {
-                  e.stopPropagation();
-                  onSelectBlock(blk.id);
-                }
-              }}
-              className={
-                interactive
-                  ? `group/cols relative cursor-grab active:cursor-grabbing transition ${
-                      isColsSelected
-                        ? "ring-2 ring-blue-600 ring-offset-1"
-                        : "hover:ring-1 hover:ring-blue-400"
-                    }`
-                  : ""
-              }
-              style={{
-                marginTop: `${blk.margin.top}px`,
-                marginRight: `${blk.margin.right}px`,
-                marginBottom: `${blk.margin.bottom}px`,
-                marginLeft: `${blk.margin.left}px`,
-                paddingTop: `${blk.padding.top}px`,
-                paddingRight: `${blk.padding.right}px`,
-                paddingBottom: `${blk.padding.bottom}px`,
-                paddingLeft: `${blk.padding.left}px`,
-                backgroundColor: blk.backgroundColor || undefined,
-                border:
-                  blk.borderWidth > 0 && blk.borderColor
-                    ? `${blk.borderWidth}px solid ${blk.borderColor}`
-                    : undefined,
-                borderRadius: blk.borderRadius ? `${blk.borderRadius}px` : undefined,
-              }}
-            >
-              {isHoverCols && <div className="h-1.5 w-full bg-blue-600 mb-1 animate-pulse" />}
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: templateColsCss || "1fr",
-                  gap: `${blk.gapPx}px`,
-                }}
-              >
-                {blk.columns.map((col, colIdx) => {
-                  const colEndSpec: DropTargetSpec = {
-                    zone: "column",
-                    columnsBlockId: blk.id,
-                    columnId: col.id,
-                    index: col.blocks.length,
-                  };
-                  const isColHover = isSameDropTarget(activeDropTarget, colEndSpec);
-                  const alignItemsCss =
-                    col.verticalAlign === "top"
-                      ? "flex-start"
-                      : col.verticalAlign === "bottom"
-                        ? "flex-end"
-                        : "center";
-
-                  return (
-                    <div
-                      key={col.id}
-                      data-drop-spec={dndEnabled ? encodeDropSpecAttr(colEndSpec) : undefined}
-                      style={{
-                        paddingTop: `${col.padding.top}px`,
-                        paddingRight: `${col.padding.right}px`,
-                        paddingBottom: `${col.padding.bottom}px`,
-                        paddingLeft: `${col.padding.left}px`,
-                        backgroundColor: col.backgroundColor || undefined,
-                        border:
-                          col.borderWidth > 0 && col.borderColor
-                            ? `${col.borderWidth}px solid ${col.borderColor}`
-                            : undefined,
-                        borderRadius: col.borderRadius ? `${col.borderRadius}px` : undefined,
-                        justifyContent: alignItemsCss,
-                      }}
-                      className={`min-w-0 flex flex-col transition ${
-                        isColHover
-                          ? "ring-2 ring-blue-600 bg-blue-50/70"
-                          : isDragging || (interactive && col.blocks.length === 0)
-                            ? "outline-1 outline-dashed outline-blue-300 bg-blue-50/20"
-                            : ""
-                      }`}
-                    >
-                      {col.blocks.map((child, childIdx) =>
-                        renderLeaf(child, {
-                          zone: "column",
-                          columnsBlockId: blk.id,
-                          columnId: col.id,
-                          index: childIdx,
-                        })
-                      )}
-
-                      {interactive && (col.blocks.length === 0 || isDragging) && (
-                        <div className="my-1 flex items-center justify-center gap-1 border border-dashed border-blue-300 bg-blue-50/60 px-2 py-1.5 text-[11px] font-semibold text-blue-700 pointer-events-none">
-                          <PlusCircle className="h-3.5 w-3.5" />
-                          วางบล็อกในคอลัมน์ {colIdx + 1}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })}
+        {blocks.map((blk, rootIdx) => renderAnyBlock(blk, { zone: "root", index: rootIdx }))}
 
         {dndEnabled && isDragging && (
           <div

@@ -119,6 +119,8 @@ export type BoxJustifyContent =
   | "space-around";
 export type BoxAlignItems = "flex-start" | "center" | "flex-end" | "stretch";
 
+export type BoxWidthMode = "full" | "auto" | "grow";
+
 export interface BoxCardBlock extends BaseBlockStyle {
   id: string;
   kind: "box";
@@ -127,8 +129,10 @@ export interface BoxCardBlock extends BaseBlockStyle {
   alignItems: BoxAlignItems;
   flexWrap: "nowrap" | "wrap";
   gapPx: number;
+  widthMode?: BoxWidthMode;
+  flexGrow?: number;
   borderStyle: "solid" | "dashed";
-  blocks: LeafCardBlock[];
+  blocks: CardBlock[];
 }
 
 export type CardBlock = LeafCardBlock | ColumnsCardBlock | BoxCardBlock;
@@ -300,7 +304,7 @@ export function createNewBlock(kind: CardBlockKind): CardBlock {
     return {
       id: makeBlockId("box"),
       kind: "box",
-      label: "กล่องจัดวาง (Flex)",
+      label: "กล่อง (Box)",
       margin: { top: 4, right: 0, bottom: 4, left: 0 },
       padding: { top: 8, right: 10, bottom: 8, left: 10 },
       align: "left",
@@ -314,22 +318,9 @@ export function createNewBlock(kind: CardBlockKind): CardBlock {
       alignItems: "center",
       flexWrap: "nowrap",
       gapPx: 8,
-      blocks: [
-        {
-          ...(createNewLeafBlock("text") as TextCardBlock),
-          align: "left",
-          fontWeight: "bold",
-          fontSize: 13,
-          text: "{{name}}",
-          margin: zeroBox(0),
-        },
-        {
-          ...(createNewLeafBlock("badge") as BadgeCardBlock),
-          fontSize: 14,
-          text: "{{discount}}",
-          margin: zeroBox(0),
-        },
-      ],
+      widthMode: "full",
+      flexGrow: 1,
+      blocks: [],
     };
   }
   if (kind === "columns") {
