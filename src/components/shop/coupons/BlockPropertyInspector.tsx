@@ -17,6 +17,7 @@ import type { DesignerFontOption } from "../../../lib/designerFonts";
 import type { DesignerColorPalette } from "../../../lib/designerPalettes";
 import { CanvaColorPicker } from "../designer/CanvaColorPicker";
 import { BackgroundImageControls } from "../designer/BackgroundImageControls";
+import { TextContentSizeControls } from "../designer/TextContentSizeControls";
 import { FlexBoxInspectorSection } from "../designer/FlexBoxInspectorSection";
 
 function BoxSpacingEditor({
@@ -235,8 +236,8 @@ export function BlockInspectorPanel({
               <label className="text-xs font-semibold text-slate-700">ขนาดตัวอักษร (px)</label>
               <input
                 type="number"
-                min="8"
-                max="48"
+                min="6"
+                max="96"
                 value={block.fontSize}
                 onChange={(e) => onChange({ ...block, fontSize: Number(e.target.value) || 12 })}
                 className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-mono-num font-semibold"
@@ -269,6 +270,12 @@ export function BlockInspectorPanel({
               </select>
             </div>
           )}
+
+          <TextContentSizeControls
+            block={block}
+            defaultLineHeight={block.kind === "badge" ? 1.25 : 1.35}
+            onChange={(next) => onChange(next)}
+          />
         </div>
       )}
 

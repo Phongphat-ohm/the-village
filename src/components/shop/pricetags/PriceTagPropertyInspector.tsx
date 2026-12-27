@@ -21,6 +21,7 @@ import {
 import { FlexBoxInspectorSection } from "../designer/FlexBoxInspectorSection";
 import { CanvaColorPicker } from "../designer/CanvaColorPicker";
 import { BackgroundImageControls } from "../designer/BackgroundImageControls";
+import { TextContentSizeControls } from "../designer/TextContentSizeControls";
 import type { DesignerFontOption } from "../../../lib/designerFonts";
 import type { DesignerColorPalette } from "../../../lib/designerPalettes";
 import {
@@ -205,8 +206,8 @@ export function PriceTagBlockInspector({
               <label className="text-xs font-bold text-slate-700">ขนาดตัวอักษร (px)</label>
               <input
                 type="number"
-                min={7}
-                max={48}
+                min={6}
+                max={96}
                 value={block.fontSize}
                 onChange={(e) => onChange({ ...block, fontSize: Number(e.target.value) || 12 })}
                 className="mt-1.5 h-10 w-full rounded-lg border border-slate-300 px-3 font-mono-num text-sm"
@@ -265,6 +266,12 @@ export function PriceTagBlockInspector({
               </div>
             </div>
           )}
+
+          <TextContentSizeControls
+            block={block}
+            defaultLineHeight={block.kind === "badge" ? 1.2 : 1.25}
+            onChange={(next) => onChange(next)}
+          />
         </>
       )}
 

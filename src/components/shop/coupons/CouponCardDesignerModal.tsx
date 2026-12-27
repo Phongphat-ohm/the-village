@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import {
   Barcode,
   Box,
+  CheckSquare,
   ChevronLeft,
   ChevronRight,
   Columns3,
@@ -17,6 +18,8 @@ import {
   Printer,
   Redo2,
   Save,
+  Search,
+  Square,
   Tag,
   Type,
   Undo2,
@@ -27,6 +30,7 @@ import {
   createNewBlock,
   createNewLeafBlock,
   DEFAULT_A4_PRINT_CONFIG,
+  formatCouponDiscountText,
   normalizeCardTemplate,
   STARTER_CARD_PRESETS,
   type A4PrintConfig,
@@ -128,6 +132,9 @@ export function CouponCardDesignerModal({
     () => getAllColorPalettes()[0].colors
   );
   const [previewMode, setPreviewMode] = useState<"single" | "a4">("single");
+  const [leftTab, setLeftTab] = useState<"blocks" | "coupons">("blocks");
+  const [couponSearch, setCouponSearch] = useState("");
+  const [selectedCouponIds, setSelectedCouponIds] = useState<Set<number>>(new Set());
   const [previewCouponIdx, setPreviewCouponIdx] = useState(0);
   const [a4PageIdx, setA4PageIdx] = useState(0);
   const [savingTpl, setSavingTpl] = useState(false);
@@ -136,7 +143,7 @@ export function CouponCardDesignerModal({
   const canvasScrollRef = useRef<HTMLDivElement | null>(null);
   useCanvasWheelZoom(canvasScrollRef, setZoom, open);
 
-  const sampleList: ShopCouponDto[] = useMemo(() => {
+  const allAvailableCoupons: ShopCouponDto[] = useMemo(() => {
     if (couponsToPrint.length > 0) return couponsToPrint;
     return [
       {
@@ -159,6 +166,29 @@ export function CouponCardDesignerModal({
       },
     ];
   }, [couponsToPrint]);
+
+  useEffect(() => {
+    if (!open) return;
+    setSelectedCouponIds(new Set(allAvailableCoupons.map((c) => c.id)));
+    setPreviewCouponIdx(0);
+    setA4PageIdx(0);
+  }, [open, allAvailableCoupons]);
+
+  const filteredCouponsForPicker = useMemo(() => {
+    const q = couponSearch.trim().toLowerCase();
+    if (!q) return allAvailableCoupons;
+    return allAvailableCoupons.filter(
+      (c) =>
+        c.code.toLowerCase().includes(q) ||
+        c.name.toLowerCase().includes(q) ||
+        (c.batch_name ?? "").toLowerCase().includes(q)
+    );
+  }, [allAvailableCoupons, couponSearch]);
+
+  const sampleList: ShopCouponDto[] = useMemo(() => {
+    const picked = allAvailableCoupons.filter((c) => selectedCouponIds.has(c.id));
+    return picked.length > 0 ? picked : [allAvailableCoupons[0]];
+  }, [allAvailableCoupons, selectedCouponIds]);
 
   const loadTemplates = useCallback(async (preferredId?: number | null, forceNew = false) => {
     try {
@@ -517,63 +547,170 @@ export function CouponCardDesignerModal({
 
           {/* 3-Column Studio Body with generous readable widths */}
           <div className="flex min-h-0 flex-1 flex-col lg:flex-row overflow-hidden">
-            {/* Left Column: Draggable Block Palette + Collapsible Layer Tree */}
+            {/* Left Column: 2-Tab (Blocks & Layers | Coupon Selector for Preview/Print) */}
             <aside className="w-full lg:w-[360px] shrink-0 border-r border-slate-200 bg-white flex flex-col min-h-0 overflow-hidden">
-              {/* Draggable & Clickable Block Palette */}
-              <div className="p-3.5 border-b border-slate-200 space-y-2 shrink-0">
-                <div className="text-xs font-bold text-slate-700">
-                  คลิกเพิ่ม หรือ ลากบล็อกไปวางในบัตร / ในคอลัมน์
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {(
-                    [
-                      ["text", "ข้อความ", Type],
-                      ["badge", "ป้ายส่วนลด", Tag],
-                      ["image", "รูปภาพ/โลโก้", ImageIcon],
-                      ["barcode", "บาร์โค้ด/QR", Barcode],
-                      ["box", "กล่องจัดวาง (Flex)", Box],
-                      ["columns", "แบ่งคอลัมน์ (1-4)", Columns3],
-                      ["divider", "เส้นคั่น", Minus],
-                      ["spacer", "ช่องว่าง", MoveVertical],
-                    ] as const
-                  ).map(([kind, lbl, Icon]) => (
-                    <button
-                      key={kind}
-                      type="button"
-                      onPointerDown={(e) =>
-                        startPointerDrag(e, { mode: "new", kind, label: `เพิ่ม: ${lbl}` })
-                      }
-                      onClick={() => addTopBlock(kind)}
-                      className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs font-bold text-slate-800 cursor-grab active:cursor-grabbing hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 select-none"
-                    >
-                      <Icon className="h-4 w-4 shrink-0 text-blue-600" />
-                      <span className="truncate">{lbl}</span>
-                    </button>
-                  ))}
-                </div>
+              <div className="grid grid-cols-2 border-b border-slate-200 text-xs font-bold shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setLeftTab("blocks")}
+                  className={`py-2.5 border-b-2 transition ${
+                    leftTab === "blocks"
+                      ? "border-blue-700 text-blue-700 bg-blue-50/40"
+                      : "border-transparent text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  บล็อก & เลเยอร์
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLeftTab("coupons")}
+                  className={`py-2.5 border-b-2 transition ${
+                    leftTab === "coupons"
+                      ? "border-blue-700 text-blue-700 bg-blue-50/40"
+                      : "border-transparent text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  เลือกคูปอง ({sampleList.length})
+                </button>
               </div>
 
-              {/* Collapsible Recursive Block Layer Tree */}
-              <div className="flex-1 overflow-y-auto p-3 space-y-2">
-                <div className="text-xs font-bold text-slate-500 px-1">
-                  โครงสร้างบล็อกบนบัตร (พับ/กางกล่อง & ลากย้ายได้)
+              {leftTab === "blocks" ? (
+                <>
+                  {/* Draggable & Clickable Block Palette */}
+                  <div className="p-3.5 border-b border-slate-200 space-y-2 shrink-0">
+                    <div className="text-xs font-bold text-slate-700">
+                      คลิกเพิ่ม หรือ ลากบล็อกไปวางในบัตร / ในคอลัมน์
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {(
+                        [
+                          ["text", "ข้อความ", Type],
+                          ["badge", "ป้ายส่วนลด", Tag],
+                          ["image", "รูปภาพ/โลโก้", ImageIcon],
+                          ["barcode", "บาร์โค้ด/QR", Barcode],
+                          ["box", "กล่องจัดวาง (Flex)", Box],
+                          ["columns", "แบ่งคอลัมน์ (1-4)", Columns3],
+                          ["divider", "เส้นคั่น", Minus],
+                          ["spacer", "ช่องว่าง", MoveVertical],
+                        ] as const
+                      ).map(([kind, lbl, Icon]) => (
+                        <button
+                          key={kind}
+                          type="button"
+                          onPointerDown={(e) =>
+                            startPointerDrag(e, { mode: "new", kind, label: `เพิ่ม: ${lbl}` })
+                          }
+                          onClick={() => addTopBlock(kind)}
+                          className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs font-bold text-slate-800 cursor-grab active:cursor-grabbing hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 select-none"
+                        >
+                          <Icon className="h-4 w-4 shrink-0 text-blue-600" />
+                          <span className="truncate">{lbl}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Collapsible Recursive Block Layer Tree */}
+                  <div className="flex-1 overflow-y-auto p-3 space-y-2">
+                    <div className="text-xs font-bold text-slate-500 px-1">
+                      โครงสร้างบล็อกบนบัตร (พับ/กางกล่อง & ลากย้ายได้)
+                    </div>
+                    <BlockLayerTree
+                      blocks={template.blocks}
+                      selectedBlockId={selectedBlockId}
+                      blockTypeLabels={BLOCK_TYPE_LABELS}
+                      activeDropTarget={activeDropTarget}
+                      onSelectBlock={(id) => {
+                        setSelectedBlockId(id);
+                        setInspectorTab("block");
+                      }}
+                      onStartPointerDrag={startPointerDrag}
+                      onMoveBlock={moveBlockById}
+                      onDuplicateBlock={duplicateBlockById}
+                      onRemoveBlock={removeBlockById}
+                      onAddBlockIntoBox={addBlockIntoBox}
+                    />
+                  </div>
+                </>
+              ) : (
+                <div className="flex flex-1 flex-col min-h-0 p-3 gap-2.5">
+                  <div className="relative">
+                    <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                    <input
+                      value={couponSearch}
+                      onChange={(e) => setCouponSearch(e.target.value)}
+                      placeholder="ค้นหารหัสคูปอง, ชื่อแคมเปญ..."
+                      className="h-9 w-full rounded-lg border border-slate-300 pl-9 pr-3 text-xs"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-1.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedCouponIds(new Set(filteredCouponsForPicker.map((c) => c.id)));
+                        setPreviewCouponIdx(0);
+                        setA4PageIdx(0);
+                      }}
+                      className="rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 font-bold text-blue-700 hover:bg-blue-100"
+                    >
+                      เลือกทั้งหมด ({filteredCouponsForPicker.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedCouponIds(new Set([allAvailableCoupons[0].id]));
+                        setPreviewCouponIdx(0);
+                        setA4PageIdx(0);
+                      }}
+                      className="rounded-md border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-600 hover:bg-slate-50"
+                    >
+                      เลือกใบเดียว
+                    </button>
+                  </div>
+                  <div className="flex-1 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100">
+                    {filteredCouponsForPicker.map((c) => {
+                      const checked = selectedCouponIds.has(c.id);
+                      return (
+                        <button
+                          key={c.id || c.code}
+                          type="button"
+                          onClick={() => {
+                            setSelectedCouponIds((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(c.id)) {
+                                if (next.size > 1) next.delete(c.id);
+                              } else {
+                                next.add(c.id);
+                              }
+                              return next;
+                            });
+                            setPreviewCouponIdx(0);
+                            setA4PageIdx(0);
+                          }}
+                          className={`w-full flex items-center gap-2 px-2.5 py-2 text-left transition ${
+                            checked ? "bg-blue-50/70" : "hover:bg-slate-50"
+                          }`}
+                        >
+                          {checked ? (
+                            <CheckSquare className="h-4 w-4 text-blue-700 shrink-0" />
+                          ) : (
+                            <Square className="h-4 w-4 text-slate-300 shrink-0" />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div className="font-mono-num text-xs font-bold text-blue-800 truncate">
+                              {c.code}
+                            </div>
+                            <div className="text-[11px] text-slate-600 truncate">{c.name}</div>
+                          </div>
+                          <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-emerald-700 shrink-0">
+                            {formatCouponDiscountText(c)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <BlockLayerTree
-                  blocks={template.blocks}
-                  selectedBlockId={selectedBlockId}
-                  blockTypeLabels={BLOCK_TYPE_LABELS}
-                  activeDropTarget={activeDropTarget}
-                  onSelectBlock={(id) => {
-                    setSelectedBlockId(id);
-                    setInspectorTab("block");
-                  }}
-                  onStartPointerDrag={startPointerDrag}
-                  onMoveBlock={moveBlockById}
-                  onDuplicateBlock={duplicateBlockById}
-                  onRemoveBlock={removeBlockById}
-                  onAddBlockIntoBox={addBlockIntoBox}
-                />
-              </div>
+              )}
             </aside>
 
             {/* Center Column: Realtime Interactive Preview */}
@@ -610,7 +747,7 @@ export function CouponCardDesignerModal({
                   <CanvasZoomBar zoom={zoom} onChangeZoom={setZoom} />
 
                   {previewMode === "single" ? (
-                    <div className="flex items-center gap-2 text-sm font-mono-num font-semibold text-slate-700">
+                    <div className="flex items-center gap-1.5 text-xs font-mono-num font-semibold text-slate-700">
                       <button
                         type="button"
                         disabled={previewCouponIdx <= 0}
@@ -619,9 +756,18 @@ export function CouponCardDesignerModal({
                       >
                         <ChevronLeft className="h-4 w-4" />
                       </button>
-                      <span>
-                        ใบที่ {previewCouponIdx + 1}/{sampleList.length} ({activeCoupon.code})
-                      </span>
+                      <select
+                        value={Math.min(previewCouponIdx, sampleList.length - 1)}
+                        onChange={(e) => setPreviewCouponIdx(Number(e.target.value))}
+                        className="h-8 max-w-[200px] rounded-lg border border-slate-300 bg-white px-2 text-xs font-bold text-slate-800"
+                        title="เลือกคูปองที่จะแสดงตัวอย่าง"
+                      >
+                        {sampleList.map((c, idx) => (
+                          <option key={`${c.id || c.code}_${idx}`} value={idx}>
+                            {c.code} — {c.name}
+                          </option>
+                        ))}
+                      </select>
                       <button
                         type="button"
                         disabled={previewCouponIdx >= sampleList.length - 1}

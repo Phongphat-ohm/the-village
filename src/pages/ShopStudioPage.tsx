@@ -24,9 +24,11 @@ import {
   type CouponCardTemplate,
 } from "../types/couponCard";
 import {
+  computePriceTagGridMetrics,
   createSampleProduct,
   DEFAULT_PRICE_TAG_A4_CONFIG,
   normalizePriceTagTemplate,
+  resolveEffectiveTagHeightMm,
   type PriceTagA4Config,
   type PriceTagTemplate,
 } from "../types/priceTag";
@@ -479,26 +481,108 @@ export default function ShopStudioPage() {
                     )}
                   </div>
 
-                  {/* Scaled Live Card Preview */}
-                  <div className="w-full max-w-[270px] pointer-events-none transition-transform duration-200 group-hover:scale-[1.03]">
-                    {isPriceTag && item.parsedPriceTag ? (
-                      <div className="border border-slate-300 shadow-sm bg-white rounded-none overflow-hidden">
-                        <PriceTagRenderer
-                          template={item.parsedPriceTag}
-                          product={sampleProduct}
-                          shopName={shopName}
-                        />
-                      </div>
-                    ) : item.parsedCoupon ? (
-                      <div className="shadow-sm">
-                        <CouponCardRenderer
-                          template={item.parsedCoupon}
-                          coupon={sampleCoupon}
-                          shopName={shopName}
-                        />
-                      </div>
-                    ) : null}
-                  </div>
+                  {/* Proportionally Scaled 1:1 mm Live Card Preview */}
+                  {(() => {
+                    const MM_TO_PX = 96 / 25.4;
+                    const maxBoxW = 290;
+                    const maxBoxH = 152;
+
+                    if (isPriceTag && item.parsedPriceTag && item.parsedPriceTagCfg) {
+                      const effH = resolveEffectiveTagHeightMm(
+                        item.parsedPriceTag,
+                        item.parsedPriceTagCfg
+                      );
+                      const metrics = computePriceTagGridMetrics({
+                        ...item.parsedPriceTagCfg,
+                        tagHeightMm: effH,
+                      });
+                      const realW = metrics.tagWidthMm * MM_TO_PX;
+                      const realH = effH * MM_TO_PX;
+                      const scale = Math.min(1, maxBoxW / realW, maxBoxH / realH);
+                      return (
+                        <>
+                          <div
+                            style={{
+                              width: `${realW * scale}px`,
+                              height: `${realH * scale}px`,
+                            }}
+                            className="relative flex items-center justify-center pointer-events-none transition-transform duration-200 group-hover:scale-[1.03]"
+                          >
+                            <div
+                              style={{
+                                width: `${metrics.tagWidthMm}mm`,
+                                height: `${effH}mm`,
+                                transform: `scale(${scale})`,
+                                transformOrigin: "top left",
+                                position: "absolute",
+                                top: 0,
+                                left: 0,
+                              }}
+                              className="border border-slate-300 shadow-sm bg-white rounded-none overflow-hidden"
+                            >
+                              <PriceTagRenderer
+                                template={item.parsedPriceTag}
+                                product={sampleProduct}
+                                shopName={shopName}
+                                fixedHeightMm={effH}
+                              />
+                            </div>
+                          </div>
+                          <span className="absolute bottom-2 right-2.5 rounded bg-white/90 border border-slate-200 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-slate-600 shadow-2xs">
+                            {metrics.tagWidthMm.toFixed(0)} × {effH.toFixed(0)} mm
+                          </span>
+                        </>
+                      );
+                    }
+
+                    if (item.parsedCoupon && item.parsedCouponCfg) {
+                      const cfg = item.parsedCouponCfg;
+                      const pageW = cfg.orientation === "landscape" ? 297 : 210;
+                      const cardWidthMm = Math.max(
+                        40,
+                        (pageW - cfg.pageMarginMm * 2 - cfg.gapMm * (cfg.columns - 1)) / cfg.columns
+                      );
+                      const estCardH = cfg.cardHeightMm > 0 ? cfg.cardHeightMm : 65;
+                      const realW = cardWidthMm * MM_TO_PX;
+                      const realH = estCardH * MM_TO_PX;
+                      const scale = Math.min(1, maxBoxW / realW, maxBoxH / realH);
+                      return (
+                        <>
+                          <div
+                            style={{
+                              width: `${realW * scale}px`,
+                              height: `${realH * scale}px`,
+                            }}
+                            className="relative flex items-center justify-center pointer-events-none transition-transform duration-200 group-hover:scale-[1.03]"
+                          >
+                            <div
+                              style={{
+                                width: `${cardWidthMm}mm`,
+                                height: cfg.cardHeightMm > 0 ? `${cfg.cardHeightMm}mm` : undefined,
+                                transform: `scale(${scale})`,
+                                transformOrigin: "top left",
+                                position: "absolute",
+                                top: 0,
+                                left: 0,
+                              }}
+                              className="shadow-sm"
+                            >
+                              <CouponCardRenderer
+                                template={item.parsedCoupon}
+                                coupon={sampleCoupon}
+                                shopName={shopName}
+                                fixedHeightMm={cfg.cardHeightMm > 0 ? cfg.cardHeightMm : undefined}
+                              />
+                            </div>
+                          </div>
+                          <span className="absolute bottom-2 right-2.5 rounded bg-white/90 border border-slate-200 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-slate-600 shadow-2xs">
+                            {cardWidthMm.toFixed(0)} × {cfg.cardHeightMm > 0 ? `${cfg.cardHeightMm} mm` : "อัตโนมัติ"}
+                          </span>
+                        </>
+                      );
+                    }
+                    return null;
+                  })()}
                 </div>
 
                 {/* Card Footer & Actions */}
@@ -592,7 +676,7 @@ export default function ShopStudioPage() {
         <Suspense fallback={null}>
           <CouponCardDesignerModal
             open={couponModal.open}
-            couponsToPrint={coupons.length > 0 ? coupons.slice(0, 12) : [SAMPLE_COUPON]}
+            couponsToPrint={coupons.length > 0 ? coupons : [SAMPLE_COUPON]}
             initialTemplateId={couponModal.templateId}
             startAsNew={couponModal.startAsNew}
             shopName={shopName}

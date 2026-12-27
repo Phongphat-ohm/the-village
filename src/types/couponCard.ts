@@ -31,6 +31,8 @@ export interface BaseBlockStyle {
   borderRadius: number;
 }
 
+export type TextWidthMode = "full" | "auto" | "custom";
+
 export interface TextCardBlock extends BaseBlockStyle {
   id: string;
   kind: "text";
@@ -39,6 +41,11 @@ export interface TextCardBlock extends BaseBlockStyle {
   fontWeight: "normal" | "bold";
   fontFamily?: string;
   color: string;
+  lineHeight?: number;
+  letterSpacing?: number;
+  maxLines?: number;
+  widthMode?: TextWidthMode;
+  widthPct?: number;
 }
 
 export interface BadgeCardBlock extends BaseBlockStyle {
@@ -48,6 +55,11 @@ export interface BadgeCardBlock extends BaseBlockStyle {
   fontSize: number;
   fontFamily?: string;
   color: string;
+  lineHeight?: number;
+  letterSpacing?: number;
+  maxLines?: number;
+  widthMode?: TextWidthMode;
+  widthPct?: number;
 }
 
 export interface ImageCardBlock extends BaseBlockStyle {

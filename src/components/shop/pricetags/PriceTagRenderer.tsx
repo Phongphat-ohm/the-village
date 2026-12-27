@@ -220,23 +220,77 @@ export function PriceTagRenderer({
       );
     } else if (blk.kind === "text") {
       const resolved = resolvePriceTagTemplateText(blk.text, product, shopName);
+      const textWidthCss =
+        blk.widthMode === "auto"
+          ? "fit-content"
+          : blk.widthMode === "custom"
+            ? `${Math.max(20, Math.min(100, blk.widthPct ?? 100))}%`
+            : "100%";
+      const clampStyle: CSSProperties =
+        blk.maxLines && blk.maxLines > 0
+          ? {
+              display: "-webkit-box",
+              WebkitLineClamp: blk.maxLines,
+              WebkitBoxOrient: "vertical",
+              overflow: "hidden",
+            }
+          : {};
+      const justify =
+        blk.align === "center" ? "center" : blk.align === "right" ? "flex-end" : "flex-start";
       bodyNode = (
         <div
           style={{
-            ...blockWrapperStyle(blk),
-            fontSize: `${blk.fontSize}px`,
-            fontWeight: blk.fontWeight,
-            fontFamily: blk.fontFamily || undefined,
-            color: blk.color || "#0f172a",
-            whiteSpace: "pre-line",
-            lineHeight: 1.25,
+            marginTop: `${blk.margin.top}px`,
+            marginRight: `${blk.margin.right}px`,
+            marginBottom: `${blk.margin.bottom}px`,
+            marginLeft: `${blk.margin.left}px`,
+            display: "flex",
+            justifyContent: justify,
+            width: "100%",
           }}
         >
-          <div className="w-full">{resolved}</div>
+          <div
+            style={{
+              ...blockWrapperStyle(blk),
+              marginTop: 0,
+              marginRight: 0,
+              marginBottom: 0,
+              marginLeft: 0,
+              width: textWidthCss,
+              maxWidth: "100%",
+              fontSize: `${blk.fontSize}px`,
+              fontWeight: blk.fontWeight,
+              fontFamily: blk.fontFamily || undefined,
+              color: blk.color || "#0f172a",
+              whiteSpace: "pre-line",
+              lineHeight: blk.lineHeight ?? 1.25,
+              letterSpacing: blk.letterSpacing ? `${blk.letterSpacing}px` : undefined,
+              boxSizing: "border-box",
+            }}
+          >
+            <div className="w-full" style={clampStyle}>
+              {resolved}
+            </div>
+          </div>
         </div>
       );
     } else if (blk.kind === "badge") {
       const resolved = resolvePriceTagTemplateText(blk.text, product, shopName);
+      const badgeWidthCss =
+        blk.widthMode === "full"
+          ? "100%"
+          : blk.widthMode === "custom"
+            ? `${Math.max(20, Math.min(100, blk.widthPct ?? 100))}%`
+            : undefined;
+      const clampStyle: CSSProperties =
+        blk.maxLines && blk.maxLines > 0
+          ? {
+              display: "-webkit-box",
+              WebkitLineClamp: blk.maxLines,
+              WebkitBoxOrient: "vertical",
+              overflow: "hidden",
+            }
+          : {};
       bodyNode = (
         <div
           style={{
@@ -251,6 +305,11 @@ export function PriceTagRenderer({
         >
           <span
             style={{
+              width: badgeWidthCss,
+              textAlign: blk.align,
+              lineHeight: blk.lineHeight ?? 1.2,
+              letterSpacing: blk.letterSpacing ? `${blk.letterSpacing}px` : undefined,
+              ...clampStyle,
               paddingTop: `${blk.padding.top}px`,
               paddingRight: `${blk.padding.right}px`,
               paddingBottom: `${blk.padding.bottom}px`,
@@ -265,7 +324,6 @@ export function PriceTagRenderer({
               fontSize: `${blk.fontSize}px`,
               fontFamily: blk.fontFamily || undefined,
               fontWeight: 800,
-              lineHeight: 1.15,
             }}
           >
             {resolved}
