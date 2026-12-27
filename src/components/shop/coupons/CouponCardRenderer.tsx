@@ -227,6 +227,7 @@ export function CouponCardRenderer({
             ...blockWrapperStyle(blk),
             fontSize: `${blk.fontSize}px`,
             fontWeight: blk.fontWeight,
+            fontFamily: blk.fontFamily || undefined,
             color: blk.color || "#0f172a",
             whiteSpace: "pre-line",
             lineHeight: 1.35,
@@ -263,6 +264,7 @@ export function CouponCardRenderer({
                   : undefined,
               borderRadius: `${blk.borderRadius}px`,
               fontSize: `${blk.fontSize}px`,
+              fontFamily: blk.fontFamily || undefined,
               fontWeight: 800,
               lineHeight: 1.2,
             }}
@@ -345,6 +347,7 @@ export function CouponCardRenderer({
     <div
       style={{
         backgroundColor: container.backgroundColor || "#ffffff",
+        fontFamily: container.fontFamily || undefined,
         border:
           container.borderStyle !== "none" && container.borderWidth > 0
             ? `${container.borderWidth}px ${container.borderStyle} ${container.borderColor || "#cbd5e1"}`

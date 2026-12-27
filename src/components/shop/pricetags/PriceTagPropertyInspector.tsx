@@ -19,6 +19,7 @@ import {
   type LeafCardBlock,
 } from "../../../types/couponCard";
 import { FlexBoxInspectorSection } from "../designer/FlexBoxInspectorSection";
+import type { DesignerFontOption } from "../../../lib/designerFonts";
 import {
   computePriceTagGridMetrics,
   createNewPriceTagLeafBlock,
@@ -115,10 +116,12 @@ function AlignPicker({ value, onChange }: { value: BlockAlign; onChange: (a: Blo
 
 export function PriceTagBlockInspector({
   block,
+  fonts = [],
   onChange,
   onSelectChildBlock,
 }: {
   block: CardBlock | null;
+  fonts?: DesignerFontOption[];
   onChange: (updated: CardBlock) => void;
   onSelectChildBlock?: (id: string) => void;
 }) {
@@ -212,6 +215,26 @@ export function PriceTagBlockInspector({
               />
             </div>
           </div>
+
+          {fonts.length > 0 && (
+            <div>
+              <label className="text-xs font-bold text-slate-700">ฟอนต์เฉพาะบล็อกนี้</label>
+              <select
+                value={block.fontFamily ?? ""}
+                onChange={(e) =>
+                  onChange({ ...block, fontFamily: e.target.value || undefined })
+                }
+                className="mt-1.5 h-10 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm"
+              >
+                <option value="">ใช้ฟอนต์หลักของป้าย (ค่าเริ่มต้น)</option>
+                {fonts.map((f) => (
+                  <option key={f.id} value={f.family}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {block.kind === "text" && (
             <div>

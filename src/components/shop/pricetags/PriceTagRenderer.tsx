@@ -225,6 +225,7 @@ export function PriceTagRenderer({
             ...blockWrapperStyle(blk),
             fontSize: `${blk.fontSize}px`,
             fontWeight: blk.fontWeight,
+            fontFamily: blk.fontFamily || undefined,
             color: blk.color || "#0f172a",
             whiteSpace: "pre-line",
             lineHeight: 1.25,
@@ -261,6 +262,7 @@ export function PriceTagRenderer({
                   : undefined,
               borderRadius: `${blk.borderRadius}px`,
               fontSize: `${blk.fontSize}px`,
+              fontFamily: blk.fontFamily || undefined,
               fontWeight: 800,
               lineHeight: 1.15,
             }}
@@ -343,6 +345,7 @@ export function PriceTagRenderer({
     <div
       style={{
         backgroundColor: container.backgroundColor || "#ffffff",
+        fontFamily: container.fontFamily || undefined,
         borderRadius: 0, // Strictly locked to 0px sharp rectangular corners for clean straight cutting
         height: fixedHeightMm && fixedHeightMm > 0 ? `${fixedHeightMm}mm` : undefined,
         overflow: "hidden",

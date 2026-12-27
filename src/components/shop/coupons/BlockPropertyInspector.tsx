@@ -12,6 +12,7 @@ import {
   type LeafCardBlock,
 } from "../../../types/couponCard";
 import { swal } from "../../../lib/swal";
+import type { DesignerFontOption } from "../../../lib/designerFonts";
 import { FlexBoxInspectorSection } from "../designer/FlexBoxInspectorSection";
 
 function BoxSpacingEditor({
@@ -86,10 +87,12 @@ function compressUploadedImage(file: File): Promise<string> {
 
 export function BlockInspectorPanel({
   block,
+  fonts = [],
   onChange,
   onSelectChildBlock,
 }: {
   block: CardBlock | null;
+  fonts?: DesignerFontOption[];
   onChange: (updated: CardBlock) => void;
   onSelectChildBlock?: (id: string) => void;
 }) {
@@ -180,6 +183,25 @@ export function BlockInspectorPanel({
             onChange={(e) => onChange({ ...block, text: e.target.value })}
             className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm leading-relaxed"
           />
+          {fonts.length > 0 && (
+            <div>
+              <label className="block text-xs font-bold text-slate-700">ฟอนต์เฉพาะบล็อกนี้</label>
+              <select
+                value={block.fontFamily ?? ""}
+                onChange={(e) =>
+                  onChange({ ...block, fontFamily: e.target.value || undefined })
+                }
+                className="mt-1 h-10 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-sm"
+              >
+                <option value="">ใช้ฟอนต์หลักของบัตร (ค่าเริ่มต้น)</option>
+                {fonts.map((f) => (
+                  <option key={f.id} value={f.family}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div>
             <div className="text-xs font-medium text-slate-500 mb-1.5">
               กดเพื่อแทรกข้อมูลคูปองอัตโนมัติ:

@@ -20,6 +20,7 @@ export interface PriceTagContainerStyle {
   padding: BoxSpacing;
   accentBarColor: string;
   accentBarHeight: number;
+  fontFamily?: string;
 }
 
 export interface PriceTagTemplate {
@@ -305,6 +306,7 @@ export function normalizePriceTagTemplate(raw: unknown): PriceTagTemplate {
       padding: obj.container?.padding ?? zeroBox(8),
       accentBarColor: obj.container?.accentBarColor ?? "#1d4ed8",
       accentBarHeight: typeof obj.container?.accentBarHeight === "number" ? obj.container.accentBarHeight : 4,
+      fontFamily: obj.container?.fontFamily || undefined,
     },
     blocks: Array.isArray(obj.blocks) ? obj.blocks : fallback.blocks,
   };

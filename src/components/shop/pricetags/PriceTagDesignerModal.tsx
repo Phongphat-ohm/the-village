@@ -64,6 +64,9 @@ import {
 } from "../designer/useBlockDragDrop";
 import { DragGhostOverlay } from "../designer/DragGhostOverlay";
 import { CanvasZoomBar, useCanvasWheelZoom } from "../designer/CanvasZoomBar";
+import { applyPaletteToBlocks, FontAndPalettePanel } from "../designer/FontAndPalettePanel";
+import { getAllDesignerFonts, type DesignerFontOption } from "../../../lib/designerFonts";
+import { getAllColorPalettes, type DesignerColorPalette } from "../../../lib/designerPalettes";
 import { PriceTagRenderer } from "./PriceTagRenderer";
 import { PriceTagA4Preview } from "./PriceTagA4Preview";
 import {
@@ -118,7 +121,9 @@ export function PriceTagDesignerModal({
 
   // Center & Right state
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>("pt_classic_name");
-  const [inspectorTab, setInspectorTab] = useState<"block" | "tag" | "a4">("block");
+  const [inspectorTab, setInspectorTab] = useState<"block" | "tag" | "theme" | "a4">("block");
+  const [fonts, setFonts] = useState<DesignerFontOption[]>(() => getAllDesignerFonts());
+  const [palettes, setPalettes] = useState<DesignerColorPalette[]>(() => getAllColorPalettes());
   const [previewMode, setPreviewMode] = useState<"single" | "a4">("single");
   const [previewCountMode, setPreviewCountMode] = useState<"actual" | "custom">("actual");
   const [customPreviewCount, setCustomPreviewCount] = useState(24);
@@ -1308,12 +1313,13 @@ export function PriceTagDesignerModal({
 
             {/* Right Panel: Property Inspector */}
             <aside className="w-full lg:w-[380px] shrink-0 border-l border-slate-200 bg-white flex flex-col min-h-0 overflow-hidden">
-              <div className="grid grid-cols-3 border-b border-slate-200 text-sm font-bold shrink-0">
+              <div className="grid grid-cols-4 border-b border-slate-200 text-xs font-bold shrink-0">
                 {(
                   [
-                    ["block", "บล็อกที่เลือก"],
-                    ["tag", "กรอบป้าย (0px)"],
-                    ["a4", "แผ่น A4 ชิดกัน"],
+                    ["block", "บล็อก"],
+                    ["tag", "กรอบป้าย"],
+                    ["theme", "ฟอนต์ & สี"],
+                    ["a4", "แผ่น A4"],
                   ] as const
                 ).map(([tabId, lbl]) => (
                   <button
@@ -1335,6 +1341,7 @@ export function PriceTagDesignerModal({
                 {inspectorTab === "block" && (
                   <PriceTagBlockInspector
                     block={selectedBlock}
+                    fonts={fonts}
                     onChange={(updated) => {
                       if (selectedBlock) updateBlockById(selectedBlock.id, updated);
                     }}
@@ -1348,6 +1355,32 @@ export function PriceTagDesignerModal({
                   <PriceTagContainerInspector
                     container={template.container}
                     onChange={(container) => setTemplate((p) => ({ ...p, container }))}
+                  />
+                )}
+                {inspectorTab === "theme" && (
+                  <FontAndPalettePanel
+                    fonts={fonts}
+                    onFontsChange={setFonts}
+                    palettes={palettes}
+                    onPalettesChange={setPalettes}
+                    activeFontFamily={template.container.fontFamily ?? ""}
+                    onChangeContainerFont={(fontFamily) =>
+                      setTemplate((p) => ({
+                        ...p,
+                        container: { ...p.container, fontFamily },
+                      }))
+                    }
+                    onApplyPalette={(colors) => {
+                      setTemplate((p) => ({
+                        container: {
+                          ...p.container,
+                          backgroundColor: colors.surface,
+                          accentBarColor: colors.primary,
+                        },
+                        blocks: applyPaletteToBlocks(p.blocks, colors),
+                      }));
+                      setPrintCfg((c) => ({ ...c, cutLineColor: colors.border }));
+                    }}
                   />
                 )}
                 {inspectorTab === "a4" && (

@@ -51,6 +51,9 @@ import {
 } from "../designer/useBlockDragDrop";
 import { DragGhostOverlay } from "../designer/DragGhostOverlay";
 import { CanvasZoomBar, useCanvasWheelZoom } from "../designer/CanvasZoomBar";
+import { applyPaletteToBlocks, FontAndPalettePanel } from "../designer/FontAndPalettePanel";
+import { getAllDesignerFonts, type DesignerFontOption } from "../../../lib/designerFonts";
+import { getAllColorPalettes, type DesignerColorPalette } from "../../../lib/designerPalettes";
 import { CouponCardRenderer } from "./CouponCardRenderer";
 import {
   A4SheetInspector,
@@ -93,7 +96,9 @@ export function CouponCardDesignerModal({
   );
 
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>("std_badge");
-  const [inspectorTab, setInspectorTab] = useState<"block" | "card" | "a4">("block");
+  const [inspectorTab, setInspectorTab] = useState<"block" | "card" | "theme" | "a4">("block");
+  const [fonts, setFonts] = useState<DesignerFontOption[]>(() => getAllDesignerFonts());
+  const [palettes, setPalettes] = useState<DesignerColorPalette[]>(() => getAllColorPalettes());
   const [previewMode, setPreviewMode] = useState<"single" | "a4">("single");
   const [previewCouponIdx, setPreviewCouponIdx] = useState(0);
   const [a4PageIdx, setA4PageIdx] = useState(0);
@@ -1015,12 +1020,13 @@ export function CouponCardDesignerModal({
 
             {/* Right Column: Large, Clear Property Inspector */}
             <aside className="w-full lg:w-[380px] shrink-0 border-l border-slate-200 bg-white flex flex-col min-h-0 overflow-hidden">
-              <div className="grid grid-cols-3 border-b border-slate-200 text-sm font-bold shrink-0">
+              <div className="grid grid-cols-4 border-b border-slate-200 text-xs font-bold shrink-0">
                 {(
                   [
-                    ["block", "บล็อกที่เลือก"],
+                    ["block", "บล็อก"],
                     ["card", "กรอบบัตร"],
-                    ["a4", "ตั้งค่าแผ่น A4"],
+                    ["theme", "ฟอนต์ & สี"],
+                    ["a4", "แผ่น A4"],
                   ] as const
                 ).map(([tabId, lbl]) => (
                   <button
@@ -1042,6 +1048,7 @@ export function CouponCardDesignerModal({
                 {inspectorTab === "block" && (
                   <BlockInspectorPanel
                     block={selectedBlock}
+                    fonts={fonts}
                     onChange={(updated) => {
                       if (selectedBlock) updateBlockById(selectedBlock.id, updated);
                     }}
@@ -1055,6 +1062,32 @@ export function CouponCardDesignerModal({
                   <CardContainerInspector
                     container={template.container}
                     onChange={(container) => setTemplate((p) => ({ ...p, container }))}
+                  />
+                )}
+                {inspectorTab === "theme" && (
+                  <FontAndPalettePanel
+                    fonts={fonts}
+                    onFontsChange={setFonts}
+                    palettes={palettes}
+                    onPalettesChange={setPalettes}
+                    activeFontFamily={template.container.fontFamily ?? ""}
+                    onChangeContainerFont={(fontFamily) =>
+                      setTemplate((p) => ({
+                        ...p,
+                        container: { ...p.container, fontFamily },
+                      }))
+                    }
+                    onApplyPalette={(colors) => {
+                      setTemplate((p) => ({
+                        container: {
+                          ...p.container,
+                          backgroundColor: colors.surface,
+                          accentBarColor: colors.primary,
+                          borderColor: colors.border,
+                        },
+                        blocks: applyPaletteToBlocks(p.blocks, colors),
+                      }));
+                    }}
                   />
                 )}
                 {inspectorTab === "a4" && (

@@ -37,6 +37,7 @@ export interface TextCardBlock extends BaseBlockStyle {
   text: string;
   fontSize: number;
   fontWeight: "normal" | "bold";
+  fontFamily?: string;
   color: string;
 }
 
@@ -45,6 +46,7 @@ export interface BadgeCardBlock extends BaseBlockStyle {
   kind: "badge";
   text: string;
   fontSize: number;
+  fontFamily?: string;
   color: string;
 }
 
@@ -140,6 +142,7 @@ export interface CardContainerStyle {
   padding: BoxSpacing;
   accentBarColor: string;
   accentBarHeight: number;
+  fontFamily?: string;
 }
 
 export interface CouponCardTemplate {
