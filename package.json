@@ -20,6 +20,7 @@
     "@fontsource/ibm-plex-sans-thai": "^5.3.1",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
+    "html-to-image": "^2.3.30",
     "html5-qrcode": "^2.3.9",
     "lucide-react": "^0.511.0",
     "pdfmake": "^0.3.16",

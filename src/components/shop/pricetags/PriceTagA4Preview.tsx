@@ -14,6 +14,7 @@ interface PriceTagA4PreviewProps {
   shopName: string;
   allProducts: ShopProductDto[];
   zoom: number;
+  printMode?: boolean;
   selectedBlockId?: string | null;
   onSelectBlock?: (id: string) => void;
   isDragging?: boolean;
@@ -34,6 +35,7 @@ export function PriceTagA4Preview({
   shopName,
   allProducts,
   zoom,
+  printMode = false,
   selectedBlockId,
   onSelectBlock,
   isDragging = false,
@@ -83,6 +85,7 @@ export function PriceTagA4Preview({
 
           {/* Strictly fixed A4 sheet in exact CSS mm — cannot expand past A4 */}
           <div
+            data-pdf-sheet="true"
             style={{
               width: `${metrics.pageW}mm`,
               height: `${metrics.pageH}mm`,
@@ -90,7 +93,11 @@ export function PriceTagA4Preview({
               boxSizing: "border-box",
               overflow: "hidden",
             }}
-            className="bg-white shadow-xl border border-slate-300 shrink-0"
+            className={
+              printMode
+                ? "bg-white shrink-0"
+                : "bg-white shadow-xl border border-slate-300 shrink-0"
+            }
           >
             <div
               style={{

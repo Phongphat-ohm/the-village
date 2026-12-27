@@ -17,6 +17,9 @@ importers:
       '@tauri-apps/plugin-dialog':
         specifier: ^2.9.0
         version: 2.9.0
+      html-to-image:
+        specifier: ^2.3.30
+        version: 2.3.30
       html5-qrcode:
         specifier: ^2.3.9
         version: 2.3.9
@@ -970,6 +973,9 @@ packages:
 
   graceful-fs@4.2.12:
     resolution: {integrity: sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==}
+
+  html-to-image@2.3.30:
+    resolution: {integrity: sha512-WovTuAuFPLbhUkxW8AYiiISJP5Rq/BvHfEvKVjQ3zVLSkB99W4sFUL4IvbpR8pSeMBKWr55ui0607tstKjQZ0w==}
 
   html5-qrcode@2.3.9:
     resolution: {integrity: sha512-ZzaXRSeaFpdjzaqMpGPEsBLe3eQx+1hpjyFQMhzLcQ/vgdZ1TqAxrtr9tftcRTeAmi7ajfIR1gqups+NN0Kf9w==}
@@ -2100,6 +2106,8 @@ snapshots:
   get-caller-file@2.0.5: {}
 
   graceful-fs@4.2.12: {}
+
+  html-to-image@2.3.30: {}
 
   html5-qrcode@2.3.9: {}
 

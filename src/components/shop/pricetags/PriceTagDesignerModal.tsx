@@ -52,7 +52,7 @@ import {
 } from "../../../types/priceTag";
 import { shopApi } from "../../../lib/shopApi";
 import { formatBaht } from "../../../lib/pdfShopReceipt";
-import { generatePriceTagSheetPdfBytes } from "../../../lib/pdfPriceTagSheet";
+import { renderReactSheetsToA4PdfBytes } from "../../../lib/pdfDomSnapshot";
 import { swal } from "../../../lib/swal";
 import { PdfDocumentModal } from "../../certificates/PdfDocumentModal";
 import {
@@ -1394,7 +1394,17 @@ export function PriceTagDesignerModal({
         subtitle={`${shopName} • แม่แบบ: ${templateName}`}
         filename="shop_price_tags_a4.pdf"
         generateBytes={() =>
-          generatePriceTagSheetPdfBytes(productsForPdf, template, effectivePrintCfg, shopName)
+          renderReactSheetsToA4PdfBytes(
+            <PriceTagA4Preview
+              template={template}
+              config={effectivePrintCfg}
+              shopName={shopName}
+              allProducts={productsForPdf}
+              zoom={100}
+              printMode
+            />,
+            effectivePrintCfg.orientation
+          )
         }
         onClose={() => setPdfOpen(false)}
       />
