@@ -26,6 +26,7 @@ import type {
   ShopSettings,
 } from "../types/shop";
 import { shopApi } from "../lib/shopApi";
+import { getShopCache } from "../lib/shopCache";
 import { buildThermalReceiptText, formatBaht } from "../lib/pdfShopReceipt";
 import { swal } from "../lib/swal";
 import { Autocomplete, type AutocompleteOption } from "../components/Autocomplete";
@@ -65,10 +66,18 @@ function playBeep(ok: boolean) {
 }
 
 export default function ShopPosPage() {
-  const [products, setProducts] = useState<ShopProductDto[]>([]);
-  const [categories, setCategories] = useState<ShopCategoryDto[]>([]);
-  const [members, setMembers] = useState<ShopMemberDto[]>([]);
-  const [settings, setSettings] = useState<ShopSettings | null>(null);
+  const [products, setProducts] = useState<ShopProductDto[]>(
+    () => getShopCache<ShopProductDto[]>("products_active") ?? []
+  );
+  const [categories, setCategories] = useState<ShopCategoryDto[]>(
+    () => (getShopCache<ShopCategoryDto[]>("categories") ?? []).filter((x) => x.is_active)
+  );
+  const [members, setMembers] = useState<ShopMemberDto[]>(
+    () => (getShopCache<ShopMemberDto[]>("members") ?? []).filter((x) => x.status === "active")
+  );
+  const [settings, setSettings] = useState<ShopSettings | null>(
+    () => getShopCache<ShopSettings>("settings")
+  );
 
   const [fullscreen, setFullscreen] = useState(false);
   const [scanMode, setScanMode] = useState<ScanMode>("product");

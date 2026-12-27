@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import {
   Barcode,
   CheckSquare,
@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { ShopCouponBatchDto, ShopCouponDto, ShopSettings } from "../types/shop";
 import { shopApi } from "../lib/shopApi";
+import { getShopCache } from "../lib/shopCache";
 import { encodeCode128B } from "../lib/barcodeCode128";
 import { formatBaht } from "../lib/pdfShopReceipt";
 import { formatThaiDate } from "../lib/format";
@@ -21,7 +22,12 @@ import { Modal } from "../components/Modal";
 import { ThaiDateInput } from "../components/ThaiDateInput";
 import { ShopModalFooter } from "../components/shop/ShopModalFooter";
 import { CouponBatchModal } from "../components/shop/coupons/CouponBatchModal";
-import { QuickPrintCouponModal } from "../components/shop/coupons/QuickPrintCouponModal";
+
+const QuickPrintCouponModal = lazy(() =>
+  import("../components/shop/coupons/QuickPrintCouponModal").then((m) => ({
+    default: m.QuickPrintCouponModal,
+  }))
+);
 
 function MiniBarcodePreview({ code }: { code: string }) {
   const encoded = useMemo(() => encodeCode128B(code), [code]);
@@ -40,12 +46,20 @@ function MiniBarcodePreview({ code }: { code: string }) {
 
 export default function ShopCouponsPage() {
   const [subTab, setSubTab] = useState<"coupons" | "batches">("coupons");
-  const [coupons, setCoupons] = useState<ShopCouponDto[]>([]);
-  const [batches, setBatches] = useState<ShopCouponBatchDto[]>([]);
-  const [settings, setSettings] = useState<ShopSettings | null>(null);
+  const [coupons, setCoupons] = useState<ShopCouponDto[]>(
+    () => getShopCache<ShopCouponDto[]>("coupons") ?? []
+  );
+  const [batches, setBatches] = useState<ShopCouponBatchDto[]>(
+    () => getShopCache<ShopCouponBatchDto[]>("coupon_batches") ?? []
+  );
+  const [settings, setSettings] = useState<ShopSettings | null>(
+    () => getShopCache<ShopSettings>("settings")
+  );
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [batchFilter, setBatchFilter] = useState<string>("all");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(
+    () => getShopCache<ShopCouponDto[]>("coupons") === null
+  );
   const [saving, setSaving] = useState(false);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -68,7 +82,7 @@ export default function ShopCouponsPage() {
   });
 
   const load = useCallback(async () => {
-    setLoading(true);
+    if (getShopCache<ShopCouponDto[]>("coupons") === null) setLoading(true);
     try {
       const [c, b, s] = await Promise.all([
         shopApi.listCoupons(),
@@ -623,12 +637,16 @@ export default function ShopCouponsPage() {
         }}
       />
 
-      <QuickPrintCouponModal
-        open={!!designerCoupons}
-        couponsToPrint={designerCoupons ?? []}
-        shopName={settings?.shop_name ?? "ร้านค้ากองทุนหมู่บ้าน"}
-        onClose={() => setDesignerCoupons(null)}
-      />
+      {!!designerCoupons && (
+        <Suspense fallback={null}>
+          <QuickPrintCouponModal
+            open={!!designerCoupons}
+            couponsToPrint={designerCoupons}
+            shopName={settings?.shop_name ?? "ร้านค้ากองทุนหมู่บ้าน"}
+            onClose={() => setDesignerCoupons(null)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -210,8 +210,53 @@ pub fn list_shop_sales(
         })?
         .collect::<Result<Vec<_>, _>>()?;
 
-    for s in &mut sales {
-        s.items = load_sale_items(&conn, s.id)?;
+    if !sales.is_empty() {
+        let placeholders: String = (0..sales.len()).map(|_| "?").collect::<Vec<_>>().join(",");
+        let items_sql = format!(
+            "SELECT sale_id, id, product_id, product_sku_snapshot, product_name_snapshot,
+                    sale_mode_snapshot, unit_name_snapshot, qty, unit_price, unit_cost_snapshot,
+                    discount_type, discount_value, discount_amount, line_total, returned_qty
+             FROM shop_sale_items
+             WHERE sale_id IN ({placeholders})
+             ORDER BY sale_id ASC, id ASC"
+        );
+        let mut item_stmt = conn.prepare(&items_sql)?;
+        let sale_ids: Vec<&dyn rusqlite::ToSql> = sales
+            .iter()
+            .map(|s| &s.id as &dyn rusqlite::ToSql)
+            .collect();
+        let mut items_map: std::collections::HashMap<i64, Vec<ShopSaleItemDto>> =
+            std::collections::HashMap::with_capacity(sales.len());
+        let rows = item_stmt.query_map(sale_ids.as_slice(), |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                ShopSaleItemDto {
+                    id: r.get(1)?,
+                    product_id: r.get(2)?,
+                    product_sku_snapshot: r.get(3)?,
+                    product_name_snapshot: r.get(4)?,
+                    sale_mode_snapshot: r.get(5)?,
+                    unit_name_snapshot: r.get(6)?,
+                    qty: r.get(7)?,
+                    unit_price: r.get(8)?,
+                    unit_cost_snapshot: r.get(9)?,
+                    discount_type: r.get(10)?,
+                    discount_value: r.get(11)?,
+                    discount_amount: r.get(12)?,
+                    line_total: r.get(13)?,
+                    returned_qty: r.get(14)?,
+                },
+            ))
+        })?;
+        for row in rows {
+            let (sid, item) = row?;
+            items_map.entry(sid).or_default().push(item);
+        }
+        for s in &mut sales {
+            if let Some(list) = items_map.remove(&s.id) {
+                s.items = list;
+            }
+        }
     }
     Ok(sales)
 }

@@ -177,9 +177,14 @@ pub fn list_shop_categories(state: State<'_, AppState>) -> AppResult<Vec<ShopCat
     let _user = require_any_permission(&state, &conn, &["shop.products.view", "shop.pos"])?;
     let mut stmt = conn.prepare(
         "SELECT c.id, c.uuid, c.code, c.name, c.description, c.is_active,
-                (SELECT COUNT(*) FROM shop_products p WHERE p.category_id = c.id),
+                COALESCE(pc.cnt, 0),
                 c.updated_at
          FROM shop_categories c
+         LEFT JOIN (
+             SELECT category_id, COUNT(*) AS cnt
+             FROM shop_products
+             GROUP BY category_id
+         ) pc ON pc.category_id = c.id
          ORDER BY c.code ASC",
     )?;
     let rows = stmt

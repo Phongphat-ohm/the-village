@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Coins, CreditCard, Edit3, FileSpreadsheet, FileText, Home, Phone, Plus, Printer, UserCheck, UserPlus, Users } from "lucide-react";
 import type { ShopMemberDto, ShopResidentCandidateDto, ShopSettings, ShopShareTxDto } from "../types/shop";
 import { shopApi } from "../lib/shopApi";
+import { getShopCache } from "../lib/shopCache";
 import { formatBaht } from "../lib/pdfShopReceipt";
 import { exportShopMembersExcel, exportShopShareTxExcel } from "../lib/exportShopExcel";
 import {
@@ -19,11 +20,22 @@ import { ShopModalFooter } from "../components/shop/ShopModalFooter";
 
 export default function ShopMembersPage() {
   const [subTab, setSubTab] = useState<"members" | "shares">("members");
-  const [members, setMembers] = useState<ShopMemberDto[]>([]);
-  const [shareTxs, setShareTxs] = useState<ShopShareTxDto[]>([]);
+  const [members, setMembers] = useState<ShopMemberDto[]>(
+    () => getShopCache<ShopMemberDto[]>("members") ?? []
+  );
+  const [shareTxs, setShareTxs] = useState<ShopShareTxDto[]>(
+    () => getShopCache<ShopShareTxDto[]>("share_txs") ?? []
+  );
+  const [shareTxsLoaded, setShareTxsLoaded] = useState(
+    () => getShopCache<ShopShareTxDto[]>("share_txs") !== null
+  );
   const [candidates, setCandidates] = useState<ShopResidentCandidateDto[]>([]);
-  const [settings, setSettings] = useState<ShopSettings | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [settings, setSettings] = useState<ShopSettings | null>(
+    () => getShopCache<ShopSettings>("settings")
+  );
+  const [loading, setLoading] = useState(
+    () => getShopCache<ShopMemberDto[]>("members") === null
+  );
   const [saving, setSaving] = useState(false);
 
   const [pdfPreview, setPdfPreview] = useState<{
@@ -64,15 +76,13 @@ export default function ShopMembersPage() {
   });
 
   const load = useCallback(async () => {
-    setLoading(true);
+    if (getShopCache<ShopMemberDto[]>("members") === null) setLoading(true);
     try {
-      const [m, txs, s] = await Promise.all([
+      const [m, s] = await Promise.all([
         shopApi.listMembers(),
-        shopApi.listShareTransactions(),
         shopApi.getSettings(),
       ]);
       setMembers(m);
-      setShareTxs(txs);
       setSettings(s);
     } catch (e) {
       swal.alertError("เกิดข้อผิดพลาด", String(e));
@@ -81,9 +91,25 @@ export default function ShopMembersPage() {
     }
   }, []);
 
+  const loadShareTxs = useCallback(async () => {
+    try {
+      const txs = await shopApi.listShareTransactions();
+      setShareTxs(txs);
+      setShareTxsLoaded(true);
+    } catch (e) {
+      swal.alertError("เกิดข้อผิดพลาด", String(e));
+    }
+  }, []);
+
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (subTab === "shares" && !shareTxsLoaded) {
+      loadShareTxs();
+    }
+  }, [subTab, shareTxsLoaded, loadShareTxs]);
 
   const loadCandidates = useCallback(async (includeMemberId?: number | null) => {
     try {
@@ -222,7 +248,9 @@ export default function ShopMembersPage() {
       });
       swal.toastSuccess("บันทึกรายการหุ้นเรียบร้อยแล้ว");
       setShareModal(null);
+      setShareTxsLoaded(false);
       await load();
+      if (subTab === "shares") await loadShareTxs();
       openShareReceiptPdf(createdTx);
     } catch (e) {
       swal.alertError("เกิดข้อผิดพลาด", String(e));

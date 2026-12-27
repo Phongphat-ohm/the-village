@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import {
   Edit3,
   Palette,
@@ -15,6 +15,7 @@ import type {
   ShopCategoryDto,
   ShopCouponDto,
   ShopProductDto,
+  ShopSettings,
 } from "../types/shop";
 import {
   DEFAULT_A4_PRINT_CONFIG,
@@ -30,13 +31,23 @@ import {
   type PriceTagTemplate,
 } from "../types/priceTag";
 import { shopApi } from "../lib/shopApi";
+import { getShopCache } from "../lib/shopCache";
 import { formatThaiDate } from "../lib/format";
 import { getAllDesignerFonts } from "../lib/designerFonts";
 import { swal } from "../lib/swal";
 import { PriceTagRenderer } from "../components/shop/pricetags/PriceTagRenderer";
-import { PriceTagDesignerModal } from "../components/shop/pricetags/PriceTagDesignerModal";
 import { CouponCardRenderer } from "../components/shop/coupons/CouponCardRenderer";
-import { CouponCardDesignerModal } from "../components/shop/coupons/CouponCardDesignerModal";
+
+const PriceTagDesignerModal = lazy(() =>
+  import("../components/shop/pricetags/PriceTagDesignerModal").then((m) => ({
+    default: m.PriceTagDesignerModal,
+  }))
+);
+const CouponCardDesignerModal = lazy(() =>
+  import("../components/shop/coupons/CouponCardDesignerModal").then((m) => ({
+    default: m.CouponCardDesignerModal,
+  }))
+);
 
 type TemplateKind = "price_tag" | "coupon";
 type FilterKind = "all" | TemplateKind;
@@ -70,13 +81,29 @@ const SAMPLE_COUPON: ShopCouponDto = {
 };
 
 export default function ShopStudioPage() {
-  const [priceTagTemplates, setPriceTagTemplates] = useState<ShopCardTemplateDto[]>([]);
-  const [couponTemplates, setCouponTemplates] = useState<ShopCardTemplateDto[]>([]);
-  const [products, setProducts] = useState<ShopProductDto[]>([]);
-  const [categories, setCategories] = useState<ShopCategoryDto[]>([]);
-  const [coupons, setCoupons] = useState<ShopCouponDto[]>([]);
-  const [shopName, setShopName] = useState("ร้านค้าประจำหมู่บ้าน");
-  const [loading, setLoading] = useState(true);
+  const [priceTagTemplates, setPriceTagTemplates] = useState<ShopCardTemplateDto[]>(
+    () => getShopCache<ShopCardTemplateDto[]>("price_tag_templates") ?? []
+  );
+  const [couponTemplates, setCouponTemplates] = useState<ShopCardTemplateDto[]>(
+    () => getShopCache<ShopCardTemplateDto[]>("card_templates") ?? []
+  );
+  const [products, setProducts] = useState<ShopProductDto[]>(
+    () => getShopCache<ShopProductDto[]>("products_all") ?? []
+  );
+  const [categories, setCategories] = useState<ShopCategoryDto[]>(
+    () => getShopCache<ShopCategoryDto[]>("categories") ?? []
+  );
+  const [coupons, setCoupons] = useState<ShopCouponDto[]>(
+    () => getShopCache<ShopCouponDto[]>("coupons") ?? []
+  );
+  const [shopName, setShopName] = useState(
+    () => getShopCache<ShopSettings>("settings")?.shop_name ?? "ร้านค้าประจำหมู่บ้าน"
+  );
+  const [loading, setLoading] = useState(
+    () =>
+      getShopCache<ShopCardTemplateDto[]>("price_tag_templates") === null &&
+      getShopCache<ShopCardTemplateDto[]>("card_templates") === null
+  );
 
   const [filterKind, setFilterKind] = useState<FilterKind>("all");
   const [search, setSearch] = useState("");
@@ -95,23 +122,20 @@ export default function ShopStudioPage() {
   }>({ open: false, templateId: null, startAsNew: false });
 
   const loadAll = useCallback(async () => {
-    setLoading(true);
+    const hasCache =
+      getShopCache<ShopCardTemplateDto[]>("price_tag_templates") !== null ||
+      getShopCache<ShopCardTemplateDto[]>("card_templates") !== null;
+    if (!hasCache) setLoading(true);
     try {
       // Ensure uploaded custom fonts are synced into <head> so live preview cards render them
       getAllDesignerFonts();
-      const [ptTpls, cpnTpls, prods, cats, cpns, settings] = await Promise.all([
+      const [ptTpls, cpnTpls, settings] = await Promise.all([
         shopApi.listPriceTagTemplates().catch(() => [] as ShopCardTemplateDto[]),
         shopApi.listCardTemplates().catch(() => [] as ShopCardTemplateDto[]),
-        shopApi.listProducts(true).catch(() => [] as ShopProductDto[]),
-        shopApi.listCategories().catch(() => [] as ShopCategoryDto[]),
-        shopApi.listCoupons().catch(() => [] as ShopCouponDto[]),
         shopApi.getSettings().catch(() => null),
       ]);
       setPriceTagTemplates(ptTpls);
       setCouponTemplates(cpnTpls);
-      setProducts(prods);
-      setCategories(cats);
-      setCoupons(cpns);
       if (settings?.shop_name) setShopName(settings.shop_name);
     } catch (err) {
       swal.alertError("โหลดข้อมูลไม่สำเร็จ", String(err));
@@ -123,6 +147,29 @@ export default function ShopStudioPage() {
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  // Lazy-load products & categories only when the Price Tag Designer modal is actually opened
+  useEffect(() => {
+    if (!priceTagModal.open) return;
+    if (products.length > 0 && categories.length > 0) return;
+    Promise.all([
+      shopApi.listProducts(true).catch(() => [] as ShopProductDto[]),
+      shopApi.listCategories().catch(() => [] as ShopCategoryDto[]),
+    ]).then(([prods, cats]) => {
+      setProducts(prods);
+      setCategories(cats);
+    });
+  }, [priceTagModal.open, products.length, categories.length]);
+
+  // Lazy-load coupons only when the Coupon Card Designer modal is actually opened
+  useEffect(() => {
+    if (!couponModal.open) return;
+    if (coupons.length > 0) return;
+    shopApi
+      .listCoupons()
+      .then(setCoupons)
+      .catch(() => {});
+  }, [couponModal.open, coupons.length]);
 
   const sampleProduct = useMemo(
     () => products.find((p) => p.is_active) ?? products[0] ?? createSampleProduct(),
@@ -523,31 +570,39 @@ export default function ShopStudioPage() {
       )}
 
       {/* Price Tag Studio Modal */}
-      <PriceTagDesignerModal
-        open={priceTagModal.open}
-        products={products}
-        categories={categories}
-        initialTemplateId={priceTagModal.templateId}
-        startAsNew={priceTagModal.startAsNew}
-        shopName={shopName}
-        onClose={() => {
-          setPriceTagModal({ open: false, templateId: null, startAsNew: false });
-          loadAll();
-        }}
-      />
+      {priceTagModal.open && (
+        <Suspense fallback={null}>
+          <PriceTagDesignerModal
+            open={priceTagModal.open}
+            products={products}
+            categories={categories}
+            initialTemplateId={priceTagModal.templateId}
+            startAsNew={priceTagModal.startAsNew}
+            shopName={shopName}
+            onClose={() => {
+              setPriceTagModal({ open: false, templateId: null, startAsNew: false });
+              loadAll();
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Coupon Card Studio Modal */}
-      <CouponCardDesignerModal
-        open={couponModal.open}
-        couponsToPrint={coupons.length > 0 ? coupons.slice(0, 12) : [SAMPLE_COUPON]}
-        initialTemplateId={couponModal.templateId}
-        startAsNew={couponModal.startAsNew}
-        shopName={shopName}
-        onClose={() => {
-          setCouponModal({ open: false, templateId: null, startAsNew: false });
-          loadAll();
-        }}
-      />
+      {couponModal.open && (
+        <Suspense fallback={null}>
+          <CouponCardDesignerModal
+            open={couponModal.open}
+            couponsToPrint={coupons.length > 0 ? coupons.slice(0, 12) : [SAMPLE_COUPON]}
+            initialTemplateId={couponModal.templateId}
+            startAsNew={couponModal.startAsNew}
+            shopName={shopName}
+            onClose={() => {
+              setCouponModal({ open: false, templateId: null, startAsNew: false });
+              loadAll();
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

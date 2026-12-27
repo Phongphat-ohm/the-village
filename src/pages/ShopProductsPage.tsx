@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ArrowDownUp, Droplets, Edit3, Package, Plus, Printer, Ruler, Scale, Tag, Tags } from "lucide-react";
 import type {
   ShopCategoryDto,
   ShopProductDto,
-  ShopStockAlertsSummary,
+  ShopSettings,
   ShopStockMovementDto,
 } from "../types/shop";
 import { shopApi } from "../lib/shopApi";
+import { getShopCache } from "../lib/shopCache";
 import { formatBaht } from "../lib/pdfShopReceipt";
 import {
   getUnitShortLabel,
@@ -19,19 +20,36 @@ import { swal } from "../lib/swal";
 import { DataTable } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 import { ShopModalFooter } from "../components/shop/ShopModalFooter";
-import { QuickPrintPriceTagModal } from "../components/shop/pricetags/QuickPrintPriceTagModal";
+
+const QuickPrintPriceTagModal = lazy(() =>
+  import("../components/shop/pricetags/QuickPrintPriceTagModal").then((m) => ({
+    default: m.QuickPrintPriceTagModal,
+  }))
+);
 
 type SubTab = "products" | "categories" | "alerts" | "movements";
 
 export default function ShopProductsPage() {
   const [tab, setTab] = useState<SubTab>("products");
-  const [products, setProducts] = useState<ShopProductDto[]>([]);
-  const [categories, setCategories] = useState<ShopCategoryDto[]>([]);
-  const [alerts, setAlerts] = useState<ShopStockAlertsSummary>({ out_of_stock: [], low_stock: [], stale_stock: [] });
-  const [movements, setMovements] = useState<ShopStockMovementDto[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [products, setProducts] = useState<ShopProductDto[]>(
+    () => getShopCache<ShopProductDto[]>("products_all") ?? []
+  );
+  const [categories, setCategories] = useState<ShopCategoryDto[]>(
+    () => getShopCache<ShopCategoryDto[]>("categories") ?? []
+  );
+  const [movements, setMovements] = useState<ShopStockMovementDto[]>(
+    () => getShopCache<ShopStockMovementDto[]>("movements") ?? []
+  );
+  const [movementsLoaded, setMovementsLoaded] = useState(
+    () => getShopCache<ShopStockMovementDto[]>("movements") !== null
+  );
+  const [loading, setLoading] = useState(
+    () => getShopCache<ShopProductDto[]>("products_all") === null
+  );
   const [saving, setSaving] = useState(false);
-  const [shopName, setShopName] = useState("ร้านค้าประจำหมู่บ้าน");
+  const [shopName, setShopName] = useState(
+    () => getShopCache<ShopSettings>("settings")?.shop_name ?? "ร้านค้าประจำหมู่บ้าน"
+  );
   const [priceTagOpen, setPriceTagOpen] = useState(false);
   const [priceTagInitialProduct, setPriceTagInitialProduct] = useState<ShopProductDto | null>(null);
 
@@ -65,19 +83,16 @@ export default function ShopProductsPage() {
   });
 
   const load = useCallback(async () => {
-    setLoading(true);
+    const hasCache = getShopCache<ShopProductDto[]>("products_all") !== null;
+    if (!hasCache) setLoading(true);
     try {
-      const [p, c, a, m, s] = await Promise.all([
+      const [p, c, s] = await Promise.all([
         shopApi.listProducts(true),
         shopApi.listCategories(),
-        shopApi.getStockAlerts(),
-        shopApi.listStockMovements(),
         shopApi.getSettings().catch(() => null),
       ]);
       setProducts(p);
       setCategories(c);
-      setAlerts(a);
-      setMovements(m);
       if (s?.shop_name) setShopName(s.shop_name);
     } catch (e) {
       swal.alertError("เกิดข้อผิดพลาด", String(e));
@@ -86,9 +101,38 @@ export default function ShopProductsPage() {
     }
   }, []);
 
+  const loadMovements = useCallback(async () => {
+    try {
+      const m = await shopApi.listStockMovements();
+      setMovements(m);
+      setMovementsLoaded(true);
+    } catch (e) {
+      swal.alertError("เกิดข้อผิดพลาด", String(e));
+    }
+  }, []);
+
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (tab === "movements" && !movementsLoaded) {
+      loadMovements();
+    }
+  }, [tab, movementsLoaded, loadMovements]);
+
+  const alerts = useMemo(() => {
+    const out_of_stock: ShopProductDto[] = [];
+    const low_stock: ShopProductDto[] = [];
+    const stale_stock: ShopProductDto[] = [];
+    for (const p of products) {
+      if (!p.is_active) continue;
+      if (p.alert_status === "out_of_stock") out_of_stock.push(p);
+      else if (p.alert_status === "low_stock") low_stock.push(p);
+      else if (p.alert_status === "stale_stock") stale_stock.push(p);
+    }
+    return { out_of_stock, low_stock, stale_stock };
+  }, [products]);
 
   const totalAlerts = alerts.out_of_stock.length + alerts.low_stock.length + alerts.stale_stock.length;
 
@@ -150,7 +194,9 @@ export default function ShopProductsPage() {
       });
       swal.toastSuccess("ปรับปรุงยอดสต็อกเรียบร้อยแล้ว");
       setStockModal(null);
+      setMovementsLoaded(false);
       await load();
+      if (tab === "movements") await loadMovements();
     } catch (e) {
       swal.alertError("เกิดข้อผิดพลาด", String(e));
     } finally {
@@ -512,14 +558,18 @@ export default function ShopProductsPage() {
         </div>
       </Modal>
 
-      <QuickPrintPriceTagModal
-        open={priceTagOpen}
-        products={products}
-        categories={categories}
-        initialProduct={priceTagInitialProduct}
-        shopName={shopName}
-        onClose={() => setPriceTagOpen(false)}
-      />
+      {priceTagOpen && (
+        <Suspense fallback={null}>
+          <QuickPrintPriceTagModal
+            open={priceTagOpen}
+            products={products}
+            categories={categories}
+            initialProduct={priceTagInitialProduct}
+            shopName={shopName}
+            onClose={() => setPriceTagOpen(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

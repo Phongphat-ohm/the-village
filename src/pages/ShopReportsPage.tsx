@@ -17,6 +17,7 @@ import {
 import { FileSpreadsheet, PieChart as PieIcon } from "lucide-react";
 import type { ShopReportSummary } from "../types/shop";
 import { shopApi } from "../lib/shopApi";
+import { getShopCache, setShopCache } from "../lib/shopCache";
 import { formatBaht, paymentMethodLabel } from "../lib/pdfShopReceipt";
 import { exportShopReportExcel } from "../lib/exportShopExcel";
 import { swal } from "../lib/swal";
@@ -28,11 +29,18 @@ export default function ShopReportsPage() {
   const now = new Date();
   const [startDate, setStartDate] = useState(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`);
   const [endDate, setEndDate] = useState(now.toISOString().slice(0, 10));
-  const [summary, setSummary] = useState<ShopReportSummary | null>(null);
+  const [summary, setSummary] = useState<ShopReportSummary | null>(
+    () =>
+      getShopCache<ShopReportSummary>(
+        `report_${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01_${now.toISOString().slice(0, 10)}`
+      )
+  );
 
   const load = useCallback(async () => {
     try {
-      setSummary(await shopApi.getReportSummary(startDate, endDate));
+      const data = await shopApi.getReportSummary(startDate, endDate);
+      setShopCache(`report_${startDate}_${endDate}`, data);
+      setSummary(data);
     } catch (e) {
       swal.alertError("เกิดข้อผิดพลาด", String(e));
     }

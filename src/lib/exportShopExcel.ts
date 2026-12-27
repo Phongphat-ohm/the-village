@@ -1,4 +1,4 @@
-import * as XLSX from "xlsx";
+import type * as XlsxType from "xlsx";
 import type {
   ShopDividendPeriodDto,
   ShopMemberDto,
@@ -11,7 +11,14 @@ import { todayIsoDate } from "./format";
 import { isTauriRuntime } from "./transport/runtime";
 import { swal } from "./swal";
 
-async function saveShopWorkbook(wb: XLSX.WorkBook, baseFilename: string): Promise<string | null> {
+let xlsxPromise: Promise<typeof XlsxType> | null = null;
+function loadXlsx(): Promise<typeof XlsxType> {
+  if (!xlsxPromise) xlsxPromise = import("xlsx");
+  return xlsxPromise;
+}
+
+async function saveShopWorkbook(wb: XlsxType.WorkBook, baseFilename: string): Promise<string | null> {
+  const XLSX = await loadXlsx();
   const filename = `${baseFilename}_${todayIsoDate()}.xlsx`;
   const bytes = new Uint8Array(XLSX.write(wb, { type: "array", bookType: "xlsx" }));
 
@@ -45,6 +52,7 @@ async function saveShopWorkbook(wb: XLSX.WorkBook, baseFilename: string): Promis
 }
 
 export async function exportShopMembersExcel(members: ShopMemberDto[]) {
+  const XLSX = await loadXlsx();
   const rows = members.map((m) => ({
     รหัสสมาชิก: m.member_code,
     ประเภท: m.resident_id ? "ลูกบ้านในทะเบียน" : "สมาชิกภายนอก",
@@ -68,6 +76,7 @@ export async function exportShopMembersExcel(members: ShopMemberDto[]) {
 }
 
 export async function exportShopShareTxExcel(transactions: ShopShareTxDto[]) {
+  const XLSX = await loadXlsx();
   const rows = transactions.map((t) => ({
     เลขที่เอกสาร: t.tx_no,
     วันที่: t.tx_date,
@@ -85,6 +94,7 @@ export async function exportShopShareTxExcel(transactions: ShopShareTxDto[]) {
 }
 
 export async function exportShopSalesExcel(sales: ShopSaleDto[], baseFilename = "shop_sales_report") {
+  const XLSX = await loadXlsx();
   const rows = sales.map((s) => ({
     เลขที่ใบเสร็จ: s.receipt_no,
     วันที่: s.sale_date,
@@ -111,6 +121,7 @@ export async function exportShopReportExcel(
   summary: ShopReportSummary,
   baseFilename = "shop_analytics_report"
 ) {
+  const XLSX = await loadXlsx();
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(
     wb,
@@ -153,6 +164,7 @@ export async function exportShopReportExcel(
 }
 
 export async function exportShopDividendExcel(period: ShopDividendPeriodDto) {
+  const XLSX = await loadXlsx();
   const rows = period.payouts.map((p) => ({
     รหัสสมาชิก: p.member_code_snapshot,
     ชื่อสมาชิก: p.member_name_snapshot,

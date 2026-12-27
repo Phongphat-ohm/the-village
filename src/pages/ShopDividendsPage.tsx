@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, FileSpreadsheet, FileText, Plus, WalletCards } from "lucide-react";
 import type { ShopDividendPeriodDto, ShopDividendPayoutDto, ShopSettings } from "../types/shop";
 import { shopApi } from "../lib/shopApi";
+import { getShopCache } from "../lib/shopCache";
 import { formatBaht } from "../lib/pdfShopReceipt";
 import { generateShopDividendPdfBytes } from "../lib/pdfShopDividend";
 import { exportShopDividendExcel } from "../lib/exportShopExcel";
@@ -14,10 +15,18 @@ import { ShopModalFooter } from "../components/shop/ShopModalFooter";
 import { ThaiDateInput } from "../components/ThaiDateInput";
 
 export default function ShopDividendsPage() {
-  const [periods, setPeriods] = useState<ShopDividendPeriodDto[]>([]);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [settings, setSettings] = useState<ShopSettings | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [periods, setPeriods] = useState<ShopDividendPeriodDto[]>(
+    () => getShopCache<ShopDividendPeriodDto[]>("dividend_periods") ?? []
+  );
+  const [selectedId, setSelectedId] = useState<number | null>(
+    () => getShopCache<ShopDividendPeriodDto[]>("dividend_periods")?.[0]?.id ?? null
+  );
+  const [settings, setSettings] = useState<ShopSettings | null>(
+    () => getShopCache<ShopSettings>("settings")
+  );
+  const [loading, setLoading] = useState(
+    () => getShopCache<ShopDividendPeriodDto[]>("dividend_periods") === null
+  );
   const [saving, setSaving] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [pdfOpen, setPdfOpen] = useState(false);
@@ -33,18 +42,18 @@ export default function ShopDividendsPage() {
   });
 
   const load = useCallback(async () => {
-    setLoading(true);
+    if (getShopCache<ShopDividendPeriodDto[]>("dividend_periods") === null) setLoading(true);
     try {
       const [p, s] = await Promise.all([shopApi.listDividendPeriods(), shopApi.getSettings()]);
       setPeriods(p);
       setSettings(s);
-      if (p.length > 0 && !selectedId) setSelectedId(p[0].id);
+      if (p.length > 0) setSelectedId((prev) => prev ?? p[0].id);
     } catch (e) {
       swal.alertError("เกิดข้อผิดพลาด", String(e));
     } finally {
       setLoading(false);
     }
-  }, [selectedId]);
+  }, []);
 
   useEffect(() => {
     load();

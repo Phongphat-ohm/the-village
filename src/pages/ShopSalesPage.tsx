@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { FileSpreadsheet, Printer, ReceiptText, RotateCcw, Undo2 } from "lucide-react";
 import type { ShopCreditPaymentDto, ShopSaleDto, ShopSaleReturnDto, ShopSettings } from "../types/shop";
 import { shopApi } from "../lib/shopApi";
+import { getShopCache } from "../lib/shopCache";
 import { formatBaht, paymentMethodLabel } from "../lib/pdfShopReceipt";
 import { exportShopSalesExcel } from "../lib/exportShopExcel";
 import { formatThaiDate } from "../lib/format";
@@ -15,11 +16,27 @@ type SubTab = "sales" | "returns" | "credits";
 
 export default function ShopSalesPage() {
   const [tab, setTab] = useState<SubTab>("sales");
-  const [sales, setSales] = useState<ShopSaleDto[]>([]);
-  const [returns, setReturns] = useState<ShopSaleReturnDto[]>([]);
-  const [credits, setCredits] = useState<ShopCreditPaymentDto[]>([]);
-  const [settings, setSettings] = useState<ShopSettings | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [sales, setSales] = useState<ShopSaleDto[]>(
+    () => getShopCache<ShopSaleDto[]>("sales") ?? []
+  );
+  const [returns, setReturns] = useState<ShopSaleReturnDto[]>(
+    () => getShopCache<ShopSaleReturnDto[]>("sale_returns") ?? []
+  );
+  const [credits, setCredits] = useState<ShopCreditPaymentDto[]>(
+    () => getShopCache<ShopCreditPaymentDto[]>("credit_payments") ?? []
+  );
+  const [returnsLoaded, setReturnsLoaded] = useState(
+    () => getShopCache<ShopSaleReturnDto[]>("sale_returns") !== null
+  );
+  const [creditsLoaded, setCreditsLoaded] = useState(
+    () => getShopCache<ShopCreditPaymentDto[]>("credit_payments") !== null
+  );
+  const [settings, setSettings] = useState<ShopSettings | null>(
+    () => getShopCache<ShopSettings>("settings")
+  );
+  const [loading, setLoading] = useState(
+    () => getShopCache<ShopSaleDto[]>("sales") === null
+  );
   const [saving, setSaving] = useState(false);
 
   const [receiptSale, setReceiptSale] = useState<ShopSaleDto | null>(null);
@@ -29,17 +46,13 @@ export default function ShopSalesPage() {
   const [returnQtyMap, setReturnQtyMap] = useState<Record<number, string>>({});
 
   const load = useCallback(async () => {
-    setLoading(true);
+    if (getShopCache<ShopSaleDto[]>("sales") === null) setLoading(true);
     try {
-      const [s, r, c, st] = await Promise.all([
+      const [s, st] = await Promise.all([
         shopApi.listSales(),
-        shopApi.listSaleReturns(),
-        shopApi.listCreditPayments(),
         shopApi.getSettings(),
       ]);
       setSales(s);
-      setReturns(r);
-      setCredits(c);
       setSettings(st);
     } catch (e) {
       swal.alertError("เกิดข้อผิดพลาด", String(e));
@@ -51,6 +64,20 @@ export default function ShopSalesPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (tab === "returns" && !returnsLoaded) {
+      shopApi.listSaleReturns().then((r) => {
+        setReturns(r);
+        setReturnsLoaded(true);
+      }).catch(() => {});
+    } else if (tab === "credits" && !creditsLoaded) {
+      shopApi.listCreditPayments().then((c) => {
+        setCredits(c);
+        setCreditsLoaded(true);
+      }).catch(() => {});
+    }
+  }, [tab, returnsLoaded, creditsLoaded]);
 
   const handleVoid = async (sale: ShopSaleDto) => {
     const reason = await swal.promptReason(`ยกเลิกบิลขาย ${sale.receipt_no}`);
@@ -87,6 +114,7 @@ export default function ShopSalesPage() {
       });
       swal.toastSuccess("บันทึกการคืนสินค้าเรียบร้อยแล้ว");
       setReturnSale(null);
+      setReturnsLoaded(false);
       await load();
     } catch (e) {
       swal.alertError("เกิดข้อผิดพลาด", String(e));

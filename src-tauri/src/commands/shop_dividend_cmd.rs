@@ -144,16 +144,82 @@ pub fn list_shop_dividend_periods(
         .map_err(|_| AppError::Database("ไม่สามารถล็อกฐานข้อมูลได้".into()))?;
     let _user = require_permission(&state, &conn, "shop.dividends.manage")?;
     let mut stmt = conn.prepare(
-        "SELECT id FROM shop_dividend_periods ORDER BY fiscal_year_be DESC, id DESC",
+        "SELECT id, uuid, period_code, fiscal_year_be, start_date, end_date,
+                share_dividend_rate_pct, patronage_refund_rate_pct,
+                total_share_capital, total_eligible_purchases,
+                total_share_dividend, total_patronage_refund, grand_total_payout,
+                status, approved_by, approved_at, note, created_by, created_at
+         FROM shop_dividend_periods
+         ORDER BY fiscal_year_be DESC, id DESC",
     )?;
-    let ids: Vec<i64> = stmt
-        .query_map([], |r| r.get(0))?
+    let mut periods = stmt
+        .query_map([], |r| {
+            Ok(ShopDividendPeriodDto {
+                id: r.get(0)?,
+                uuid: r.get(1)?,
+                period_code: r.get(2)?,
+                fiscal_year_be: r.get(3)?,
+                start_date: r.get(4)?,
+                end_date: r.get(5)?,
+                share_dividend_rate_pct: r.get(6)?,
+                patronage_refund_rate_pct: r.get(7)?,
+                total_share_capital: r.get(8)?,
+                total_eligible_purchases: r.get(9)?,
+                total_share_dividend: r.get(10)?,
+                total_patronage_refund: r.get(11)?,
+                grand_total_payout: r.get(12)?,
+                status: r.get(13)?,
+                approved_by: r.get(14)?,
+                approved_at: r.get(15)?,
+                note: r.get(16)?,
+                created_by: r.get(17)?,
+                created_at: r.get(18)?,
+                payouts: vec![],
+            })
+        })?
         .collect::<Result<Vec<_>, _>>()?;
-    let mut out = Vec::with_capacity(ids.len());
-    for id in ids {
-        out.push(load_period_by_id(&conn, id)?);
+
+    if !periods.is_empty() {
+        let mut pstmt = conn.prepare(
+            "SELECT id, period_id, member_id, member_code_snapshot, member_name_snapshot,
+                    share_units_snapshot, share_capital_snapshot, eligible_purchase_amount,
+                    share_dividend_amount, patronage_refund_amount, total_payout,
+                    status, paid_at, paid_by, payout_method
+             FROM shop_dividend_payouts
+             ORDER BY period_id ASC, member_code_snapshot ASC",
+        )?;
+        let mut map: std::collections::HashMap<i64, Vec<ShopDividendPayoutDto>> =
+            std::collections::HashMap::with_capacity(periods.len());
+        let rows = pstmt.query_map([], |r| {
+            Ok(ShopDividendPayoutDto {
+                id: r.get(0)?,
+                period_id: r.get(1)?,
+                member_id: r.get(2)?,
+                member_code_snapshot: r.get(3)?,
+                member_name_snapshot: r.get(4)?,
+                share_units_snapshot: r.get(5)?,
+                share_capital_snapshot: r.get(6)?,
+                eligible_purchase_amount: r.get(7)?,
+                share_dividend_amount: r.get(8)?,
+                patronage_refund_amount: r.get(9)?,
+                total_payout: r.get(10)?,
+                status: r.get(11)?,
+                paid_at: r.get(12)?,
+                paid_by: r.get(13)?,
+                payout_method: r.get(14)?,
+            })
+        })?;
+        for row in rows {
+            let payout = row?;
+            map.entry(payout.period_id).or_default().push(payout);
+        }
+        for p in &mut periods {
+            if let Some(list) = map.remove(&p.id) {
+                p.payouts = list;
+            }
+        }
     }
-    Ok(out)
+    Ok(periods)
 }
 
 #[tauri::command]
