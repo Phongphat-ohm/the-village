@@ -4,6 +4,25 @@
 
 ---
 
+## [1.3.1] — 2026-12-27
+
+เพิ่มการรองรับ **ระบบกองทุนร้านค้าประจำหมู่บ้านครบวงจรบน Web View**, **ซิงก์ข้อมูลร้านค้าสองทิศทาง (Desktop ↔ Cloud Server)** แบบสมบูรณ์ครบทั้ง 14 ตาราง พร้อมปรับปรุงความเสถียรการเริ่มต้น Docker PostgreSQL
+
+### เพิ่มใหม่ (Added)
+- **Village Shop Cloud REST API & Web Transport (`crates/village-server/src/routes/shop/*`, `0010_shop_web_api_support.sql`, `src/lib/shopApi.ts`)**:
+  - เพิ่ม REST API `/api/v1/shop/*` ครบทุกโมดูล (ตั้งค่าร้านค้า, สมาชิกและหุ้น, หมวดหมู่/สินค้า/บาร์โค้ด/สต็อก/แจ้งเตือน, คูปองและชุดคูปอง, แม่แบบบัตรคูปองและป้ายราคา, ขาย POS/ยกเลิกบิล/คืนสินค้า/รับชำระหนี้เงินเชื่อ, ปันผลและเฉลี่ยคืน, รายงานสรุป) พร้อม RBAC, `audit_logs` และ SSE broadcast
+  - อัปเดต `shopApi.ts` ให้ตรวจจับ `isTauriRuntime()` อัตโนมัติ เปลี่ยนไปเรียก HTTP API บน Browser Web View (แก้ปัญหา `TypeError: Cannot read properties of undefined (reading 'invoke')` ทุกหน้าในระบบขายบนเว็บ)
+- **ระบบ Sync กองทุนร้านค้าสองทิศทาง (`src-tauri/src/db/shop_outbox.rs`, `src-tauri/src/sync/shop_apply.rs`, `crates/village-server/src/services/shop_sync.rs`)**:
+  - เพิ่ม UUID-based outbox payload และ full-snapshot sync ครบทั้ง 14 ตาราง `shop_*` ตามลำดับ FK พร้อม backfill อัตโนมัติเมื่อกด **ซิงก์ทันที** บนเครื่องที่ต่อ Online อยู่แล้ว
+  - เพิ่ม Server materialization ครบทุกตาราง `shop_*` พร้อม natural-key reconciliation ป้องกันข้อผิดพลาดรหัสซ้ำ และ Desktop pull-apply สำหรับดึงข้อมูลร้านค้าที่แก้ไขจาก Web หรือเครื่องอื่นกลับมาลง SQLite
+
+### ปรับปรุงและแก้ไข (Changed & Fixed)
+- **ความเสถียรของ Docker Compose & PostgreSQL (`docker-compose.yml`, `crates/village-server`)**:
+  - โหลด `.env.docker` บนบริการ PostgreSQL และซิงก์รหัสผ่านอัตโนมัติเพื่อแก้ปัญหา `28P01` auth mismatch
+  - เพิ่ม startup retry loop สำหรับการเชื่อมต่อฐานข้อมูลใน `village-server` และปรับจูน healthcheck
+
+---
+
 ## [1.3.0] — 2026-12-27
 
 เปิดตัวโมดูล **ระบบกองทุนร้านค้าประจำหมู่บ้าน (Village Shop Fund)** ครบวงจร พร้อมหน้าขาย POS แบบ 60/40 สแกนไวสไตล์มินิมาร์ท, สมาชิกร้านค้าผูกทะเบียนประชากร, สินค้าขายตามน้ำหนัก/ปริมาตร/ความยาว, คูปองส่วนลดแบบสร้างเป็นชุด (Batch), ปันผลและเฉลี่ยคืน, รายงาน/กราฟวิเคราะห์ และ **สตูดิโอออกแบบป้ายราคาและบัตรคูปอง A4 (WYSIWYG PDF)**
