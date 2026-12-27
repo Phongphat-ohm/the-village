@@ -594,7 +594,20 @@ export function PriceTagRenderer({
         }}
         className="flex-1 flex flex-col justify-center"
       >
-        {blocks.map((blk, rootIdx) => renderAnyBlock(blk, { zone: "root", index: rootIdx }))}
+        {blocks.length === 0 && interactive ? (
+          <div
+            data-drop-spec={dndEnabled ? encodeDropSpecAttr({ zone: "root", index: 0 }) : undefined}
+            className={`flex min-h-[72px] items-center justify-center border-2 border-dashed px-3 py-4 text-center text-xs font-semibold transition ${
+              isSameDropTarget(activeDropTarget, { zone: "root", index: 0 })
+                ? "border-blue-600 bg-blue-50 text-blue-800"
+                : "border-slate-300 bg-slate-50/70 text-slate-400"
+            }`}
+          >
+            หน้าเปล่า — คลิกหรือลากคอมโพเนนต์จากด้านซ้ายมาวางที่นี่
+          </div>
+        ) : (
+          blocks.map((blk, rootIdx) => renderAnyBlock(blk, { zone: "root", index: rootIdx }))
+        )}
 
         {dndEnabled && isDragging && (
           <div

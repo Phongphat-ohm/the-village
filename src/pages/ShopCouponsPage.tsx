@@ -4,7 +4,6 @@ import {
   CheckSquare,
   Edit3,
   Layers,
-  Palette,
   Plus,
   Power,
   Printer,
@@ -22,7 +21,7 @@ import { Modal } from "../components/Modal";
 import { ThaiDateInput } from "../components/ThaiDateInput";
 import { ShopModalFooter } from "../components/shop/ShopModalFooter";
 import { CouponBatchModal } from "../components/shop/coupons/CouponBatchModal";
-import { CouponCardDesignerModal } from "../components/shop/coupons/CouponCardDesignerModal";
+import { QuickPrintCouponModal } from "../components/shop/coupons/QuickPrintCouponModal";
 
 function MiniBarcodePreview({ code }: { code: string }) {
   const encoded = useMemo(() => encodeCode128B(code), [code]);
@@ -156,10 +155,10 @@ export default function ShopCouponsPage() {
         <div>
           <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
             <TicketPercent className="h-5 w-5 text-blue-700" />
-            ระบบคูปองส่วนลด บาร์โค้ด & ออกแบบบัตรพิมพ์ A4
+            ระบบคูปองส่วนลดและบาร์โค้ด
           </h1>
           <p className="text-sm text-slate-500">
-            สร้างคูปองเดี่ยวหรือหลายใบ (Batch) พร้อมออกแบบบัตรแบบ Block Builder และพิมพ์ลงแผ่น A4
+            สร้างคูปองเดี่ยวหรือหลายใบ (Batch) พร้อมเลือกแม่แบบจากสตูดิโอเพื่อสั่งพิมพ์ลงแผ่น A4 ได้ทันที
           </p>
         </div>
 
@@ -175,8 +174,8 @@ export default function ShopCouponsPage() {
             }
             className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-100"
           >
-            <Palette className="h-4 w-4 text-blue-700" />
-            ออกแบบบัตร & พิมพ์ A4{" "}
+            <Printer className="h-4 w-4 text-blue-700" />
+            พิมพ์บัตรคูปอง A4{" "}
             {selectedCouponsList.length > 0 ? `(${selectedCouponsList.length} ใบที่เลือก)` : ""}
           </button>
 
@@ -624,7 +623,7 @@ export default function ShopCouponsPage() {
         }}
       />
 
-      <CouponCardDesignerModal
+      <QuickPrintCouponModal
         open={!!designerCoupons}
         couponsToPrint={designerCoupons ?? []}
         shopName={settings?.shop_name ?? "ร้านค้ากองทุนหมู่บ้าน"}

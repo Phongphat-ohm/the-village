@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Columns3,
+  CopyPlus,
   FileText,
   ImageIcon,
   Keyboard,
@@ -16,9 +17,7 @@ import {
   Printer,
   Redo2,
   Save,
-  Sparkles,
   Tag,
-  Trash2,
   Type,
   Undo2,
   X,
@@ -165,9 +164,21 @@ export function CouponCardDesignerModal({
       if (forceNew) {
         setActiveTemplateId(null);
         setTemplateName(`แม่แบบบัตรส่วนลด #${list.length + 1}`);
-        resetTemplate(structuredClone(STARTER_CARD_PRESETS.standard.template));
+        resetTemplate({
+          container: {
+            backgroundColor: "#ffffff",
+            borderColor: "#cbd5e1",
+            borderWidth: 1,
+            borderStyle: "solid",
+            borderRadius: 8,
+            padding: { top: 10, right: 10, bottom: 10, left: 10 },
+            accentBarColor: "",
+            accentBarHeight: 0,
+          },
+          blocks: [],
+        });
         setPrintCfg(structuredClone(DEFAULT_A4_PRINT_CONFIG));
-        setSelectedBlockId(STARTER_CARD_PRESETS.standard.template.blocks[0]?.id ?? null);
+        setSelectedBlockId(null);
         return;
       }
       const target =
@@ -301,22 +312,27 @@ export function CouponCardDesignerModal({
     if (selectedBlockId === id) setSelectedBlockId(null);
   };
 
-  const handleSaveTemplate = async () => {
+  const handleSaveTemplate = async (saveAsNew = false) => {
     if (!templateName.trim()) {
       return swal.alertError("ข้อมูลไม่ครบ", "กรุณาตั้งชื่อแม่แบบบัตรส่วนลด");
     }
     setSavingTpl(true);
     try {
       const saved = await shopApi.saveCardTemplate({
-        id: activeTemplateId,
+        id: saveAsNew ? null : activeTemplateId,
         name: templateName.trim(),
         template_json: JSON.stringify(template),
         print_config_json: JSON.stringify(printCfg),
-        is_default: true,
+        is_default: saveAsNew ? savedTemplates.length === 0 : true,
       });
       setActiveTemplateId(saved.id);
-      await loadTemplates();
-      swal.toastSuccess(`บันทึกแม่แบบ "${saved.name}" เรียบร้อยแล้ว`);
+      setTemplateName(saved.name);
+      await loadTemplates(saved.id, false);
+      swal.toastSuccess(
+        saveAsNew
+          ? `สร้างแม่แบบใหม่ "${saved.name}" เรียบร้อยแล้ว`
+          : `บันทึกทับแม่แบบ "${saved.name}" เรียบร้อยแล้ว`
+      );
     } catch (e) {
       swal.alertError("บันทึกแม่แบบไม่สำเร็จ", String(e));
     } finally {
@@ -438,18 +454,44 @@ export function CouponCardDesignerModal({
               <input
                 value={templateName}
                 onChange={(e) => setTemplateName(e.target.value)}
-                placeholder="ชื่อแม่แบบบัตร..."
-                className="h-10 w-44 rounded-xl border border-slate-300 px-3 text-sm font-medium"
+                placeholder="ตั้งชื่อแม่แบบบัตร..."
+                className="h-10 w-44 rounded-xl border border-slate-300 px-3 text-sm font-semibold text-slate-900"
               />
-              <button
-                type="button"
-                disabled={savingTpl}
-                onClick={handleSaveTemplate}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50"
-              >
-                <Save className="h-4 w-4 text-blue-700" />
-                บันทึกแม่แบบ
-              </button>
+              {activeTemplateId ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={savingTpl}
+                    onClick={() => handleSaveTemplate(false)}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+                    title="บันทึกทับแม่แบบนี้ (Ctrl+S)"
+                  >
+                    <Save className="h-4 w-4 text-blue-700" />
+                    บันทึกทับ
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingTpl}
+                    onClick={() => handleSaveTemplate(true)}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-xs font-bold text-blue-800 hover:bg-blue-100"
+                    title="บันทึกเป็นแม่แบบใหม่อีก 1 อัน"
+                  >
+                    <CopyPlus className="h-4 w-4" />
+                    บันทึกเป็นอันใหม่
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={savingTpl}
+                  onClick={() => handleSaveTemplate(true)}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white hover:bg-emerald-700"
+                  title="บันทึกสร้างแม่แบบใหม่ (Ctrl+S)"
+                >
+                  <Save className="h-4 w-4" />
+                  บันทึกแม่แบบใหม่
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setPdfOpen(true)}
@@ -472,78 +514,8 @@ export function CouponCardDesignerModal({
 
           {/* 3-Column Studio Body with generous readable widths */}
           <div className="flex min-h-0 flex-1 flex-col lg:flex-row overflow-hidden">
-            {/* Left Column: Presets + Draggable Block Palette + Draggable Block Tree */}
+            {/* Left Column: Draggable Block Palette + Collapsible Layer Tree */}
             <aside className="w-full lg:w-[360px] shrink-0 border-r border-slate-200 bg-white flex flex-col min-h-0 overflow-hidden">
-              <div className="p-3.5 border-b border-slate-200 space-y-2.5 shrink-0">
-                <div className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                  <Sparkles className="h-4 w-4 text-blue-600" /> เลือกแม่แบบเริ่มต้น (Presets)
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(
-                    Object.keys(STARTER_CARD_PRESETS) as Array<keyof typeof STARTER_CARD_PRESETS>
-                  ).map((key) => (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => {
-                        const preset = STARTER_CARD_PRESETS[key];
-                        setTemplate(structuredClone(preset.template));
-                        setPrintCfg(structuredClone(preset.printConfig));
-                        setSelectedBlockId(preset.template.blocks[0]?.id ?? null);
-                      }}
-                      className="h-9 rounded-lg border border-slate-200 bg-slate-50 px-2 text-xs font-bold text-slate-700 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700"
-                    >
-                      {key === "standard" ? "มาตรฐาน" : key === "minimal" ? "หลายคอลัมน์" : "พร้อมรูป"}
-                    </button>
-                  ))}
-                </div>
-
-                {savedTemplates.length > 0 && (
-                  <div>
-                    <label className="text-xs font-semibold text-slate-600">แม่แบบที่บันทึกไว้</label>
-                    <div className="mt-1 flex gap-1.5">
-                      <select
-                        value={activeTemplateId ?? ""}
-                        onChange={(e) => {
-                          const id = Number(e.target.value);
-                          const found = savedTemplates.find((t) => t.id === id);
-                          if (found) {
-                            setActiveTemplateId(found.id);
-                            setTemplateName(found.name);
-                            setTemplate(normalizeCardTemplate(JSON.parse(found.template_json)));
-                            setPrintCfg({
-                              ...DEFAULT_A4_PRINT_CONFIG,
-                              ...JSON.parse(found.print_config_json),
-                            });
-                          }
-                        }}
-                        className="h-9 flex-1 rounded-lg border border-slate-300 px-2.5 text-sm"
-                      >
-                        {savedTemplates.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.name}
-                          </option>
-                        ))}
-                      </select>
-                      {activeTemplateId && (
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await shopApi.deleteCardTemplate(activeTemplateId);
-                            setActiveTemplateId(null);
-                            loadTemplates();
-                          }}
-                          className="h-9 rounded-lg border border-red-200 bg-red-50 px-2.5 text-red-600 hover:bg-red-100"
-                          title="ลบแม่แบบนี้"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-
               {/* Draggable & Clickable Block Palette */}
               <div className="p-3.5 border-b border-slate-200 space-y-2 shrink-0">
                 <div className="text-xs font-bold text-slate-700">
@@ -688,40 +660,55 @@ export function CouponCardDesignerModal({
                 ref={canvasScrollRef}
                 className="flex-1 overflow-auto p-6 flex justify-center items-start"
               >
-                {previewMode === "single" ? (
-                  <div
-                    style={{
-                      transform: `scale(${zoom / 100})`,
-                      transformOrigin: "top center",
-                    }}
-                    className="w-full max-w-lg rounded-2xl bg-white/80 p-6 shadow-md border border-slate-300/80 space-y-3 transition-transform duration-100"
-                  >
-                    <div className="text-center text-xs font-medium text-slate-500">
-                      คลิกที่บล็อกเพื่อแก้ไข หรือลากบล็อกวางสลับตำแหน่ง / ใส่ในคอลัมน์ • ซูมด้วย Ctrl + ล้อเมาส์
-                    </div>
-                    <CouponCardRenderer
-                      template={template}
-                      coupon={activeCoupon}
-                      shopName={shopName}
-                      fixedHeightMm={printCfg.cardHeightMm}
-                      selectedBlockId={selectedBlockId}
-                      onSelectBlock={(id) => {
-                        setSelectedBlockId(id);
-                        setInspectorTab("block");
+                {previewMode === "single" ? (() => {
+                  const pageW = printCfg.orientation === "landscape" ? 297 : 210;
+                  const cardWidthMm = Math.max(
+                    40,
+                    (pageW - printCfg.pageMarginMm * 2 - printCfg.gapMm * (printCfg.columns - 1)) /
+                      printCfg.columns
+                  );
+                  return (
+                    <div
+                      style={{
+                        transform: `scale(${zoom / 100})`,
+                        transformOrigin: "top center",
                       }}
-                      isDragging={isDragging}
-                      activeDropTarget={activeDropTarget}
-                      onStartPointerDrag={startPointerDrag}
-                    />
-                  </div>
-                ) : (
+                      className="inline-flex flex-col items-center rounded-2xl bg-white/80 p-6 shadow-md border border-slate-300/80 space-y-3 transition-transform duration-100"
+                    >
+                      <div className="flex w-full min-w-[260px] items-center justify-between gap-4 text-xs text-slate-500">
+                        <span>คลิกหรือลากบล็อกเพื่อจัดวาง • ซูมด้วย Ctrl + ล้อเมาส์</span>
+                        <span className="font-mono-num font-bold text-blue-700 shrink-0">
+                          {cardWidthMm.toFixed(1)} × {printCfg.cardHeightMm} mm (1:1 จริง)
+                        </span>
+                      </div>
+                      <div style={{ width: `${cardWidthMm}mm` }} className="shrink-0">
+                        <CouponCardRenderer
+                          template={template}
+                          coupon={activeCoupon}
+                          shopName={shopName}
+                          fixedHeightMm={printCfg.cardHeightMm}
+                          selectedBlockId={selectedBlockId}
+                          onSelectBlock={(id) => {
+                            setSelectedBlockId(id);
+                            setInspectorTab("block");
+                          }}
+                          isDragging={isDragging}
+                          activeDropTarget={activeDropTarget}
+                          onStartPointerDrag={startPointerDrag}
+                        />
+                      </div>
+                    </div>
+                  );
+                })() : (
                   <div
                     style={{
                       transform: `scale(${zoom / 100})`,
                       transformOrigin: "top center",
-                      width: printCfg.orientation === "landscape" ? "780px" : "560px",
-                      minHeight: printCfg.orientation === "landscape" ? "551px" : "792px",
-                      padding: `${Math.round(printCfg.pageMarginMm * 2.6)}px`,
+                      width: printCfg.orientation === "landscape" ? "297mm" : "210mm",
+                      height: printCfg.orientation === "landscape" ? "210mm" : "297mm",
+                      padding: `${printCfg.pageMarginMm}mm`,
+                      boxSizing: "border-box",
+                      overflow: "hidden",
                     }}
                     className="bg-white shadow-xl border border-slate-300 shrink-0 transition-transform duration-100"
                   >
@@ -729,7 +716,7 @@ export function CouponCardDesignerModal({
                       style={{
                         display: "grid",
                         gridTemplateColumns: `repeat(${printCfg.columns}, minmax(0, 1fr))`,
-                        gap: `${Math.round(printCfg.gapMm * 2.6)}px`,
+                        gap: `${printCfg.gapMm}mm`,
                       }}
                     >
                       {currentPageSlice.map((cpn) => (

@@ -19,7 +19,7 @@ import { swal } from "../lib/swal";
 import { DataTable } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 import { ShopModalFooter } from "../components/shop/ShopModalFooter";
-import { PriceTagDesignerModal } from "../components/shop/pricetags/PriceTagDesignerModal";
+import { QuickPrintPriceTagModal } from "../components/shop/pricetags/QuickPrintPriceTagModal";
 
 type SubTab = "products" | "categories" | "alerts" | "movements";
 
@@ -182,7 +182,7 @@ export default function ShopProductsPage() {
             }}
             className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-100"
           >
-            <Printer className="h-4 w-4" /> ออกแบบ / พิมพ์ป้ายราคา
+            <Printer className="h-4 w-4" /> พิมพ์ป้ายราคา
           </button>
           <button type="button" onClick={() => { setCatForm({ id: null, code: "", name: "", description: "" }); setCatModal(true); }} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
             <Tags className="h-4 w-4" /> เพิ่มหมวดหมู่
@@ -493,11 +493,11 @@ export default function ShopProductsPage() {
         </div>
       </Modal>
 
-      <PriceTagDesignerModal
+      <QuickPrintPriceTagModal
         open={priceTagOpen}
         products={products}
         categories={categories}
-        initialSelectedProduct={priceTagInitialProduct}
+        initialProduct={priceTagInitialProduct}
         shopName={shopName}
         onClose={() => setPriceTagOpen(false)}
       />

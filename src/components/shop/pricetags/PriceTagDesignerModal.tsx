@@ -5,6 +5,7 @@ import {
   Box,
   CheckSquare,
   Columns3,
+  CopyPlus,
   FileText,
   ImageIcon,
   Keyboard,
@@ -19,7 +20,6 @@ import {
   Save,
   Scissors,
   Search,
-  Sparkles,
   Square,
   Tag,
   Type,
@@ -69,7 +69,6 @@ import { DragGhostOverlay } from "../designer/DragGhostOverlay";
 import { CanvasZoomBar, useCanvasWheelZoom } from "../designer/CanvasZoomBar";
 import { applyPaletteToBlocks, FontAndPalettePanel } from "../designer/FontAndPalettePanel";
 import { DesignerShortcutsModal } from "../designer/DesignerShortcutsModal";
-import { TemplateManagerCard } from "../designer/TemplateManagerCard";
 import { useDesignerShortcuts, useUndoableState } from "../designer/useDesignerShortcuts";
 import { getAllDesignerFonts, type DesignerFontOption } from "../../../lib/designerFonts";
 import { getAllColorPalettes, type DesignerColorPalette } from "../../../lib/designerPalettes";
@@ -165,9 +164,17 @@ export function PriceTagDesignerModal({
       if (forceNew) {
         setActiveTemplateId(null);
         setTemplateName(`แม่แบบป้ายราคา #${list.length + 1}`);
-        resetTemplate(structuredClone(STARTER_PRICE_TAG_PRESETS.classic.template));
+        resetTemplate({
+          container: {
+            backgroundColor: "#ffffff",
+            padding: { top: 8, right: 8, bottom: 8, left: 8 },
+            accentBarColor: "#1d4ed8",
+            accentBarHeight: 0,
+          },
+          blocks: [],
+        });
         setPrintCfg(structuredClone(DEFAULT_PRICE_TAG_A4_CONFIG));
-        setSelectedBlockId(STARTER_PRICE_TAG_PRESETS.classic.template.blocks[0]?.id ?? null);
+        setSelectedBlockId(null);
         return;
       }
       const target =
@@ -413,7 +420,7 @@ export function PriceTagDesignerModal({
       });
       setActiveTemplateId(saved.id);
       setTemplateName(saved.name);
-      await loadTemplates();
+      await loadTemplates(saved.id, false);
       swal.toastSuccess(
         saveAsNew
           ? `สร้างแม่แบบใหม่ "${saved.name}" เรียบร้อยแล้ว`
@@ -424,35 +431,6 @@ export function PriceTagDesignerModal({
     } finally {
       setSavingTpl(false);
     }
-  };
-
-  const handleSetDefaultTemplate = async (tpl: ShopCardTemplateDto) => {
-    setSavingTpl(true);
-    try {
-      await shopApi.savePriceTagTemplate({
-        id: tpl.id,
-        name: tpl.name,
-        description: tpl.description,
-        template_json: tpl.template_json,
-        print_config_json: tpl.print_config_json,
-        is_default: true,
-      });
-      await loadTemplates();
-      swal.toastSuccess(`ตั้ง "${tpl.name}" เป็นแม่แบบค่าเริ่มต้นแล้ว`);
-    } catch (e) {
-      swal.alertError("ตั้งค่าเริ่มต้นไม่สำเร็จ", String(e));
-    } finally {
-      setSavingTpl(false);
-    }
-  };
-
-  const handleCreateNewTemplate = () => {
-    setActiveTemplateId(null);
-    setTemplateName(`แม่แบบป้ายราคา #${savedTemplates.length + 1}`);
-    resetTemplate(structuredClone(STARTER_PRICE_TAG_PRESETS.classic.template));
-    setPrintCfg(structuredClone(DEFAULT_PRICE_TAG_A4_CONFIG));
-    setSelectedBlockId(STARTER_PRICE_TAG_PRESETS.classic.template.blocks[0]?.id ?? null);
-    swal.toastInfo("เริ่มสร้างแม่แบบใหม่แล้ว ออกแบบเสร็จแล้วกด 'บันทึกสร้างแม่แบบใหม่'");
   };
 
   const setProductQty = (productId: number, nextQty: number) => {
@@ -589,16 +567,47 @@ export function PriceTagDesignerModal({
                 <Keyboard className="h-4 w-4 text-blue-700" />
                 คีย์ลัด (F1)
               </button>
-              <button
-                type="button"
-                disabled={savingTpl}
-                onClick={() => handleSaveTemplate(!activeTemplateId)}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50"
-                title="บันทึกแม่แบบ (Ctrl+S)"
-              >
-                <Save className="h-4 w-4 text-blue-700" />
-                {activeTemplateId ? "บันทึกทับ (Ctrl+S)" : "บันทึกแม่แบบใหม่"}
-              </button>
+              <input
+                value={templateName}
+                onChange={(e) => setTemplateName(e.target.value)}
+                placeholder="ตั้งชื่อแม่แบบ..."
+                className="h-10 w-44 rounded-xl border border-slate-300 px-3 text-sm font-semibold text-slate-900"
+              />
+              {activeTemplateId ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={savingTpl}
+                    onClick={() => handleSaveTemplate(false)}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+                    title="บันทึกทับแม่แบบนี้ (Ctrl+S)"
+                  >
+                    <Save className="h-4 w-4 text-blue-700" />
+                    บันทึกทับ
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingTpl}
+                    onClick={() => handleSaveTemplate(true)}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-xs font-bold text-blue-800 hover:bg-blue-100"
+                    title="บันทึกเป็นแม่แบบใหม่อีก 1 อัน"
+                  >
+                    <CopyPlus className="h-4 w-4" />
+                    บันทึกเป็นอันใหม่
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={savingTpl}
+                  onClick={() => handleSaveTemplate(true)}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white hover:bg-emerald-700"
+                  title="บันทึกสร้างแม่แบบใหม่ (Ctrl+S)"
+                >
+                  <Save className="h-4 w-4" />
+                  บันทึกแม่แบบใหม่
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setPdfOpen(true)}
@@ -763,70 +772,6 @@ export function PriceTagDesignerModal({
                 </div>
               ) : (
                 <>
-                  {/* Template Manager + Starter Presets */}
-                  <div className="p-3 border-b border-slate-200 space-y-2.5 shrink-0">
-                    <TemplateManagerCard
-                      templates={savedTemplates}
-                      activeTemplateId={activeTemplateId}
-                      templateName={templateName}
-                      saving={savingTpl}
-                      onChangeName={setTemplateName}
-                      onSelectTemplate={(found) => {
-                        setActiveTemplateId(found.id);
-                        setTemplateName(found.name);
-                        resetTemplate(normalizePriceTagTemplate(JSON.parse(found.template_json)));
-                        setPrintCfg({
-                          ...DEFAULT_PRICE_TAG_A4_CONFIG,
-                          ...JSON.parse(found.print_config_json),
-                        });
-                        setSelectedBlockId(null);
-                      }}
-                      onCreateNew={handleCreateNewTemplate}
-                      onSaveOverwrite={() => handleSaveTemplate(false)}
-                      onSaveAsNew={() => handleSaveTemplate(true)}
-                      onSetDefault={handleSetDefaultTemplate}
-                      onDeleteTemplate={async (tpl) => {
-                        await shopApi.deletePriceTagTemplate(tpl.id);
-                        setActiveTemplateId(null);
-                        await loadTemplates();
-                        swal.toastSuccess(`ลบแม่แบบ "${tpl.name}" แล้ว`);
-                      }}
-                    />
-
-                    <div>
-                      <div className="text-[11px] font-bold text-slate-600 flex items-center gap-1.5 mb-1.5">
-                        <Sparkles className="h-3.5 w-3.5 text-blue-600" />
-                        โครงร่างเริ่มต้น (Starter Presets)
-                      </div>
-                      <div className="grid grid-cols-3 gap-1.5">
-                        {(
-                          Object.keys(STARTER_PRICE_TAG_PRESETS) as Array<
-                            keyof typeof STARTER_PRICE_TAG_PRESETS
-                          >
-                        ).map((key) => (
-                          <button
-                            key={key}
-                            type="button"
-                            onClick={() => {
-                              const preset = STARTER_PRICE_TAG_PRESETS[key];
-                              setTemplate(structuredClone(preset.template));
-                              setPrintCfg(structuredClone(preset.printConfig));
-                              setSelectedBlockId(preset.template.blocks[0]?.id ?? null);
-                            }}
-                            className="h-8 rounded-lg border border-slate-200 bg-slate-50 px-1.5 text-[11px] font-bold text-slate-700 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 truncate"
-                            title={STARTER_PRICE_TAG_PRESETS[key].label}
-                          >
-                            {key === "classic"
-                              ? "คลาสสิก"
-                              : key === "bold_promo"
-                                ? "เหลือง-แดง"
-                                : "2 คอลัมน์"}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
                   {/* Draggable Block Palette */}
                   <div className="p-3.5 border-b border-slate-200 space-y-2 shrink-0">
                     <div className="text-xs font-bold text-slate-700">
@@ -1013,39 +958,37 @@ export function PriceTagDesignerModal({
                       transform: `scale(${zoom / 100})`,
                       transformOrigin: "top center",
                     }}
-                    className="w-full max-w-md rounded-2xl bg-white/85 p-6 shadow-md border border-slate-300/80 space-y-3 transition-transform duration-100"
+                    className="inline-flex flex-col items-center rounded-2xl bg-white/85 p-6 shadow-md border border-slate-300/80 space-y-3 transition-transform duration-100"
                   >
-                    <div className="flex items-center justify-between text-xs text-slate-600">
-                      <span className="inline-flex items-center gap-1 font-semibold">
-                        <Package className="h-3.5 w-3.5 text-blue-600" />
+                    <div className="flex w-full min-w-[260px] items-center justify-between gap-4 text-xs text-slate-600">
+                      <span className="inline-flex items-center gap-1 font-semibold truncate">
+                        <Package className="h-3.5 w-3.5 text-blue-600 shrink-0" />
                         ตัวอย่าง: {activeSampleProduct.name}
                       </span>
-                      <span className="font-mono-num font-bold text-blue-700">
-                        {metrics.tagWidthMm.toFixed(0)} × {effectivePrintCfg.tagHeightMm.toFixed(1)} mm
-                        {printCfg.heightMode === "auto_content"
-                          ? " (อัตโนมัติ)"
-                          : printCfg.heightMode === "auto_rows"
-                            ? ` (${printCfg.targetRowsPerPage ?? 8} แถว/แผ่น)`
-                            : ""}
+                      <span className="font-mono-num font-bold text-blue-700 shrink-0">
+                        {metrics.tagWidthMm.toFixed(1)} × {effectivePrintCfg.tagHeightMm.toFixed(1)} mm (1:1 จริง)
                       </span>
                     </div>
 
-                    {/* Sharp 0px border preview wrapper */}
+                    {/* Exact 1:1 mm wrapper — matches A4 Preview and PDF pixel-for-pixel */}
                     <div
                       style={{
+                        width: `${metrics.tagWidthMm}mm`,
+                        height: `${effectivePrintCfg.tagHeightMm}mm`,
+                        backgroundColor: template.container.backgroundColor || "#ffffff",
                         border:
                           printCfg.cutLineStyle === "none"
                             ? "1px dashed #cbd5e1"
                             : `1px ${printCfg.cutLineStyle} ${printCfg.cutLineColor || "#94a3b8"}`,
                         borderRadius: 0,
+                        boxSizing: "border-box",
                       }}
-                      className="rounded-none bg-white shadow-xs"
+                      className="rounded-none shadow-xs overflow-hidden shrink-0"
                     >
                       <PriceTagRenderer
                         template={template}
                         product={activeSampleProduct}
                         shopName={shopName}
-                        fixedHeightMm={effectivePrintCfg.tagHeightMm}
                         selectedBlockId={selectedBlockId}
                         onSelectBlock={(id) => {
                           setSelectedBlockId(id);
@@ -1058,7 +1001,7 @@ export function PriceTagDesignerModal({
                     </div>
 
                     <div className="text-center text-xs text-slate-500">
-                      ลากบล็อกจากด้านซ้ายหรือบนป้ายเพื่อย้ายตำแหน่ง • กรอบป้ายมุมเหลี่ยม 0px เสมอ • ซูมด้วย Ctrl + ล้อเมาส์
+                      ขนาดแสดงผล 1:1 ตรงกับแผ่น A4 และไฟล์ PDF • ซูมเข้า-ออกด้วย Ctrl + ล้อเมาส์
                     </div>
                   </div>
                 ) : (
