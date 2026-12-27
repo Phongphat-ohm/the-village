@@ -97,6 +97,7 @@ export const shopApi = {
     id?: number | null;
     barcode?: string | null;
     name: string;
+    description?: string;
     category_id: number;
     sale_mode: "unit" | "weight_kg";
     measure_group?: "unit" | "weight" | "volume" | "length";

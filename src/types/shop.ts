@@ -81,6 +81,7 @@ export interface ShopProductDto {
   sku: string;
   barcode: string | null;
   name: string;
+  description: string;
   category_id: number;
   category_name: string;
   sale_mode: "unit" | "weight_kg";

@@ -814,6 +814,12 @@ fn ensure_shop_measure_columns(conn: &Connection) -> AppResult<()> {
             [],
         )?;
     }
+    if !cols.iter().any(|c| c == "description") {
+        conn.execute(
+            "ALTER TABLE shop_products ADD COLUMN description TEXT NOT NULL DEFAULT ''",
+            [],
+        )?;
+    }
     Ok(())
 }
 

@@ -53,6 +53,7 @@ export interface PriceTagPrintItem {
 export const PRICE_TAG_VARIABLES: Array<{ token: string; label: string }> = [
   { token: "{{shop_name}}", label: "ชื่อร้านค้า" },
   { token: "{{name}}", label: "ชื่อสินค้า" },
+  { token: "{{description}}", label: "รายละเอียดสินค้า" },
   { token: "{{price}}", label: "ราคาขาย" },
   { token: "{{price_unit}}", label: "ราคา/หน่วย" },
   { token: "{{unit}}", label: "หน่วยขาย" },
@@ -87,6 +88,7 @@ export function resolvePriceTagTemplateText(
   return raw
     .replaceAll("{{shop_name}}", shopName)
     .replaceAll("{{name}}", product.name)
+    .replaceAll("{{description}}", (product.description ?? "").trim())
     .replaceAll("{{price}}", priceStr)
     .replaceAll("{{price_unit}}", priceUnitStr)
     .replaceAll("{{unit}}", unit)
@@ -281,6 +283,7 @@ export function createSampleProduct(): ShopProductDto {
     sku: "SKU-0001",
     barcode: "8850123456789",
     name: "น้ำดื่มชุมชน ขนาด 600 มล.",
+    description: "น้ำดื่มสะอาดผ่านระบบกรอง RO ผลิตโดยชุมชน",
     category_id: 1,
     category_name: "เครื่องดื่ม",
     sale_mode: "unit",

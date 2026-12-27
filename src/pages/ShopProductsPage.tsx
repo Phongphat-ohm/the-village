@@ -43,6 +43,7 @@ export default function ShopProductsPage() {
     id: null as number | null,
     barcode: "",
     name: "",
+    description: "",
     category_id: "",
     sale_mode: "unit" as "unit" | "weight_kg",
     measure_group: "unit" as MeasureGroup,
@@ -114,6 +115,7 @@ export default function ShopProductsPage() {
         id: prodForm.id,
         barcode: prodForm.barcode || null,
         name: prodForm.name,
+        description: prodForm.description,
         category_id: Number(prodForm.category_id),
         sale_mode: prodForm.measure_group === "unit" ? "unit" : "weight_kg",
         measure_group: prodForm.measure_group,
@@ -191,7 +193,7 @@ export default function ShopProductsPage() {
             type="button"
             onClick={() => {
               if (categories.length === 0) return swal.alertError("ยังไม่มีหมวดหมู่", "กรุณาสร้างหมวดหมู่สินค้าอย่างน้อย 1 หมวดก่อน");
-              setProdForm({ id: null, barcode: "", name: "", category_id: String(categories[0].id), sale_mode: "unit", measure_group: "unit", base_unit: "unit", unit_name: "ชิ้น", cost_price: "0", sale_price: "0", initial_stock: "0", min_stock: "5", stale_days_override: "" });
+              setProdForm({ id: null, barcode: "", name: "", description: "", category_id: String(categories[0].id), sale_mode: "unit", measure_group: "unit", base_unit: "unit", unit_name: "ชิ้น", cost_price: "0", sale_price: "0", initial_stock: "0", min_stock: "5", stale_days_override: "" });
               setProdModal(true);
             }}
             className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800"
@@ -233,7 +235,7 @@ export default function ShopProductsPage() {
                 <div className="text-xs text-slate-400">{r.barcode || "-"}</div>
               </div>
             )},
-            { key: "name", header: "ชื่อสินค้า", sortValue: (r) => r.name, searchValue: (r) => `${r.name} ${r.category_name}`, render: (r) => (
+            { key: "name", header: "ชื่อสินค้า", sortValue: (r) => r.name, searchValue: (r) => `${r.name} ${r.description ?? ""} ${r.category_name}`, render: (r) => (
               <div>
                 <div className="font-medium text-slate-900 flex items-center gap-1.5">
                   {r.name}
@@ -245,6 +247,11 @@ export default function ShopProductsPage() {
                   )}
                 </div>
                 <div className="text-xs text-slate-500">{r.category_name}</div>
+                {r.description && (
+                  <div className="text-xs text-slate-400 line-clamp-1 max-w-xs" title={r.description}>
+                    {r.description}
+                  </div>
+                )}
               </div>
             )},
             { key: "price", header: "ราคาทุน / ขาย", sortValue: (r) => r.sale_price, render: (r) => (
@@ -278,7 +285,7 @@ export default function ShopProductsPage() {
                 <button type="button" onClick={() => { setStockModal(r); setStockForm({ movement_type: "stock_in", qty: "", unit_cost: String(r.cost_price), note: "" }); }} className="rounded px-2 py-1 text-xs bg-blue-50 text-blue-700 hover:bg-blue-100"><ArrowDownUp className="h-3.5 w-3.5 inline mr-1" />สต็อก</button>
                 <button type="button" onClick={() => {
                   setProdForm({
-                    id: r.id, barcode: r.barcode ?? "", name: r.name, category_id: String(r.category_id),
+                    id: r.id, barcode: r.barcode ?? "", name: r.name, description: r.description ?? "", category_id: String(r.category_id),
                     sale_mode: r.sale_mode, measure_group: r.measure_group ?? (r.sale_mode === "weight_kg" ? "weight" : "unit"),
                     base_unit: r.base_unit ?? (r.sale_mode === "weight_kg" ? "kg" : "unit"),
                     unit_name: r.unit_name, cost_price: String(r.cost_price),
@@ -384,6 +391,18 @@ export default function ShopProductsPage() {
           <div className="sm:col-span-2">
             <label className="text-xs font-medium text-slate-700">ชื่อสินค้า *</label>
             <input value={prodForm.name} onChange={(e) => setProdForm({ ...prodForm, name: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="text-xs font-medium text-slate-700">
+              รายละเอียดสินค้า <span className="font-normal text-slate-400">(ใช้แสดงบนป้ายราคาได้ผ่านตัวแปร {"{{description}}"})</span>
+            </label>
+            <textarea
+              rows={2}
+              value={prodForm.description}
+              onChange={(e) => setProdForm({ ...prodForm, description: e.target.value })}
+              placeholder="เช่น ขนาดบรรจุ, ส่วนผสม, แหล่งผลิต, หรือจุดเด่นสินค้า..."
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
           </div>
           <div>
             <label className="text-xs font-medium text-slate-700">บาร์โค้ด (สแกน USB ได้)</label>

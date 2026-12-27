@@ -30,6 +30,7 @@ pub struct ShopProductDto {
     pub sku: String,
     pub barcode: Option<String>,
     pub name: String,
+    pub description: String,
     pub category_id: i64,
     pub category_name: String,
     pub sale_mode: String,
@@ -85,6 +86,7 @@ pub struct SaveProductInput {
     pub id: Option<i64>,
     pub barcode: Option<String>,
     pub name: String,
+    pub description: Option<String>,
     pub category_id: i64,
     pub sale_mode: String,
     pub measure_group: Option<String>,
@@ -141,6 +143,7 @@ fn build_product_row(
         updated_at: r.get(16)?,
         measure_group: r.get(17)?,
         base_unit: r.get(18)?,
+        description: r.get(19)?,
     })
 }
 
@@ -152,7 +155,7 @@ fn query_products(conn: &Connection, include_inactive: bool) -> AppResult<Vec<Sh
         "SELECT p.id, p.uuid, p.sku, p.barcode, p.name, p.category_id, c.name,
                 p.sale_mode, p.unit_name, p.cost_price, p.stock_qty, p.min_stock,
                 p.stale_days_override, p.last_sold_at, p.sale_price, p.is_active, p.updated_at,
-                p.measure_group, p.base_unit
+                p.measure_group, p.base_unit, p.description
          FROM shop_products p
          JOIN shop_categories c ON c.id = p.category_id
          {where_clause}
@@ -339,7 +342,7 @@ pub fn lookup_shop_product_by_barcode(
         "SELECT p.id, p.uuid, p.sku, p.barcode, p.name, p.category_id, c.name,
                 p.sale_mode, p.unit_name, p.cost_price, p.stock_qty, p.min_stock,
                 p.stale_days_override, p.last_sold_at, p.sale_price, p.is_active, p.updated_at,
-                p.measure_group, p.base_unit
+                p.measure_group, p.base_unit, p.description
          FROM shop_products p
          JOIN shop_categories c ON c.id = p.category_id
          WHERE p.is_active = 1 AND (p.barcode = ?1 OR UPPER(p.sku) = UPPER(?1))
@@ -408,6 +411,11 @@ pub fn save_shop_product(
         .barcode
         .map(|b| b.trim().to_string())
         .filter(|b| !b.is_empty());
+    let description = input
+        .description
+        .unwrap_or_default()
+        .trim()
+        .to_string();
 
     let now = Utc::now().to_rfc3339();
     with_transaction(
@@ -419,14 +427,15 @@ pub fn save_shop_product(
             let id = if let Some(existing_id) = input.id {
                 tx.execute(
                     "UPDATE shop_products
-                     SET barcode = ?1, name = ?2, category_id = ?3, sale_mode = ?4,
-                         measure_group = ?5, base_unit = ?6,
-                         unit_name = ?7, cost_price = ?8, sale_price = ?9, min_stock = ?10,
-                         stale_days_override = ?11, version = version + 1, updated_at = ?12
-                     WHERE id = ?13",
+                     SET barcode = ?1, name = ?2, description = ?3, category_id = ?4, sale_mode = ?5,
+                         measure_group = ?6, base_unit = ?7,
+                         unit_name = ?8, cost_price = ?9, sale_price = ?10, min_stock = ?11,
+                         stale_days_override = ?12, version = version + 1, updated_at = ?13
+                     WHERE id = ?14",
                     params![
                         barcode,
                         name,
+                        description,
                         input.category_id,
                         effective_sale_mode,
                         measure_group,
@@ -447,15 +456,16 @@ pub fn save_shop_product(
                 let init_stock = round3(input.initial_stock.unwrap_or(0.0).max(0.0));
                 tx.execute(
                     "INSERT INTO shop_products (
-                        uuid, sku, barcode, name, category_id, sale_mode, measure_group, base_unit, unit_name,
+                        uuid, sku, barcode, name, description, category_id, sale_mode, measure_group, base_unit, unit_name,
                         cost_price, sale_price, stock_qty, min_stock, stale_days_override,
                         is_active, created_at, updated_at
-                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, 1, ?15, ?15)",
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, 1, ?16, ?16)",
                     params![
                         uuid,
                         sku,
                         barcode,
                         name,
+                        description,
                         input.category_id,
                         effective_sale_mode,
                         measure_group,
@@ -496,7 +506,7 @@ pub fn save_shop_product(
                 "SELECT p.id, p.uuid, p.sku, p.barcode, p.name, p.category_id, c.name,
                         p.sale_mode, p.unit_name, p.cost_price, p.stock_qty, p.min_stock,
                         p.stale_days_override, p.last_sold_at, p.sale_price, p.is_active, p.updated_at,
-                        p.measure_group, p.base_unit
+                        p.measure_group, p.base_unit, p.description
                  FROM shop_products p JOIN shop_categories c ON c.id = p.category_id WHERE p.id = ?1",
                 params![id],
                 |r| build_product_row(r, &today_iso, settings.stale_stock_days),
