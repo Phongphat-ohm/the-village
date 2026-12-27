@@ -11,25 +11,34 @@ export function clampZoom(val: number): number {
 }
 
 /**
- * Attaches a non-passive Ctrl+Wheel listener to a canvas container so scrolling
- * with Ctrl zooms the designer canvas smoothly without zooming the Tauri WebView.
+ * Attaches a non-passive Ctrl+Wheel listener while the designer studio is open
+ * so Ctrl + Mouse Scroll zooms the canvas smoothly (scroll up = zoom in, scroll down = zoom out)
+ * without triggering Tauri WebView2 / browser native page zoom.
  */
 export function useCanvasWheelZoom(
   containerRef: RefObject<HTMLElement | null>,
-  setZoom: (updater: (prev: number) => number) => void
+  setZoom: (updater: (prev: number) => number) => void,
+  enabled = true
 ) {
   useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
+    if (!enabled) return;
+
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return;
+      const container = containerRef.current;
+      // Only zoom when cursor is inside the canvas scroll area (or anywhere in studio if ref not set)
+      if (container && e.target instanceof Node && !container.contains(e.target)) {
+        return;
+      }
       e.preventDefault();
+      e.stopPropagation();
       const delta = e.deltaY < 0 ? 10 : -10;
       setZoom((prev) => clampZoom(prev + delta));
     };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, [containerRef, setZoom]);
+
+    window.addEventListener("wheel", onWheel, { passive: false, capture: true });
+    return () => window.removeEventListener("wheel", onWheel, { capture: true });
+  }, [containerRef, setZoom, enabled]);
 }
 
 interface CanvasZoomBarProps {

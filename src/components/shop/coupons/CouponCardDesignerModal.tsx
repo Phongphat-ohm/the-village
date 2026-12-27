@@ -99,7 +99,7 @@ export function CouponCardDesignerModal({
   const [pdfOpen, setPdfOpen] = useState(false);
   const [zoom, setZoom] = useState(100);
   const canvasScrollRef = useRef<HTMLDivElement | null>(null);
-  useCanvasWheelZoom(canvasScrollRef, setZoom);
+  useCanvasWheelZoom(canvasScrollRef, setZoom, open);
 
   const sampleList: ShopCouponDto[] = useMemo(() => {
     if (couponsToPrint.length > 0) return couponsToPrint;

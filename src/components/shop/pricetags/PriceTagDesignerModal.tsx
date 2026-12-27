@@ -122,7 +122,7 @@ export function PriceTagDesignerModal({
   const [pdfOpen, setPdfOpen] = useState(false);
 
   const canvasScrollRef = useRef<HTMLDivElement | null>(null);
-  useCanvasWheelZoom(canvasScrollRef, setZoom);
+  useCanvasWheelZoom(canvasScrollRef, setZoom, open);
 
   const loadTemplates = useCallback(async () => {
     try {
