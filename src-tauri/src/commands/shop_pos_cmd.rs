@@ -7,7 +7,7 @@ use village_core::shop::{calculate_sale_totals, round2, round3, CouponRuleInput,
 
 use crate::commands::shop_coupon_cmd::{count_member_coupon_uses, load_coupon_by_code};
 use crate::commands::shop_settings_cmd::load_shop_settings;
-use crate::db::{next_running_code, outbox, with_transaction, write_audit_log};
+use crate::db::{next_running_code, shop_outbox, with_transaction, write_audit_log};
 use crate::error::{AppError, AppResult};
 use crate::security::rbac::require_permission;
 use crate::state::AppState;
@@ -371,6 +371,10 @@ pub fn checkout_shop_sale(
                     ],
                 )?;
 
+                let mov_id = tx.last_insert_rowid();
+                let _ = shop_outbox::enqueue_shop_product(tx, snap.id, "upsert");
+                let _ = shop_outbox::enqueue_shop_stock_movement(tx, mov_id);
+
                 item_dtos.push(ShopSaleItemDto {
                     id: item_id,
                     product_id: snap.id,
@@ -463,13 +467,15 @@ pub fn checkout_shop_sale(
                 None,
                 Some(&serde_json::to_string(&dto).unwrap_or_default()),
             )?;
-            let _ = outbox::enqueue_event(
-                tx,
-                "shop_sales",
-                &sale_uuid,
-                "insert",
-                &serde_json::to_string(&dto).unwrap_or_default(),
-            );
+            let _ = shop_outbox::enqueue_shop_sale(tx, sale_id, "upsert");
+            if let Some(ref c) = coupon_opt {
+                let _ = shop_outbox::enqueue_shop_coupon(tx, c.id, "upsert");
+            }
+            if dto.payment_method == "credit" {
+                if let Some(mid) = input.member_id {
+                    let _ = shop_outbox::enqueue_shop_member(tx, mid, "upsert");
+                }
+            }
             Ok(dto)
         },
     )

@@ -7,7 +7,7 @@ use village_core::shop::{round2, round3};
 use village_core::sync_rules::validate_shop_sale_transition;
 
 use crate::commands::shop_pos_cmd::{ShopSaleDto, ShopSaleItemDto};
-use crate::db::{next_running_code, outbox, with_transaction, write_audit_log};
+use crate::db::{next_running_code, shop_outbox, with_transaction, write_audit_log};
 use crate::error::{AppError, AppResult};
 use crate::security::rbac::require_permission;
 use crate::state::AppState;
@@ -327,6 +327,9 @@ pub fn void_shop_sale(
                         now,
                     ],
                 )?;
+                let mov_id = tx.last_insert_rowid();
+                let _ = shop_outbox::enqueue_shop_product(tx, item.product_id, "upsert");
+                let _ = shop_outbox::enqueue_shop_stock_movement(tx, mov_id);
             }
 
             // Reverse coupon usage if applied
@@ -370,13 +373,15 @@ pub fn void_shop_sale(
                 Some(&serde_json::to_string(&before).unwrap_or_default()),
                 Some(&serde_json::to_string(&after).unwrap_or_default()),
             )?;
-            let _ = outbox::enqueue_event(
-                tx,
-                "shop_sales",
-                &after.uuid,
-                "upsert",
-                &serde_json::to_string(&after).unwrap_or_default(),
-            );
+            let _ = shop_outbox::enqueue_shop_sale(tx, sale_id, "upsert");
+            if let Some(cid) = before.coupon_id {
+                let _ = shop_outbox::enqueue_shop_coupon(tx, cid, "upsert");
+            }
+            if before.payment_method == "credit" {
+                if let Some(mid) = before.member_id {
+                    let _ = shop_outbox::enqueue_shop_member(tx, mid, "upsert");
+                }
+            }
             Ok(after)
         },
     )
@@ -522,6 +527,9 @@ pub fn create_shop_sale_return(
                         now,
                     ],
                 )?;
+                let mov_id = tx.last_insert_rowid();
+                let _ = shop_outbox::enqueue_shop_product(tx, item.product_id, "upsert");
+                let _ = shop_outbox::enqueue_shop_stock_movement(tx, mov_id);
             }
 
             tx.execute(
@@ -564,13 +572,13 @@ pub fn create_shop_sale_return(
                 None,
                 Some(&serde_json::to_string(&dto).unwrap_or_default()),
             )?;
-            let _ = outbox::enqueue_event(
-                tx,
-                "shop_sale_returns",
-                &return_uuid,
-                "insert",
-                &serde_json::to_string(&dto).unwrap_or_default(),
-            );
+            let _ = shop_outbox::enqueue_shop_sale(tx, sale.id, "upsert");
+            let _ = shop_outbox::enqueue_shop_sale_return(tx, return_id);
+            if dto.refund_method == "credit_deduct" {
+                if let Some(mid) = sale.member_id {
+                    let _ = shop_outbox::enqueue_shop_member(tx, mid, "upsert");
+                }
+            }
             Ok(dto)
         },
     )
@@ -714,13 +722,8 @@ pub fn collect_shop_credit_payment(
                 None,
                 Some(&serde_json::to_string(&dto).unwrap_or_default()),
             )?;
-            let _ = outbox::enqueue_event(
-                tx,
-                "shop_credit_payments",
-                &pay_uuid,
-                "insert",
-                &serde_json::to_string(&dto).unwrap_or_default(),
-            );
+            let _ = shop_outbox::enqueue_shop_member(tx, input.member_id, "upsert");
+            let _ = shop_outbox::enqueue_shop_credit_payment(tx, pay_id);
             Ok(dto)
         },
     )

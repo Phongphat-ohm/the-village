@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 use uuid::Uuid;
 
-use crate::db::{outbox, with_transaction, write_audit_log};
+use crate::db::{outbox, shop_outbox, with_transaction, write_audit_log};
 use crate::error::{AppError, AppResult};
 use crate::security::rbac::{require_any_permission, require_permission};
 use crate::state::AppState;
@@ -159,13 +159,7 @@ pub fn save_shop_price_tag_template(
                 None,
                 Some(&serde_json::json!({ "id": id, "name": dto.name }).to_string()),
             )?;
-            let _ = outbox::enqueue_event(
-                tx,
-                "shop_price_tag_templates",
-                &uuid,
-                "upsert",
-                &serde_json::to_string(&dto).unwrap_or_default(),
-            );
+            let _ = shop_outbox::enqueue_shop_template(tx, "shop_price_tag_templates", id, "upsert");
             Ok(dto)
         },
     )
@@ -184,10 +178,20 @@ pub fn delete_shop_price_tag_template(state: State<'_, AppState>, id: i64) -> Ap
         "delete_shop_price_tag_template",
         &user.username,
         |tx| {
+            let del_uuid: Option<String> = tx
+                .query_row(
+                    "SELECT uuid FROM shop_price_tag_templates WHERE id = ?1",
+                    params![id],
+                    |r| r.get(0),
+                )
+                .ok();
             tx.execute(
                 "DELETE FROM shop_price_tag_templates WHERE id = ?1",
                 params![id],
             )?;
+            if let Some(u) = del_uuid {
+                let _ = outbox::enqueue_event(tx, "shop_price_tag_templates", &u, "delete", "{}");
+            }
             write_audit_log(
                 tx,
                 &user.username,

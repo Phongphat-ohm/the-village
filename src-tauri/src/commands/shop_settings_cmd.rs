@@ -3,7 +3,7 @@ use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use crate::db::{outbox, with_transaction, write_audit_log};
+use crate::db::{shop_outbox, with_transaction, write_audit_log};
 use crate::error::{AppError, AppResult};
 use crate::security::rbac::require_permission;
 use crate::state::AppState;
@@ -128,10 +128,6 @@ pub fn update_shop_settings(
         &user.username,
         |tx| {
             let before = load_shop_settings(tx)?;
-            let uuid: String =
-                tx.query_row("SELECT uuid FROM shop_settings WHERE id = 1", [], |r| {
-                    r.get(0)
-                })?;
             tx.execute(
                 "UPDATE shop_settings SET
                     shop_name = ?1, share_price = ?2, registration_fee = ?3,
@@ -167,13 +163,7 @@ pub fn update_shop_settings(
                 Some(&serde_json::to_string(&before).unwrap_or_default()),
                 Some(&serde_json::to_string(&after).unwrap_or_default()),
             )?;
-            let _ = outbox::enqueue_event(
-                tx,
-                "shop_settings",
-                &uuid,
-                "upsert",
-                &serde_json::to_string(&after).unwrap_or_default(),
-            );
+            let _ = shop_outbox::enqueue_shop_settings(tx);
             Ok(after)
         },
     )

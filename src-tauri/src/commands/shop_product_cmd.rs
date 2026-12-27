@@ -6,7 +6,7 @@ use uuid::Uuid;
 use village_core::shop::{calculate_weighted_average_cost, classify_stock_alert, round2, round3};
 
 use crate::commands::shop_settings_cmd::load_shop_settings;
-use crate::db::{next_running_code, outbox, with_transaction, write_audit_log};
+use crate::db::{next_running_code, shop_outbox, with_transaction, write_audit_log};
 use crate::error::{AppError, AppResult};
 use crate::security::rbac::{require_any_permission, require_permission};
 use crate::state::AppState;
@@ -273,13 +273,7 @@ pub fn save_shop_category(
                 None,
                 Some(&serde_json::to_string(&dto).unwrap_or_default()),
             )?;
-            let _ = outbox::enqueue_event(
-                tx,
-                "shop_categories",
-                &uuid,
-                "upsert",
-                &serde_json::to_string(&dto).unwrap_or_default(),
-            );
+            let _ = shop_outbox::enqueue_shop_category(tx, id, "upsert");
             Ok(dto)
         },
     )
@@ -309,6 +303,7 @@ pub fn toggle_shop_category_active(state: State<'_, AppState>, id: i64) -> AppRe
                 "UPDATE shop_categories SET is_active = ?1, version = version + 1, updated_at = ?2 WHERE id = ?3",
                 params![next, now, id],
             )?;
+            let _ = shop_outbox::enqueue_shop_category(tx, id, "upsert");
             Ok(next != 0)
         },
     )
@@ -501,6 +496,9 @@ pub fn save_shop_product(
                             now,
                         ],
                     )?;
+                    let mov_id = tx.last_insert_rowid();
+                    let _ = shop_outbox::enqueue_shop_product(tx, new_id, "upsert");
+                    let _ = shop_outbox::enqueue_shop_stock_movement(tx, mov_id);
                 }
                 new_id
             };
@@ -525,13 +523,7 @@ pub fn save_shop_product(
                 None,
                 Some(&serde_json::to_string(&dto).unwrap_or_default()),
             )?;
-            let _ = outbox::enqueue_event(
-                tx,
-                "shop_products",
-                &dto.uuid,
-                "upsert",
-                &serde_json::to_string(&dto).unwrap_or_default(),
-            );
+            let _ = shop_outbox::enqueue_shop_product(tx, id, "upsert");
             Ok(dto)
         },
     )
@@ -561,6 +553,7 @@ pub fn toggle_shop_product_active(state: State<'_, AppState>, id: i64) -> AppRes
                 "UPDATE shop_products SET is_active = ?1, version = version + 1, updated_at = ?2 WHERE id = ?3",
                 params![next, now, id],
             )?;
+            let _ = shop_outbox::enqueue_shop_product(tx, id, "upsert");
             Ok(next != 0)
         },
     )
@@ -659,13 +652,8 @@ pub fn record_shop_stock_movement(
                 None,
                 Some(&serde_json::to_string(&dto).unwrap_or_default()),
             )?;
-            let _ = outbox::enqueue_event(
-                tx,
-                "shop_stock_movements",
-                &mov_uuid,
-                "insert",
-                &serde_json::to_string(&dto).unwrap_or_default(),
-            );
+            let _ = shop_outbox::enqueue_shop_product(tx, input.product_id, "upsert");
+            let _ = shop_outbox::enqueue_shop_stock_movement(tx, mov_id);
             Ok(dto)
         },
     )

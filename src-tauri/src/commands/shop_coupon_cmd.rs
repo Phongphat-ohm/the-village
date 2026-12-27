@@ -9,7 +9,7 @@ use village_core::shop::{
     generate_coupon_batch_codes, round2, validate_coupon_rules, CouponRuleInput,
 };
 
-use crate::db::{outbox, with_transaction, write_audit_log};
+use crate::db::{outbox, shop_outbox, with_transaction, write_audit_log};
 use crate::error::{AppError, AppResult};
 use crate::security::rbac::{require_any_permission, require_permission};
 use crate::state::AppState;
@@ -291,13 +291,7 @@ pub fn save_shop_coupon(
                 None,
                 Some(&serde_json::to_string(&dto).unwrap_or_default()),
             )?;
-            let _ = outbox::enqueue_event(
-                tx,
-                "shop_coupons",
-                &dto.uuid,
-                "upsert",
-                &serde_json::to_string(&dto).unwrap_or_default(),
-            );
+            let _ = shop_outbox::enqueue_shop_coupon(tx, id, "upsert");
             Ok(dto)
         },
     )
@@ -392,6 +386,7 @@ pub fn generate_shop_coupon_batch(
             )?;
             let batch_id = tx.last_insert_rowid();
 
+            let _ = shop_outbox::enqueue_shop_coupon_batch(tx, batch_id);
             let mut created_coupons = Vec::with_capacity(codes.len());
             for code in &codes {
                 let c_uuid = Uuid::now_v7().to_string();
@@ -420,14 +415,9 @@ pub fn generate_shop_coupon_batch(
                         now,
                     ],
                 )?;
+                let c_id = tx.last_insert_rowid();
                 let dto = load_coupon_by_code(tx, code)?;
-                let _ = outbox::enqueue_event(
-                    tx,
-                    "shop_coupons",
-                    &dto.uuid,
-                    "upsert",
-                    &serde_json::to_string(&dto).unwrap_or_default(),
-                );
+                let _ = shop_outbox::enqueue_shop_coupon(tx, c_id, "upsert");
                 created_coupons.push(dto);
             }
 
@@ -456,13 +446,6 @@ pub fn generate_shop_coupon_batch(
                 None,
                 Some(&serde_json::to_string(&batch_dto).unwrap_or_default()),
             )?;
-            let _ = outbox::enqueue_event(
-                tx,
-                "shop_coupon_batches",
-                &batch_uuid,
-                "insert",
-                &serde_json::to_string(&batch_dto).unwrap_or_default(),
-            );
 
             Ok(GenerateCouponBatchResult {
                 batch: batch_dto,
@@ -623,13 +606,7 @@ pub fn save_shop_card_template(
                 None,
                 Some(&serde_json::json!({ "id": id, "name": dto.name }).to_string()),
             )?;
-            let _ = outbox::enqueue_event(
-                tx,
-                "shop_card_templates",
-                &uuid,
-                "upsert",
-                &serde_json::to_string(&dto).unwrap_or_default(),
-            );
+            let _ = shop_outbox::enqueue_shop_template(tx, "shop_card_templates", id, "upsert");
             Ok(dto)
         },
     )
@@ -648,7 +625,17 @@ pub fn delete_shop_card_template(state: State<'_, AppState>, id: i64) -> AppResu
         "delete_shop_card_template",
         &user.username,
         |tx| {
+            let del_uuid: Option<String> = tx
+                .query_row(
+                    "SELECT uuid FROM shop_card_templates WHERE id = ?1",
+                    params![id],
+                    |r| r.get(0),
+                )
+                .ok();
             tx.execute("DELETE FROM shop_card_templates WHERE id = ?1", params![id])?;
+            if let Some(u) = del_uuid {
+                let _ = outbox::enqueue_event(tx, "shop_card_templates", &u, "delete", "{}");
+            }
             write_audit_log(
                 tx,
                 &user.username,
@@ -687,6 +674,7 @@ pub fn toggle_shop_coupon_active(state: State<'_, AppState>, id: i64) -> AppResu
                 "UPDATE shop_coupons SET is_active = ?1, version = version + 1, updated_at = ?2 WHERE id = ?3",
                 params![next, now, id],
             )?;
+            let _ = shop_outbox::enqueue_shop_coupon(tx, id, "upsert");
             Ok(next != 0)
         },
     )

@@ -6,7 +6,7 @@ use uuid::Uuid;
 use village_core::shop::{calculate_dividend_payouts, round2, DividendMemberInput};
 use village_core::sync_rules::validate_dividend_period_transition;
 
-use crate::db::{outbox, with_transaction, write_audit_log};
+use crate::db::{shop_outbox, with_transaction, write_audit_log};
 use crate::error::{AppError, AppResult};
 use crate::security::rbac::require_permission;
 use crate::state::AppState;
@@ -400,13 +400,7 @@ pub fn create_or_recalculate_shop_dividend(
                 None,
                 Some(&serde_json::to_string(&dto).unwrap_or_default()),
             )?;
-            let _ = outbox::enqueue_event(
-                tx,
-                "shop_dividend_periods",
-                &dto.uuid,
-                "upsert",
-                &serde_json::to_string(&dto).unwrap_or_default(),
-            );
+            let _ = shop_outbox::enqueue_shop_dividend_period(tx, period_id, "upsert");
             Ok(dto)
         },
     )
@@ -451,6 +445,7 @@ pub fn approve_shop_dividend_period(
                 None,
                 Some(&serde_json::to_string(&dto).unwrap_or_default()),
             )?;
+            let _ = shop_outbox::enqueue_shop_dividend_period(tx, period_id, "upsert");
             Ok(dto)
         },
     )
@@ -509,6 +504,7 @@ pub fn pay_shop_dividend_payout(
                     params![now, period_id],
                 )?;
             }
+            let _ = shop_outbox::enqueue_shop_dividend_period(tx, period_id, "upsert");
             load_period_by_id(tx, period_id)
         },
     )

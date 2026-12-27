@@ -6,7 +6,7 @@ use uuid::Uuid;
 use village_core::shop::round2;
 
 use crate::commands::shop_settings_cmd::load_shop_settings;
-use crate::db::{next_running_code, outbox, with_transaction, write_audit_log};
+use crate::db::{next_running_code, shop_outbox, with_transaction, write_audit_log};
 use crate::error::{AppError, AppResult};
 use crate::security::rbac::require_permission;
 use crate::state::AppState;
@@ -391,13 +391,11 @@ pub fn create_shop_member(
                         now,
                     ],
                 )?;
-                let _ = outbox::enqueue_event(
-                    tx,
-                    "shop_share_transactions",
-                    &tx_uuid,
-                    "insert",
-                    &serde_json::json!({ "tx_no": tx_no, "member_id": member_id, "amount": share_capital }).to_string(),
-                );
+                let tx_id = tx.last_insert_rowid();
+                let _ = shop_outbox::enqueue_shop_member(tx, member_id, "upsert");
+                let _ = shop_outbox::enqueue_shop_share_tx(tx, tx_id);
+            } else {
+                let _ = shop_outbox::enqueue_shop_member(tx, member_id, "upsert");
             }
 
             let dto = fetch_member_by_id(tx, member_id)?;
@@ -410,13 +408,6 @@ pub fn create_shop_member(
                 None,
                 Some(&serde_json::to_string(&dto).unwrap_or_default()),
             )?;
-            let _ = outbox::enqueue_event(
-                tx,
-                "shop_members",
-                &member_uuid,
-                "upsert",
-                &serde_json::to_string(&dto).unwrap_or_default(),
-            );
             Ok(dto)
         },
     )
@@ -496,13 +487,7 @@ pub fn update_shop_member(
                 Some(&serde_json::to_string(&before).unwrap_or_default()),
                 Some(&serde_json::to_string(&after).unwrap_or_default()),
             )?;
-            let _ = outbox::enqueue_event(
-                tx,
-                "shop_members",
-                &after.uuid,
-                "upsert",
-                &serde_json::to_string(&after).unwrap_or_default(),
-            );
+            let _ = shop_outbox::enqueue_shop_member(tx, input.id, "upsert");
             Ok(after)
         },
     )
@@ -614,13 +599,8 @@ pub fn record_shop_share_tx(
                 None,
                 Some(&serde_json::to_string(&dto).unwrap_or_default()),
             )?;
-            let _ = outbox::enqueue_event(
-                tx,
-                "shop_share_transactions",
-                &tx_uuid,
-                "insert",
-                &serde_json::to_string(&dto).unwrap_or_default(),
-            );
+            let _ = shop_outbox::enqueue_shop_member(tx, member.id, "upsert");
+            let _ = shop_outbox::enqueue_shop_share_tx(tx, tx_id);
             Ok(dto)
         },
     )

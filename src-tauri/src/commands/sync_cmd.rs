@@ -258,6 +258,35 @@ pub fn trigger_sync_now(state: State<'_, AppState>) -> AppResult<()> {
                     Ok(())
                 },
             );
+        } else if mode == "online" {
+            // Backfill Village Shop Fund records once for stations that were already online
+            // before Shop Cloud Sync was enabled.
+            let shop_synced: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM sync_outbox WHERE entity_type LIKE 'shop_%' AND synced_at IS NOT NULL",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap_or(0);
+            let shop_pending: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM sync_outbox WHERE entity_type LIKE 'shop_%' AND synced_at IS NULL",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap_or(0);
+            if shop_synced == 0 && shop_pending == 0 {
+                let _ = with_transaction(
+                    &mut conn,
+                    &state.paths.logs_dir,
+                    "trigger_shop_sync_backfill",
+                    &user.username,
+                    |tx| {
+                        crate::db::shop_outbox::enqueue_all_shop_snapshot(tx)?;
+                        Ok(())
+                    },
+                );
+            }
         }
     }
     state.sync_notify.notify_one();

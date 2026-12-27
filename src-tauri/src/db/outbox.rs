@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::error::AppResult;
 
-fn is_online(tx: &Transaction<'_>) -> bool {
+pub(crate) fn is_online(tx: &Transaction<'_>) -> bool {
     tx.query_row("SELECT mode FROM device_config WHERE id = 1", [], |r| {
         r.get::<_, String>(0)
     })
@@ -359,6 +359,9 @@ pub fn enqueue_all_local_snapshot(tx: &Transaction<'_>) -> AppResult<usize> {
         enqueue_water_bill(tx, id, "upsert")?;
         count += 1;
     }
+
+    // Village Shop Fund entities in strict FK order
+    count += crate::db::shop_outbox::enqueue_all_shop_snapshot(tx)?;
 
     Ok(count)
 }
