@@ -317,97 +317,122 @@ export default function ShopPosPage() {
     scanRef.current?.focus();
   };
 
-  // Global POS Keyboard Shortcuts
+  // Global POS Keyboard Shortcuts (capture phase + physical e.code for 100% Thai/EN keyboard parity)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const anyModalOpen = !!measureProduct || checkoutOpen || !!receiptSale || shortcutsOpen || holdOpen;
+      const code = e.code;
+      const anyModalOpen =
+        !!measureProduct || checkoutOpen || !!receiptSale || shortcutsOpen || holdOpen;
+      const activeEl = document.activeElement as HTMLElement | null;
+      const isTypingText =
+        activeEl?.tagName === "TEXTAREA" ||
+        (activeEl?.tagName === "INPUT" &&
+          !["checkbox", "radio", "button"].includes((activeEl as HTMLInputElement).type));
 
-      if (e.key === "F1") {
+      if (code === "F1" || e.key === "F1") {
         e.preventDefault();
+        e.stopPropagation();
         setShortcutsOpen((v) => !v);
         return;
       }
-      if (e.key === "F11") {
+      if (code === "F11" || e.key === "F11") {
         e.preventDefault();
+        e.stopImmediatePropagation();
         setFullscreen((v) => !v);
+        setTimeout(() => scanRef.current?.focus(), 40);
         return;
       }
       if (checkoutOpen) {
-        if (e.key === "1" && (document.activeElement as HTMLElement)?.tagName !== "INPUT") {
-          setPaymentMethod("cash");
-        } else if (e.key === "2" && (document.activeElement as HTMLElement)?.tagName !== "INPUT") {
-          setPaymentMethod("transfer");
-        } else if (e.key === "3" && (document.activeElement as HTMLElement)?.tagName !== "INPUT") {
-          setPaymentMethod("credit");
+        if (!isTypingText) {
+          if (code === "Digit1" || code === "Numpad1") {
+            e.preventDefault();
+            setPaymentMethod("cash");
+          } else if (code === "Digit2" || code === "Numpad2") {
+            e.preventDefault();
+            setPaymentMethod("transfer");
+          } else if (code === "Digit3" || code === "Numpad3") {
+            e.preventDefault();
+            setPaymentMethod("credit");
+          }
         }
         return;
       }
       if (anyModalOpen) return;
 
-      if (e.key === "F2") {
+      if (code === "F2" || e.key === "F2") {
         e.preventDefault();
         focusScanMode("product");
-      } else if (e.key === "F3") {
+      } else if (code === "F3" || e.key === "F3") {
         e.preventDefault();
         searchRef.current?.focus();
-      } else if (e.key === "F4") {
+      } else if (code === "F4" || e.key === "F4") {
         e.preventDefault();
         focusScanMode("member");
-      } else if (e.key === "F6") {
+      } else if (code === "F6" || e.key === "F6") {
         e.preventDefault();
         if (billDiscountType === "none") setBillDiscountType("fixed");
         setTimeout(() => billDiscRef.current?.focus(), 0);
-      } else if (e.key === "F7") {
+      } else if (code === "F7" || e.key === "F7") {
         e.preventDefault();
         focusScanMode("coupon");
-      } else if (e.key === "F8") {
+      } else if (code === "F8" || e.key === "F8") {
         e.preventDefault();
         setHoldOpen(true);
-      } else if (e.key === "F9") {
+      } else if (code === "F9" || e.key === "F9") {
         e.preventDefault();
         openCheckout();
-      } else if (e.key === "Escape") {
+      } else if (code === "Escape") {
         setScanInput("");
         setScanMode("product");
         scanRef.current?.focus();
-      } else if (
-        (document.activeElement as HTMLElement)?.tagName !== "INPUT" &&
-        (document.activeElement as HTMLElement)?.tagName !== "SELECT" &&
-        cart.length > 0
-      ) {
-        if (e.key === "ArrowDown") {
+      } else if (!isTypingText && cart.length > 0) {
+        if (code === "ArrowDown") {
           e.preventDefault();
           setSelectedCartIdx((i) => Math.min(cart.length - 1, i + 1));
-        } else if (e.key === "ArrowUp") {
+        } else if (code === "ArrowUp") {
           e.preventDefault();
           setSelectedCartIdx((i) => Math.max(0, i - 1));
-        } else if (e.key === "+" || e.key === "=") {
+        } else if (code === "Equal" || code === "NumpadAdd" || e.key === "+") {
           e.preventDefault();
           setCart((prev) =>
             prev.map((x, i) =>
               i === selectedCartIdx
-                ? { ...x, qty: Math.round((x.qty + (x.product.measure_group !== "unit" ? 0.5 : 1)) * 1000) / 1000 }
+                ? {
+                    ...x,
+                    qty:
+                      Math.round(
+                        (x.qty + (x.product.measure_group !== "unit" ? 0.5 : 1)) * 1000
+                      ) / 1000,
+                  }
                 : x
             )
           );
-        } else if (e.key === "-") {
+        } else if (code === "Minus" || code === "NumpadSubtract" || e.key === "-") {
           e.preventDefault();
           setCart((prev) =>
             prev.map((x, i) =>
               i === selectedCartIdx
-                ? { ...x, qty: Math.max(0.001, Math.round((x.qty - (x.product.measure_group !== "unit" ? 0.5 : 1)) * 1000) / 1000) }
+                ? {
+                    ...x,
+                    qty: Math.max(
+                      0.001,
+                      Math.round(
+                        (x.qty - (x.product.measure_group !== "unit" ? 0.5 : 1)) * 1000
+                      ) / 1000
+                    ),
+                  }
                 : x
             )
           );
-        } else if (e.key === "Delete") {
+        } else if (code === "Delete") {
           e.preventDefault();
           setCart((prev) => prev.filter((_, i) => i !== selectedCartIdx));
           setSelectedCartIdx((i) => Math.max(0, i - 1));
         }
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, { capture: true });
+    return () => window.removeEventListener("keydown", onKeyDown, { capture: true });
   }, [
     billDiscountType,
     cart.length,
@@ -532,7 +557,7 @@ export default function ShopPosPage() {
     <div
       className={
         fullscreen
-          ? "fixed inset-0 z-[60] flex flex-col gap-2.5 bg-slate-100 p-3 overflow-hidden"
+          ? "fixed inset-0 z-[45] flex flex-col gap-2.5 bg-slate-100 p-3 overflow-hidden"
           : "flex flex-col gap-2.5 h-[calc(100vh-116px)] min-h-[580px] overflow-hidden"
       }
     >
