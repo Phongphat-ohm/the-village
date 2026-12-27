@@ -645,7 +645,7 @@ export function PriceTagA4Inspector({
   const effectiveHeightMm = resolveEffectiveTagHeightMm(template, config);
   const effectiveConfig = { ...config, tagHeightMm: effectiveHeightMm };
   const metrics = computePriceTagGridMetrics(effectiveConfig);
-  const autoContentMm = estimatePriceTagContentHeightMm(template);
+  const autoContentMm = estimatePriceTagContentHeightMm(template, config);
 
   return (
     <div className="space-y-4">
