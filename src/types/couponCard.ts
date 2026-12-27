@@ -17,9 +17,11 @@ export type CardBlockKind =
   | "barcode"
   | "divider"
   | "spacer"
-  | "columns";
+  | "columns"
+  | "box";
 
 export interface BaseBlockStyle {
+  label?: string;
   margin: BoxSpacing;
   padding: BoxSpacing;
   align: BlockAlign;
@@ -88,6 +90,7 @@ export type LeafCardBlock =
 
 export interface ColumnSlot {
   id: string;
+  label?: string;
   widthWeight: number; // proportional weight (e.g. 1, 2, 3)
   verticalAlign: "top" | "center" | "bottom";
   padding: BoxSpacing;
@@ -105,7 +108,28 @@ export interface ColumnsCardBlock extends BaseBlockStyle {
   columns: ColumnSlot[];
 }
 
-export type CardBlock = LeafCardBlock | ColumnsCardBlock;
+export type BoxFlexDirection = "column" | "row";
+export type BoxJustifyContent =
+  | "flex-start"
+  | "center"
+  | "flex-end"
+  | "space-between"
+  | "space-around";
+export type BoxAlignItems = "flex-start" | "center" | "flex-end" | "stretch";
+
+export interface BoxCardBlock extends BaseBlockStyle {
+  id: string;
+  kind: "box";
+  flexDirection: BoxFlexDirection;
+  justifyContent: BoxJustifyContent;
+  alignItems: BoxAlignItems;
+  flexWrap: "nowrap" | "wrap";
+  gapPx: number;
+  borderStyle: "solid" | "dashed";
+  blocks: LeafCardBlock[];
+}
+
+export type CardBlock = LeafCardBlock | ColumnsCardBlock | BoxCardBlock;
 
 export interface CardContainerStyle {
   backgroundColor: string;
@@ -269,6 +293,42 @@ export function createNewLeafBlock(kind: LeafCardBlock["kind"]): LeafCardBlock {
 }
 
 export function createNewBlock(kind: CardBlockKind): CardBlock {
+  if (kind === "box") {
+    return {
+      id: makeBlockId("box"),
+      kind: "box",
+      label: "กล่องจัดวาง (Flex)",
+      margin: { top: 4, right: 0, bottom: 4, left: 0 },
+      padding: { top: 8, right: 10, bottom: 8, left: 10 },
+      align: "left",
+      backgroundColor: "#f8fafc",
+      borderColor: "#cbd5e1",
+      borderWidth: 1,
+      borderRadius: 6,
+      borderStyle: "solid",
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      flexWrap: "nowrap",
+      gapPx: 8,
+      blocks: [
+        {
+          ...(createNewLeafBlock("text") as TextCardBlock),
+          align: "left",
+          fontWeight: "bold",
+          fontSize: 13,
+          text: "{{name}}",
+          margin: zeroBox(0),
+        },
+        {
+          ...(createNewLeafBlock("badge") as BadgeCardBlock),
+          fontSize: 14,
+          text: "{{discount}}",
+          margin: zeroBox(0),
+        },
+      ],
+    };
+  }
   if (kind === "columns") {
     return {
       id: makeBlockId("cols"),

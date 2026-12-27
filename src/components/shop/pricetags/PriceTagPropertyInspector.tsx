@@ -18,6 +18,7 @@ import {
   type ColumnSlot,
   type LeafCardBlock,
 } from "../../../types/couponCard";
+import { FlexBoxInspectorSection } from "../designer/FlexBoxInspectorSection";
 import {
   computePriceTagGridMetrics,
   createNewPriceTagLeafBlock,
@@ -143,6 +144,27 @@ export function PriceTagBlockInspector({
 
   return (
     <div className="space-y-4">
+      {/* Component Rename (Label) */}
+      <div>
+        <label className="text-xs font-bold text-slate-700">ชื่อคอมโพเนนต์ (ตั้งชื่อเพื่อจำง่าย)</label>
+        <input
+          type="text"
+          value={block.label ?? ""}
+          onChange={(e) => onChange({ ...block, label: e.target.value })}
+          placeholder="เช่น ชื่อสินค้า, ป้ายราคาหลัก, กล่องหัวป้าย..."
+          className="mt-1.5 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-medium"
+        />
+      </div>
+
+      {block.kind === "box" && (
+        <FlexBoxInspectorSection
+          block={block}
+          onChange={onChange}
+          createChildLeaf={createNewPriceTagLeafBlock}
+          onSelectChildBlock={onSelectChildBlock}
+        />
+      )}
+
       {(block.kind === "text" || block.kind === "badge") && (
         <>
           <div>

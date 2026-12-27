@@ -3,7 +3,8 @@ import type { CardBlockKind } from "../../../types/couponCard";
 
 export type DropTargetSpec =
   | { zone: "root"; index: number }
-  | { zone: "column"; columnsBlockId: string; columnId: string; index: number };
+  | { zone: "column"; columnsBlockId: string; columnId: string; index: number }
+  | { zone: "box"; boxBlockId: string; index: number };
 
 export type DragPayload =
   | { mode: "new"; kind: CardBlockKind; label?: string }
@@ -18,9 +19,9 @@ export interface ActiveDragState {
 
 export function dropSpecKey(target: DropTargetSpec | null): string {
   if (!target) return "";
-  return target.zone === "root"
-    ? `root:${target.index}`
-    : `col:${target.columnsBlockId}:${target.columnId}:${target.index}`;
+  if (target.zone === "root") return `root:${target.index}`;
+  if (target.zone === "box") return `box:${target.boxBlockId}:${target.index}`;
+  return `col:${target.columnsBlockId}:${target.columnId}:${target.index}`;
 }
 
 export function isSameDropTarget(a: DropTargetSpec | null, b: DropTargetSpec | null): boolean {
@@ -33,10 +34,18 @@ export function encodeDropSpecAttr(target: DropTargetSpec): string {
 }
 
 function isTargetAllowed(payload: DragPayload, target: DropTargetSpec): boolean {
-  if (target.zone === "column") {
-    if (payload.mode === "new" && payload.kind === "columns") return false;
+  if (target.zone === "column" || target.zone === "box") {
+    if (payload.mode === "new" && (payload.kind === "columns" || payload.kind === "box")) {
+      return false;
+    }
     if (payload.mode === "move" && payload.isColumnsContainer) return false;
-    if (payload.mode === "move" && payload.blockId === target.columnsBlockId) return false;
+    if (
+      payload.mode === "move" &&
+      ((target.zone === "column" && payload.blockId === target.columnsBlockId) ||
+        (target.zone === "box" && payload.blockId === target.boxBlockId))
+    ) {
+      return false;
+    }
   }
   return true;
 }

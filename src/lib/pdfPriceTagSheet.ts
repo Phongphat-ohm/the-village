@@ -219,6 +219,87 @@ async function renderBlockToPdfContent(
   shopName: string,
   availWidthPt: number
 ): Promise<Content> {
+  if (blk.kind === "box") {
+    const padX = pxToPt(blk.padding.left + blk.padding.right);
+    const innerW = Math.max(24, availWidthPt - pxToPt(blk.margin.left + blk.margin.right) - padX);
+    const gapPt = pxToPt(blk.gapPx);
+
+    let innerContent: Content;
+    if (blk.flexDirection === "row" && blk.blocks.length > 0) {
+      const colW = Math.max(
+        18,
+        (innerW - gapPt * Math.max(0, blk.blocks.length - 1)) / blk.blocks.length
+      );
+      const rowCols: Column[] = [];
+      for (const child of blk.blocks) {
+        const node = await renderLeafToPdfContent(child, product, shopName, colW);
+        rowCols.push({ width: "*", stack: [node] });
+      }
+      innerContent = { columns: rowCols, columnGap: gapPt };
+    } else {
+      const stackNodes: Content[] = [];
+      for (const child of blk.blocks) {
+        stackNodes.push(await renderLeafToPdfContent(child, product, shopName, innerW));
+      }
+      innerContent = { stack: stackNodes.length > 0 ? stackNodes : [{ text: " " }] };
+    }
+
+    const boxMargin: [number, number, number, number] = [
+      pxToPt(blk.margin.left),
+      pxToPt(blk.margin.top),
+      pxToPt(blk.margin.right),
+      pxToPt(blk.margin.bottom),
+    ];
+
+    if (blk.backgroundColor || blk.borderWidth > 0) {
+      const bw = blk.borderWidth > 0 ? Math.max(0.5, pxToPt(blk.borderWidth)) : 0;
+      return {
+        margin: boxMargin,
+        table: {
+          widths: ["*"],
+          body: [
+            [
+              {
+                stack: [innerContent],
+                fillColor: blk.backgroundColor || undefined,
+                margin: [
+                  pxToPt(blk.padding.left),
+                  pxToPt(blk.padding.top),
+                  pxToPt(blk.padding.right),
+                  pxToPt(blk.padding.bottom),
+                ],
+              },
+            ],
+          ],
+        },
+        layout: {
+          hLineWidth: () => bw,
+          vLineWidth: () => bw,
+          hLineColor: () => blk.borderColor || "transparent",
+          vLineColor: () => blk.borderColor || "transparent",
+          hLineStyle: () =>
+            blk.borderStyle === "dashed" ? { dash: { length: 3, space: 2 } } : null,
+          vLineStyle: () =>
+            blk.borderStyle === "dashed" ? { dash: { length: 3, space: 2 } } : null,
+          paddingLeft: () => 0,
+          paddingRight: () => 0,
+          paddingTop: () => 0,
+          paddingBottom: () => 0,
+        },
+      };
+    }
+
+    return {
+      stack: [innerContent],
+      margin: [
+        boxMargin[0] + pxToPt(blk.padding.left),
+        boxMargin[1] + pxToPt(blk.padding.top),
+        boxMargin[2] + pxToPt(blk.padding.right),
+        boxMargin[3] + pxToPt(blk.padding.bottom),
+      ],
+    };
+  }
+
   if (blk.kind !== "columns") {
     return renderLeafToPdfContent(blk, product, shopName, availWidthPt);
   }

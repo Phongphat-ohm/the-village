@@ -12,6 +12,7 @@ import {
   type LeafCardBlock,
 } from "../../../types/couponCard";
 import { swal } from "../../../lib/swal";
+import { FlexBoxInspectorSection } from "../designer/FlexBoxInspectorSection";
 
 function BoxSpacingEditor({
   label,
@@ -144,6 +145,29 @@ export function BlockInspectorPanel({
 
   return (
     <div className="space-y-4 text-sm">
+      {/* Component Rename (Label) */}
+      <div>
+        <label className="block text-xs font-bold text-slate-700">
+          ชื่อคอมโพเนนต์ (ตั้งชื่อเพื่อจำง่าย)
+        </label>
+        <input
+          type="text"
+          value={block.label ?? ""}
+          onChange={(e) => onChange({ ...block, label: e.target.value })}
+          placeholder="เช่น หัวบัตร, กล่องส่วนลด, โลโก้ร้าน..."
+          className="mt-1.5 h-10 w-full rounded-xl border border-slate-300 px-3 text-sm font-medium"
+        />
+      </div>
+
+      {block.kind === "box" && (
+        <FlexBoxInspectorSection
+          block={block}
+          onChange={onChange}
+          createChildLeaf={createNewLeafBlock}
+          onSelectChildBlock={onSelectChildBlock}
+        />
+      )}
+
       {/* Text / Badge content + variable chips */}
       {(block.kind === "text" || block.kind === "badge") && (
         <div className="space-y-2.5">

@@ -379,6 +379,88 @@ export function CouponCardRenderer({
         {blocks.map((blk, rootIdx) => {
           const rootSpec: DropTargetSpec = { zone: "root", index: rootIdx };
 
+          if (blk.kind === "box") {
+            const isBoxSelected = selectedBlockId === blk.id;
+            const boxEndSpec: DropTargetSpec = {
+              zone: "box",
+              boxBlockId: blk.id,
+              index: blk.blocks.length,
+            };
+            const isHoverRoot = isSameDropTarget(activeDropTarget, rootSpec);
+            const isHoverBoxEnd = isSameDropTarget(activeDropTarget, boxEndSpec);
+
+            return (
+              <div
+                key={blk.id}
+                data-drop-spec={dndEnabled ? encodeDropSpecAttr(boxEndSpec) : undefined}
+                onPointerDown={(e) => {
+                  if (onSelectBlock) onSelectBlock(blk.id);
+                  if (!dndEnabled) return;
+                  onStartPointerDrag?.(e, {
+                    mode: "move",
+                    blockId: blk.id,
+                    isColumnsContainer: true,
+                    label: `ย้าย: ${blk.label || "กล่องจัดวาง (Flex)"}`,
+                  });
+                }}
+                onClick={(e) => {
+                  if (onSelectBlock) {
+                    e.stopPropagation();
+                    onSelectBlock(blk.id);
+                  }
+                }}
+                className={
+                  interactive
+                    ? `group/box relative cursor-grab active:cursor-grabbing transition rounded ${
+                        isHoverBoxEnd
+                          ? "ring-2 ring-blue-600 bg-blue-50/40"
+                          : isBoxSelected
+                            ? "ring-2 ring-blue-600 ring-offset-1"
+                            : "hover:ring-1 hover:ring-blue-400"
+                      }`
+                    : ""
+                }
+                style={{
+                  marginTop: `${blk.margin.top}px`,
+                  marginRight: `${blk.margin.right}px`,
+                  marginBottom: `${blk.margin.bottom}px`,
+                  marginLeft: `${blk.margin.left}px`,
+                  paddingTop: `${blk.padding.top}px`,
+                  paddingRight: `${blk.padding.right}px`,
+                  paddingBottom: `${blk.padding.bottom}px`,
+                  paddingLeft: `${blk.padding.left}px`,
+                  backgroundColor: blk.backgroundColor || undefined,
+                  border:
+                    blk.borderWidth > 0 && blk.borderColor
+                      ? `${blk.borderWidth}px ${blk.borderStyle || "solid"} ${blk.borderColor}`
+                      : undefined,
+                  borderRadius: blk.borderRadius ? `${blk.borderRadius}px` : undefined,
+                  display: "flex",
+                  flexDirection: blk.flexDirection,
+                  justifyContent: blk.justifyContent,
+                  alignItems: blk.alignItems,
+                  flexWrap: blk.flexWrap || "nowrap",
+                  gap: `${blk.gapPx}px`,
+                }}
+              >
+                {isHoverRoot && <div className="h-1.5 w-full rounded-full bg-blue-600 mb-1 animate-pulse" />}
+                {blk.blocks.map((child, childIdx) =>
+                  renderLeaf(child, {
+                    zone: "box",
+                    boxBlockId: blk.id,
+                    index: childIdx,
+                  })
+                )}
+                {interactive && (blk.blocks.length === 0 || isDragging) && (
+                  <div className="my-0.5 flex items-center justify-center gap-1 rounded border border-dashed border-blue-300 bg-blue-50/60 px-2 py-1 text-[11px] font-semibold text-blue-700 pointer-events-none">
+                    <PlusCircle className="h-3.5 w-3.5" />
+                    วางบล็อกใน{blk.label || "กล่อง"}
+                  </div>
+                )}
+              </div>
+            );
+          }
+
           if (blk.kind !== "columns") {
             return renderLeaf(blk, rootSpec);
           }

@@ -4,6 +4,7 @@ import {
   ArrowDown,
   ArrowUp,
   Barcode,
+  Box,
   ChevronLeft,
   ChevronRight,
   Columns3,
@@ -70,6 +71,7 @@ const BLOCK_TYPE_LABELS: Record<CardBlockKind, string> = {
   image: "รูปภาพ / โลโก้",
   barcode: "บาร์โค้ด / QR",
   columns: "แบ่งคอลัมน์ (Columns)",
+  box: "กล่องจัดวาง (Flex)",
   divider: "เส้นคั่น (Divider)",
   spacer: "ช่องว่าง (Spacer)",
 };
@@ -149,7 +151,7 @@ export function CouponCardDesignerModal({
     }
   }, [open, loadTemplates]);
 
-  // Find selected block (including nested inside any column)
+  // Find selected block (including nested inside any column or box)
   const selectedBlock: CardBlock | null = useMemo(() => {
     if (!selectedBlockId) return null;
     for (const b of template.blocks) {
@@ -159,6 +161,9 @@ export function CouponCardDesignerModal({
           const found = col.blocks.find((c) => c.id === selectedBlockId);
           if (found) return found;
         }
+      } else if (b.kind === "box") {
+        const found = b.blocks.find((c) => c.id === selectedBlockId);
+        if (found) return found;
       }
     }
     return null;
@@ -169,13 +174,19 @@ export function CouponCardDesignerModal({
       ...prev,
       blocks: prev.blocks.map((b) => {
         if (b.id === id) return updated;
-        if (b.kind === "columns" && updated.kind !== "columns") {
+        if (b.kind === "columns" && updated.kind !== "columns" && updated.kind !== "box") {
           return {
             ...b,
             columns: b.columns.map((col) => ({
               ...col,
               blocks: col.blocks.map((c) => (c.id === id ? (updated as LeafCardBlock) : c)),
             })),
+          };
+        }
+        if (b.kind === "box" && updated.kind !== "columns" && updated.kind !== "box") {
+          return {
+            ...b,
+            blocks: b.blocks.map((c) => (c.id === id ? (updated as LeafCardBlock) : c)),
           };
         }
         return b;
@@ -185,14 +196,16 @@ export function CouponCardDesignerModal({
 
   /** Unified Drag-and-Drop placement handler (works from Palette, Tree, and Card Canvas!) */
   const handleDropAtTarget = useCallback((payload: DragPayload, target: DropTargetSpec) => {
-
     if (payload.mode === "new") {
-      if (target.zone === "column" && payload.kind === "columns") {
-        swal.toastInfo("ไม่สามารถซ้อนบล็อกแบ่งคอลัมน์ไว้ในคอลัมน์ย่อยได้");
+      if (
+        (target.zone === "column" || target.zone === "box") &&
+        (payload.kind === "columns" || payload.kind === "box")
+      ) {
+        swal.toastInfo("ไม่สามารถซ้อนกล่องหรือคอลัมน์ไว้ในกล่อง/คอลัมน์ย่อยได้");
         return;
       }
       const created =
-        target.zone === "column"
+        target.zone === "column" || target.zone === "box"
           ? createNewLeafBlock(payload.kind as LeafCardBlock["kind"])
           : createNewBlock(payload.kind);
 
@@ -201,6 +214,17 @@ export function CouponCardDesignerModal({
           const next = [...prev.blocks];
           next.splice(Math.min(target.index, next.length), 0, created);
           return { ...prev, blocks: next };
+        }
+        if (target.zone === "box") {
+          return {
+            ...prev,
+            blocks: prev.blocks.map((b) => {
+              if (b.id !== target.boxBlockId || b.kind !== "box") return b;
+              const next = [...b.blocks];
+              next.splice(Math.min(target.index, next.length), 0, created as LeafCardBlock);
+              return { ...b, blocks: next };
+            }),
+          };
         }
         return {
           ...prev,
@@ -224,15 +248,14 @@ export function CouponCardDesignerModal({
     }
 
     // Move existing block
-    if (target.zone === "column" && payload.isColumnsContainer) {
-      swal.toastInfo("ไม่สามารถย้ายชุดคอลัมน์เข้าไปซ้อนในคอลัมน์ย่อยได้");
+    if ((target.zone === "column" || target.zone === "box") && payload.isColumnsContainer) {
+      swal.toastInfo("ไม่สามารถย้ายกล่องหรือคอลัมน์เข้าไปซ้อนในกล่อง/คอลัมน์ย่อยได้");
       return;
     }
 
     setTemplate((prev) => {
       let extracted: CardBlock | null = null;
 
-      // 1. Extract the dragged block from wherever it currently lives
       const cleanedRoot: CardBlock[] = [];
       for (const b of prev.blocks) {
         if (b.id === payload.blockId) {
@@ -249,6 +272,13 @@ export function CouponCardDesignerModal({
             };
           });
           cleanedRoot.push({ ...b, columns: nextCols });
+        } else if (b.kind === "box") {
+          const found = b.blocks.find((c) => c.id === payload.blockId);
+          if (found) extracted = found;
+          cleanedRoot.push({
+            ...b,
+            blocks: b.blocks.filter((c) => c.id !== payload.blockId),
+          });
         } else {
           cleanedRoot.push(b);
         }
@@ -256,15 +286,27 @@ export function CouponCardDesignerModal({
 
       if (!extracted) return prev;
 
-      // 2. Insert at target destination
       if (target.zone === "root") {
         const next = [...cleanedRoot];
         next.splice(Math.min(target.index, next.length), 0, extracted);
         return { ...prev, blocks: next };
       }
 
-      if (extracted.kind === "columns") return prev;
+      if (extracted.kind === "columns" || extracted.kind === "box") return prev;
       const leafToInsert = extracted as LeafCardBlock;
+
+      if (target.zone === "box") {
+        return {
+          ...prev,
+          blocks: cleanedRoot.map((b) => {
+            if (b.id !== target.boxBlockId || b.kind !== "box") return b;
+            const next = [...b.blocks];
+            next.splice(Math.min(target.index, next.length), 0, leafToInsert);
+            return { ...b, blocks: next };
+          }),
+        };
+      }
+
       return {
         ...prev,
         blocks: cleanedRoot.map((b) => {
@@ -312,6 +354,8 @@ export function CouponCardDesignerModal({
           id: makeBlockId("col"),
           blocks: col.blocks.map((c) => ({ ...c, id: makeBlockId() })),
         }));
+      } else if (copy.kind === "box") {
+        copy.blocks = copy.blocks.map((c) => ({ ...c, id: makeBlockId() }));
       }
       const next = [...prev.blocks];
       next.splice(idx + 1, 0, copy);
@@ -325,17 +369,24 @@ export function CouponCardDesignerModal({
       ...prev,
       blocks: prev.blocks
         .filter((b) => b.id !== id)
-        .map((b) =>
-          b.kind === "columns"
-            ? {
-                ...b,
-                columns: b.columns.map((col) => ({
-                  ...col,
-                  blocks: col.blocks.filter((c) => c.id !== id),
-                })),
-              }
-            : b
-        ),
+        .map((b) => {
+          if (b.kind === "columns") {
+            return {
+              ...b,
+              columns: b.columns.map((col) => ({
+                ...col,
+                blocks: col.blocks.filter((c) => c.id !== id),
+              })),
+            };
+          }
+          if (b.kind === "box") {
+            return {
+              ...b,
+              blocks: b.blocks.filter((c) => c.id !== id),
+            };
+          }
+          return b;
+        }),
     }));
     if (selectedBlockId === id) setSelectedBlockId(null);
   };
@@ -524,6 +575,7 @@ export function CouponCardDesignerModal({
                       ["badge", "ป้ายส่วนลด", Tag],
                       ["image", "รูปภาพ/โลโก้", ImageIcon],
                       ["barcode", "บาร์โค้ด/QR", Barcode],
+                      ["box", "กล่องจัดวาง (Flex)", Box],
                       ["columns", "แบ่งคอลัมน์ (1-4)", Columns3],
                       ["divider", "เส้นคั่น", Minus],
                       ["spacer", "ช่องว่าง", MoveVertical],
@@ -563,8 +615,8 @@ export function CouponCardDesignerModal({
                         startPointerDrag(e, {
                           mode: "move",
                           blockId: blk.id,
-                          isColumnsContainer: blk.kind === "columns",
-                          label: `ย้าย: ${BLOCK_TYPE_LABELS[blk.kind]}`,
+                          isColumnsContainer: blk.kind === "columns" || blk.kind === "box",
+                          label: `ย้าย: ${blk.label?.trim() || BLOCK_TYPE_LABELS[blk.kind]}`,
                         })
                       }
                       className={`rounded-xl border p-2.5 text-sm transition select-none ${
@@ -585,8 +637,11 @@ export function CouponCardDesignerModal({
                         <div className="flex items-center gap-1.5 min-w-0">
                           <GripVertical className="h-4 w-4 shrink-0 text-slate-400 cursor-grab" />
                           <span className="font-bold text-slate-800 truncate">
-                            {idx + 1}. {BLOCK_TYPE_LABELS[blk.kind]}
+                            {idx + 1}. {blk.label?.trim() || BLOCK_TYPE_LABELS[blk.kind]}
                             {blk.kind === "columns" ? ` (${blk.columns.length})` : ""}
+                            {blk.kind === "box"
+                              ? ` (${blk.flexDirection === "row" ? "Row" : "Col"})`
+                              : ""}
                           </span>
                         </div>
                         <div
@@ -631,6 +686,81 @@ export function CouponCardDesignerModal({
                           </button>
                         </div>
                       </div>
+
+                      {blk.kind === "box" && (() => {
+                        const boxEndSpec: DropTargetSpec = {
+                          zone: "box",
+                          boxBlockId: blk.id,
+                          index: blk.blocks.length,
+                        };
+                        return (
+                          <div
+                            data-drop-spec={encodeDropSpecAttr(boxEndSpec)}
+                            className={`mt-2.5 rounded-lg border p-2 space-y-1.5 transition ${
+                              isSameDropTarget(activeDropTarget, boxEndSpec)
+                                ? "border-blue-600 bg-blue-50"
+                                : "border-indigo-200 bg-indigo-50/40"
+                            }`}
+                          >
+                            <div className="flex items-center justify-between text-xs font-bold text-indigo-800">
+                              <span>ภายในกล่อง ({blk.blocks.length})</span>
+                              <span className="text-[11px] font-normal text-slate-400">
+                                ลากบล็อกมาวางได้
+                              </span>
+                            </div>
+                            {blk.blocks.map((child, childIdx) => {
+                              const childSpec: DropTargetSpec = {
+                                zone: "box",
+                                boxBlockId: blk.id,
+                                index: childIdx,
+                              };
+                              return (
+                                <div
+                                  key={child.id}
+                                  data-drop-spec={encodeDropSpecAttr(childSpec)}
+                                  onPointerDown={(e) =>
+                                    startPointerDrag(e, {
+                                      mode: "move",
+                                      blockId: child.id,
+                                      isColumnsContainer: false,
+                                      label: `ย้าย: ${child.label?.trim() || BLOCK_TYPE_LABELS[child.kind]}`,
+                                    })
+                                  }
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedBlockId(child.id);
+                                    setInspectorTab("block");
+                                  }}
+                                  className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs cursor-grab active:cursor-grabbing ${
+                                    isSameDropTarget(activeDropTarget, childSpec)
+                                      ? "border-t-2 border-t-blue-600 bg-blue-50 text-blue-900 font-bold"
+                                      : selectedBlockId === child.id
+                                        ? "bg-blue-700 text-white font-bold"
+                                        : "bg-white border border-slate-200 text-slate-800 font-medium hover:border-blue-400"
+                                  }`}
+                                >
+                                  <span className="inline-flex items-center gap-1.5 truncate">
+                                    <GripVertical className="h-3.5 w-3.5 opacity-60" />
+                                    {child.label?.trim() || BLOCK_TYPE_LABELS[child.kind]}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    data-no-drag="true"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      removeBlockById(child.id);
+                                    }}
+                                    className="rounded px-1 text-sm leading-none opacity-80 hover:opacity-100"
+                                    title="ลบบล็อกย่อย"
+                                  >
+                                    ×
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        );
+                      })()}
 
                       {blk.kind === "columns" && (
                         <div className="mt-2.5 space-y-2 border-t border-slate-200 pt-2.5">
@@ -693,7 +823,7 @@ export function CouponCardDesignerModal({
                                     >
                                       <span className="inline-flex items-center gap-1.5 truncate">
                                         <GripVertical className="h-3.5 w-3.5 opacity-60" />
-                                        {BLOCK_TYPE_LABELS[child.kind]}
+                                        {child.label?.trim() || BLOCK_TYPE_LABELS[child.kind]}
                                       </span>
                                       <button
                                         type="button"

@@ -1,6 +1,7 @@
 import type { ShopProductDto } from "./shop";
 import {
   zeroBox,
+  type BoxCardBlock,
   type BoxSpacing,
   type CardBlock,
   type ColumnsCardBlock,
@@ -150,9 +151,7 @@ export function estimatePriceTagContentHeightMm(
     container.padding.bottom;
 
   for (const blk of blocks) {
-    if (blk.kind !== "columns") {
-      totalPx += estimateLeafHeightPx(blk);
-    } else {
+    if (blk.kind === "columns") {
       const mY = blk.margin.top + blk.margin.bottom;
       const pY = blk.padding.top + blk.padding.bottom;
       const bY = blk.borderWidth > 0 ? blk.borderWidth * 2 : 0;
@@ -164,6 +163,19 @@ export function estimatePriceTagContentHeightMm(
         maxColPx = Math.max(maxColPx, colPad + colBlocksPx);
       }
       totalPx += mY + pY + bY + maxColPx;
+    } else if (blk.kind === "box") {
+      const mY = blk.margin.top + blk.margin.bottom;
+      const pY = blk.padding.top + blk.padding.bottom;
+      const bY = blk.borderWidth > 0 ? blk.borderWidth * 2 : 0;
+      const childrenHeights = blk.blocks.map((child) => estimateLeafHeightPx(child));
+      const innerH =
+        blk.flexDirection === "row"
+          ? Math.max(0, ...childrenHeights)
+          : childrenHeights.reduce((a, b) => a + b, 0) +
+            Math.max(0, childrenHeights.length - 1) * blk.gapPx;
+      totalPx += mY + pY + bY + innerH;
+    } else {
+      totalPx += estimateLeafHeightPx(blk);
     }
   }
 
@@ -374,6 +386,45 @@ export function createNewPriceTagLeafBlock(kind: LeafCardBlock["kind"]): LeafCar
 }
 
 export function createNewPriceTagBlock(kind: CardBlock["kind"]): CardBlock {
+  if (kind === "box") {
+    const blk: BoxCardBlock = {
+      id: `ptb_${Math.random().toString(36).slice(2, 9)}`,
+      kind: "box",
+      label: "กล่องจัดวาง (Flex)",
+      margin: { top: 2, right: 0, bottom: 2, left: 0 },
+      padding: { top: 6, right: 8, bottom: 6, left: 8 },
+      align: "left",
+      backgroundColor: "#f8fafc",
+      borderColor: "#cbd5e1",
+      borderWidth: 1,
+      borderRadius: 4,
+      borderStyle: "solid",
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      flexWrap: "nowrap",
+      gapPx: 6,
+      blocks: [
+        {
+          ...createNewPriceTagLeafBlock("text"),
+          label: "ชื่อสินค้า",
+          text: "{{name}}",
+          align: "left",
+          fontSize: 12,
+          fontWeight: "bold",
+          margin: zeroBox(0),
+        } as LeafCardBlock,
+        {
+          ...createNewPriceTagLeafBlock("badge"),
+          label: "ราคา",
+          text: "฿{{price}}",
+          fontSize: 15,
+          margin: zeroBox(0),
+        } as LeafCardBlock,
+      ],
+    };
+    return blk;
+  }
   if (kind === "columns") {
     const blk: ColumnsCardBlock = {
       id: `ptc_${Math.random().toString(36).slice(2, 9)}`,
