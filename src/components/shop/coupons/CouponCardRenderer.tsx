@@ -170,13 +170,17 @@ export function CouponCardRenderer({
 
     const dragProps = dndEnabled
       ? {
-          onPointerDown: (e: ReactPointerEvent) =>
+          onPointerDown: (e: ReactPointerEvent) => {
+            if (onSelectBlock) {
+              onSelectBlock(blk.id);
+            }
             onStartPointerDrag?.(e, {
               mode: "move",
               blockId: blk.id,
               isColumnsContainer: false,
               label: `ย้ายบล็อก ${blk.kind}`,
-            }),
+            });
+          },
           ...(dropSpec ? { "data-drop-spec": encodeDropSpecAttr(dropSpec) } : {}),
         }
       : {};
@@ -390,6 +394,9 @@ export function CouponCardRenderer({
               key={blk.id}
               data-drop-spec={dndEnabled ? encodeDropSpecAttr(rootSpec) : undefined}
               onPointerDown={(e) => {
+                if (onSelectBlock) {
+                  onSelectBlock(blk.id);
+                }
                 if (!dndEnabled) return;
                 onStartPointerDrag?.(e, {
                   mode: "move",
