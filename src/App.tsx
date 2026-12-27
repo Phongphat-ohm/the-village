@@ -39,6 +39,7 @@ const ShopPosPage = lazy(() => import("./pages/ShopPosPage"));
 const ShopMembersPage = lazy(() => import("./pages/ShopMembersPage"));
 const ShopProductsPage = lazy(() => import("./pages/ShopProductsPage"));
 const ShopCouponsPage = lazy(() => import("./pages/ShopCouponsPage"));
+const ShopStudioPage = lazy(() => import("./pages/ShopStudioPage"));
 const ShopSalesPage = lazy(() => import("./pages/ShopSalesPage"));
 const ShopDividendsPage = lazy(() => import("./pages/ShopDividendsPage"));
 const ShopReportsPage = lazy(() => import("./pages/ShopReportsPage"));
@@ -69,6 +70,7 @@ const TAB_LABELS: Record<AppTab, string> = {
   shop_members: "สมาชิกร้านค้าและทุนเรือนหุ้น",
   shop_products: "สินค้า หมวดหมู่ และคลังสินค้า",
   shop_coupons: "คูปองส่วนลดร้านค้า",
+  shop_studio: "สตูดิโอออกแบบบัตรและป้ายราคา",
   shop_sales: "ประวัติขาย / คืนสินค้า / เงินเชื่อ",
   shop_dividends: "ปันผลและเฉลี่ยคืนร้านค้า",
   shop_reports: "รายงานและกราฟร้านค้า",
@@ -299,6 +301,10 @@ export default function App() {
           ) : activeTab === "shop_coupons" ? (
             <Suspense fallback={<PageLoader label="กำลังโหลดคูปองส่วนลด..." />}>
               <ShopCouponsPage />
+            </Suspense>
+          ) : activeTab === "shop_studio" ? (
+            <Suspense fallback={<PageLoader label="กำลังโหลดสตูดิโอออกแบบ..." />}>
+              <ShopStudioPage />
             </Suspense>
           ) : activeTab === "shop_sales" ? (
             <Suspense fallback={<PageLoader label="กำลังโหลดประวัติการขาย..." />}>

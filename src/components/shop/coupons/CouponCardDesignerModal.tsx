@@ -74,6 +74,8 @@ import {
 interface CouponCardDesignerModalProps {
   open: boolean;
   couponsToPrint: ShopCouponDto[];
+  initialTemplateId?: number | null;
+  startAsNew?: boolean;
   shopName: string;
   onClose: () => void;
 }
@@ -92,6 +94,8 @@ const BLOCK_TYPE_LABELS: Record<CardBlockKind, string> = {
 export function CouponCardDesignerModal({
   open,
   couponsToPrint,
+  initialTemplateId = null,
+  startAsNew = false,
   shopName,
   onClose,
 }: CouponCardDesignerModalProps) {
@@ -154,29 +158,40 @@ export function CouponCardDesignerModal({
     ];
   }, [couponsToPrint]);
 
-  const loadTemplates = useCallback(async () => {
+  const loadTemplates = useCallback(async (preferredId?: number | null, forceNew = false) => {
     try {
       const list = await shopApi.listCardTemplates();
       setSavedTemplates(list);
-      const def = list.find((t) => t.is_default) ?? list[0];
-      if (def) {
-        setActiveTemplateId(def.id);
-        setTemplateName(def.name);
-        resetTemplate(normalizeCardTemplate(JSON.parse(def.template_json)));
-        setPrintCfg({ ...DEFAULT_A4_PRINT_CONFIG, ...JSON.parse(def.print_config_json) });
+      if (forceNew) {
+        setActiveTemplateId(null);
+        setTemplateName(`แม่แบบบัตรส่วนลด #${list.length + 1}`);
+        resetTemplate(structuredClone(STARTER_CARD_PRESETS.standard.template));
+        setPrintCfg(structuredClone(DEFAULT_A4_PRINT_CONFIG));
+        setSelectedBlockId(STARTER_CARD_PRESETS.standard.template.blocks[0]?.id ?? null);
+        return;
+      }
+      const target =
+        (preferredId ? list.find((t) => t.id === preferredId) : null) ??
+        list.find((t) => t.is_default) ??
+        list[0];
+      if (target) {
+        setActiveTemplateId(target.id);
+        setTemplateName(target.name);
+        resetTemplate(normalizeCardTemplate(JSON.parse(target.template_json)));
+        setPrintCfg({ ...DEFAULT_A4_PRINT_CONFIG, ...JSON.parse(target.print_config_json) });
       }
     } catch {
       // fallback to starter preset
     }
-  }, []);
+  }, [resetTemplate]);
 
   useEffect(() => {
     if (open) {
       setPreviewCouponIdx(0);
       setA4PageIdx(0);
-      loadTemplates();
+      loadTemplates(initialTemplateId, startAsNew);
     }
-  }, [open, loadTemplates]);
+  }, [open, initialTemplateId, startAsNew, loadTemplates]);
 
   // Find selected block recursively (root, column, or nested box)
   const selectedBlock: CardBlock | null = useMemo(() => {

@@ -1,0 +1,553 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Edit3,
+  Palette,
+  Plus,
+  RefreshCw,
+  Search,
+  Star,
+  Tag,
+  TicketPercent,
+  Trash2,
+} from "lucide-react";
+import type {
+  ShopCardTemplateDto,
+  ShopCategoryDto,
+  ShopCouponDto,
+  ShopProductDto,
+} from "../types/shop";
+import {
+  DEFAULT_A4_PRINT_CONFIG,
+  normalizeCardTemplate,
+  type A4PrintConfig,
+  type CouponCardTemplate,
+} from "../types/couponCard";
+import {
+  createSampleProduct,
+  DEFAULT_PRICE_TAG_A4_CONFIG,
+  normalizePriceTagTemplate,
+  type PriceTagA4Config,
+  type PriceTagTemplate,
+} from "../types/priceTag";
+import { shopApi } from "../lib/shopApi";
+import { formatThaiDate } from "../lib/format";
+import { getAllDesignerFonts } from "../lib/designerFonts";
+import { swal } from "../lib/swal";
+import { PriceTagRenderer } from "../components/shop/pricetags/PriceTagRenderer";
+import { PriceTagDesignerModal } from "../components/shop/pricetags/PriceTagDesignerModal";
+import { CouponCardRenderer } from "../components/shop/coupons/CouponCardRenderer";
+import { CouponCardDesignerModal } from "../components/shop/coupons/CouponCardDesignerModal";
+
+type TemplateKind = "price_tag" | "coupon";
+type FilterKind = "all" | TemplateKind;
+
+interface UnifiedTemplateItem {
+  kind: TemplateKind;
+  dto: ShopCardTemplateDto;
+  parsedPriceTag?: PriceTagTemplate;
+  parsedPriceTagCfg?: PriceTagA4Config;
+  parsedCoupon?: CouponCardTemplate;
+  parsedCouponCfg?: A4PrintConfig;
+}
+
+const SAMPLE_COUPON: ShopCouponDto = {
+  id: 0,
+  uuid: "sample-coupon",
+  code: "SALE-7K9M2X",
+  name: "คูปองส่วนลดพิเศษร้านค้าชุมชน",
+  discount_type: "fixed",
+  discount_value: 20,
+  max_discount_amount: null,
+  min_purchase: 100,
+  start_date: null,
+  end_date: "2026-12-31",
+  max_uses: 1,
+  max_uses_per_member: 1,
+  used_count: 0,
+  stackable: false,
+  is_active: true,
+  updated_at: "",
+};
+
+export default function ShopStudioPage() {
+  const [priceTagTemplates, setPriceTagTemplates] = useState<ShopCardTemplateDto[]>([]);
+  const [couponTemplates, setCouponTemplates] = useState<ShopCardTemplateDto[]>([]);
+  const [products, setProducts] = useState<ShopProductDto[]>([]);
+  const [categories, setCategories] = useState<ShopCategoryDto[]>([]);
+  const [coupons, setCoupons] = useState<ShopCouponDto[]>([]);
+  const [shopName, setShopName] = useState("ร้านค้าประจำหมู่บ้าน");
+  const [loading, setLoading] = useState(true);
+
+  const [filterKind, setFilterKind] = useState<FilterKind>("all");
+  const [search, setSearch] = useState("");
+
+  // Active Designer Modal state
+  const [priceTagModal, setPriceTagModal] = useState<{
+    open: boolean;
+    templateId: number | null;
+    startAsNew: boolean;
+  }>({ open: false, templateId: null, startAsNew: false });
+
+  const [couponModal, setCouponModal] = useState<{
+    open: boolean;
+    templateId: number | null;
+    startAsNew: boolean;
+  }>({ open: false, templateId: null, startAsNew: false });
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      // Ensure uploaded custom fonts are synced into <head> so live preview cards render them
+      getAllDesignerFonts();
+      const [ptTpls, cpnTpls, prods, cats, cpns, settings] = await Promise.all([
+        shopApi.listPriceTagTemplates().catch(() => [] as ShopCardTemplateDto[]),
+        shopApi.listCardTemplates().catch(() => [] as ShopCardTemplateDto[]),
+        shopApi.listProducts(true).catch(() => [] as ShopProductDto[]),
+        shopApi.listCategories().catch(() => [] as ShopCategoryDto[]),
+        shopApi.listCoupons().catch(() => [] as ShopCouponDto[]),
+        shopApi.getSettings().catch(() => null),
+      ]);
+      setPriceTagTemplates(ptTpls);
+      setCouponTemplates(cpnTpls);
+      setProducts(prods);
+      setCategories(cats);
+      setCoupons(cpns);
+      if (settings?.shop_name) setShopName(settings.shop_name);
+    } catch (err) {
+      swal.alertError("โหลดข้อมูลไม่สำเร็จ", String(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
+
+  const sampleProduct = useMemo(
+    () => products.find((p) => p.is_active) ?? products[0] ?? createSampleProduct(),
+    [products]
+  );
+
+  const sampleCoupon = useMemo(
+    () => coupons.find((c) => c.is_active) ?? coupons[0] ?? SAMPLE_COUPON,
+    [coupons]
+  );
+
+  const unifiedList: UnifiedTemplateItem[] = useMemo(() => {
+    const items: UnifiedTemplateItem[] = [];
+
+    for (const dto of priceTagTemplates) {
+      try {
+        items.push({
+          kind: "price_tag",
+          dto,
+          parsedPriceTag: normalizePriceTagTemplate(JSON.parse(dto.template_json)),
+          parsedPriceTagCfg: {
+            ...DEFAULT_PRICE_TAG_A4_CONFIG,
+            ...JSON.parse(dto.print_config_json),
+          },
+        });
+      } catch {
+        // skip corrupted JSON
+      }
+    }
+
+    for (const dto of couponTemplates) {
+      try {
+        items.push({
+          kind: "coupon",
+          dto,
+          parsedCoupon: normalizeCardTemplate(JSON.parse(dto.template_json)),
+          parsedCouponCfg: {
+            ...DEFAULT_A4_PRINT_CONFIG,
+            ...JSON.parse(dto.print_config_json),
+          },
+        });
+      } catch {
+        // skip corrupted JSON
+      }
+    }
+
+    return items.sort((a, b) => {
+      if (a.dto.is_default !== b.dto.is_default) return a.dto.is_default ? -1 : 1;
+      return (b.dto.updated_at || "").localeCompare(a.dto.updated_at || "");
+    });
+  }, [priceTagTemplates, couponTemplates]);
+
+  const visibleItems = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return unifiedList.filter((item) => {
+      if (filterKind !== "all" && item.kind !== filterKind) return false;
+      if (!q) return true;
+      return (
+        item.dto.name.toLowerCase().includes(q) ||
+        item.dto.description.toLowerCase().includes(q)
+      );
+    });
+  }, [unifiedList, filterKind, search]);
+
+  const handleSetDefault = async (item: UnifiedTemplateItem) => {
+    try {
+      if (item.kind === "price_tag") {
+        await shopApi.savePriceTagTemplate({
+          id: item.dto.id,
+          name: item.dto.name,
+          description: item.dto.description,
+          template_json: item.dto.template_json,
+          print_config_json: item.dto.print_config_json,
+          is_default: true,
+        });
+      } else {
+        await shopApi.saveCardTemplate({
+          id: item.dto.id,
+          name: item.dto.name,
+          description: item.dto.description,
+          template_json: item.dto.template_json,
+          print_config_json: item.dto.print_config_json,
+          is_default: true,
+        });
+      }
+      swal.toastSuccess(`ตั้ง "${item.dto.name}" เป็นค่าเริ่มต้นแล้ว`);
+      await loadAll();
+    } catch (err) {
+      swal.alertError("ตั้งค่าเริ่มต้นไม่สำเร็จ", String(err));
+    }
+  };
+
+  const handleDelete = async (item: UnifiedTemplateItem) => {
+    const ok = await swal.confirm({
+      title: "ยืนยันลบแม่แบบ",
+      text: `ต้องการลบแม่แบบ "${item.dto.name}" ใช่หรือไม่?`,
+      confirmText: "ลบแม่แบบ",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      if (item.kind === "price_tag") {
+        await shopApi.deletePriceTagTemplate(item.dto.id);
+      } else {
+        await shopApi.deleteCardTemplate(item.dto.id);
+      }
+      swal.toastSuccess(`ลบแม่แบบ "${item.dto.name}" แล้ว`);
+      await loadAll();
+    } catch (err) {
+      swal.alertError("ลบแม่แบบไม่สำเร็จ", String(err));
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Page Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+            <Palette className="h-5 w-5 text-blue-700" />
+            สตูดิโอออกแบบ & แม่แบบทั้งหมด
+          </h1>
+          <p className="text-sm text-slate-500">
+            รวมแม่แบบป้ายราคาสินค้าและบัตรคูปองส่วนลดทั้งหมดพร้อมตัวอย่างจริง คลิกสร้างใหม่หรือแก้ไขได้ทันที
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              setPriceTagModal({ open: true, templateId: null, startAsNew: true })
+            }
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white shadow-xs hover:bg-emerald-700"
+          >
+            <Plus className="h-4 w-4" />
+            สร้างแม่แบบป้ายราคาใหม่
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setCouponModal({ open: true, templateId: null, startAsNew: true })
+            }
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-blue-700 px-4 text-sm font-bold text-white shadow-xs hover:bg-blue-800"
+          >
+            <Plus className="h-4 w-4" />
+            สร้างแม่แบบบัตรคูปองใหม่
+          </button>
+        </div>
+      </div>
+
+      {/* Filter & Search Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-2xs">
+        <div className="inline-flex flex-wrap rounded-xl bg-slate-100 p-1 text-sm font-bold">
+          {(
+            [
+              ["all", `ทั้งหมด (${unifiedList.length})`],
+              ["price_tag", `ป้ายราคาสินค้า (${priceTagTemplates.length})`],
+              ["coupon", `บัตรคูปองส่วนลด (${couponTemplates.length})`],
+            ] as Array<[FilterKind, string]>
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setFilterKind(id)}
+              className={`rounded-lg px-3.5 py-1.5 transition ${
+                filterKind === id
+                  ? "bg-white text-blue-700 shadow-2xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2 flex-1 sm:flex-initial">
+          <div className="relative flex-1 sm:w-64">
+            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-3" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="ค้นหาชื่อแม่แบบ..."
+              className="h-10 w-full rounded-xl border border-slate-300 pl-9 pr-3 text-sm"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={loadAll}
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
+            title="รีเฟรชรายการแม่แบบ"
+          >
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+          </button>
+        </div>
+      </div>
+
+      {/* Template Card Gallery */}
+      {loading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {[1, 2, 3].map((n) => (
+            <div
+              key={n}
+              className="h-72 rounded-2xl border border-slate-200 bg-white p-4 animate-pulse space-y-3"
+            >
+              <div className="h-40 rounded-xl bg-slate-100" />
+              <div className="h-4 w-2/3 rounded bg-slate-100" />
+              <div className="h-8 w-full rounded bg-slate-100" />
+            </div>
+          ))}
+        </div>
+      ) : visibleItems.length === 0 ? (
+        <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-white p-12 text-center space-y-4">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-700">
+            <Palette className="h-7 w-7" />
+          </div>
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              {search.trim()
+                ? "ไม่พบแม่แบบที่ตรงกับคำค้นหา"
+                : "ยังไม่มีแม่แบบที่บันทึกไว้ในระบบ"}
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">
+              เริ่มสร้างแม่แบบป้ายราคาสินค้าหรือบัตรคูปองส่วนลดใบแรกของคุณได้เลย
+            </p>
+          </div>
+          <div className="flex flex-wrap justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={() =>
+                setPriceTagModal({ open: true, templateId: null, startAsNew: true })
+              }
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white hover:bg-emerald-700"
+            >
+              <Tag className="h-4 w-4" />
+              สร้างแม่แบบป้ายราคา
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setCouponModal({ open: true, templateId: null, startAsNew: true })
+              }
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-blue-700 px-4 text-sm font-bold text-white hover:bg-blue-800"
+            >
+              <TicketPercent className="h-4 w-4" />
+              สร้างแม่แบบบัตรคูปอง
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {visibleItems.map((item) => {
+            const isPriceTag = item.kind === "price_tag";
+            const colsLabel = isPriceTag
+              ? `${item.parsedPriceTagCfg?.columns ?? 3} คอลัมน์ • A4 ${
+                  item.parsedPriceTagCfg?.orientation === "landscape" ? "แนวนอน" : "แนวตั้ง"
+                }`
+              : `${item.parsedCouponCfg?.columns ?? 2} คอลัมน์ • A4 ${
+                  item.parsedCouponCfg?.orientation === "landscape" ? "แนวนอน" : "แนวตั้ง"
+                }`;
+
+            return (
+              <div
+                key={`${item.kind}-${item.dto.id}`}
+                className="group flex flex-col rounded-2xl border border-slate-200 bg-white shadow-2xs hover:border-blue-400 hover:shadow-md transition overflow-hidden"
+              >
+                {/* Live Visual Preview Canvas */}
+                <div
+                  onClick={() => {
+                    if (isPriceTag) {
+                      setPriceTagModal({
+                        open: true,
+                        templateId: item.dto.id,
+                        startAsNew: false,
+                      });
+                    } else {
+                      setCouponModal({
+                        open: true,
+                        templateId: item.dto.id,
+                        startAsNew: false,
+                      });
+                    }
+                  }}
+                  className="relative flex h-52 items-center justify-center overflow-hidden border-b border-slate-200 bg-slate-100/90 p-4 cursor-pointer"
+                >
+                  {/* Top Badges */}
+                  <div className="absolute top-2.5 left-2.5 z-10 flex items-center gap-1.5">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold shadow-2xs ${
+                        isPriceTag
+                          ? "bg-emerald-600 text-white"
+                          : "bg-blue-700 text-white"
+                      }`}
+                    >
+                      {isPriceTag ? (
+                        <Tag className="h-3 w-3" />
+                      ) : (
+                        <TicketPercent className="h-3 w-3" />
+                      )}
+                      {isPriceTag ? "ป้ายราคาสินค้า" : "บัตรคูปองส่วนลด"}
+                    </span>
+                    {item.dto.is_default && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 border border-amber-300 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                        <Star className="h-3 w-3 fill-amber-500 text-amber-500" />
+                        ค่าเริ่มต้น
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Scaled Live Card Preview */}
+                  <div className="w-full max-w-[270px] pointer-events-none transition-transform duration-200 group-hover:scale-[1.03]">
+                    {isPriceTag && item.parsedPriceTag ? (
+                      <div className="border border-slate-300 shadow-sm bg-white rounded-none overflow-hidden">
+                        <PriceTagRenderer
+                          template={item.parsedPriceTag}
+                          product={sampleProduct}
+                          shopName={shopName}
+                        />
+                      </div>
+                    ) : item.parsedCoupon ? (
+                      <div className="shadow-sm">
+                        <CouponCardRenderer
+                          template={item.parsedCoupon}
+                          coupon={sampleCoupon}
+                          shopName={shopName}
+                        />
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+
+                {/* Card Footer & Actions */}
+                <div className="flex flex-1 flex-col justify-between gap-3 p-4">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900 truncate">
+                      {item.dto.name}
+                    </h3>
+                    <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-xs text-slate-500 font-mono-num">
+                      <span>{colsLabel}</span>
+                      <span>
+                        อัปเดต{" "}
+                        {item.dto.updated_at
+                          ? formatThaiDate(item.dto.updated_at.slice(0, 10))
+                          : "-"}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 pt-1 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isPriceTag) {
+                          setPriceTagModal({
+                            open: true,
+                            templateId: item.dto.id,
+                            startAsNew: false,
+                          });
+                        } else {
+                          setCouponModal({
+                            open: true,
+                            templateId: item.dto.id,
+                            startAsNew: false,
+                          });
+                        }
+                      }}
+                      className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-blue-700 px-3 text-xs font-bold text-white hover:bg-blue-800"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" />
+                      เปิดแก้ไข / พิมพ์
+                    </button>
+
+                    {!item.dto.is_default && (
+                      <button
+                        type="button"
+                        onClick={() => handleSetDefault(item)}
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-amber-300 bg-amber-50 text-amber-600 hover:bg-amber-100"
+                        title="ตั้งเป็นค่าเริ่มต้น"
+                      >
+                        <Star className="h-4 w-4" />
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(item)}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-red-200 bg-red-50 text-red-600 hover:bg-red-100"
+                      title="ลบแม่แบบนี้"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Price Tag Studio Modal */}
+      <PriceTagDesignerModal
+        open={priceTagModal.open}
+        products={products}
+        categories={categories}
+        initialTemplateId={priceTagModal.templateId}
+        startAsNew={priceTagModal.startAsNew}
+        shopName={shopName}
+        onClose={() => {
+          setPriceTagModal({ open: false, templateId: null, startAsNew: false });
+          loadAll();
+        }}
+      />
+
+      {/* Coupon Card Studio Modal */}
+      <CouponCardDesignerModal
+        open={couponModal.open}
+        couponsToPrint={coupons.length > 0 ? coupons.slice(0, 12) : [SAMPLE_COUPON]}
+        initialTemplateId={couponModal.templateId}
+        startAsNew={couponModal.startAsNew}
+        shopName={shopName}
+        onClose={() => {
+          setCouponModal({ open: false, templateId: null, startAsNew: false });
+          loadAll();
+        }}
+      />
+    </div>
+  );
+}

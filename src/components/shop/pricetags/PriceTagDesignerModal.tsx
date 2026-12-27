@@ -86,6 +86,8 @@ interface PriceTagDesignerModalProps {
   products: ShopProductDto[];
   categories: ShopCategoryDto[];
   initialSelectedProduct?: ShopProductDto | null;
+  initialTemplateId?: number | null;
+  startAsNew?: boolean;
   shopName: string;
   onClose: () => void;
 }
@@ -106,6 +108,8 @@ export function PriceTagDesignerModal({
   products,
   categories,
   initialSelectedProduct = null,
+  initialTemplateId = null,
+  startAsNew = false,
   shopName,
   onClose,
 }: PriceTagDesignerModalProps) {
@@ -154,30 +158,40 @@ export function PriceTagDesignerModal({
   const measureRef = useRef<HTMLDivElement | null>(null);
   useCanvasWheelZoom(canvasScrollRef, setZoom, open);
 
-  const loadTemplates = useCallback(async () => {
+  const loadTemplates = useCallback(async (preferredId?: number | null, forceNew = false) => {
     try {
       const list = await shopApi.listPriceTagTemplates();
       setSavedTemplates(list);
-      const def = list.find((t) => t.is_default) ?? list[0];
-      if (def) {
-        setActiveTemplateId(def.id);
-        setTemplateName(def.name);
-        resetTemplate(normalizePriceTagTemplate(JSON.parse(def.template_json)));
-        setPrintCfg({ ...DEFAULT_PRICE_TAG_A4_CONFIG, ...JSON.parse(def.print_config_json) });
+      if (forceNew) {
+        setActiveTemplateId(null);
+        setTemplateName(`แม่แบบป้ายราคา #${list.length + 1}`);
+        resetTemplate(structuredClone(STARTER_PRICE_TAG_PRESETS.classic.template));
+        setPrintCfg(structuredClone(DEFAULT_PRICE_TAG_A4_CONFIG));
+        setSelectedBlockId(STARTER_PRICE_TAG_PRESETS.classic.template.blocks[0]?.id ?? null);
+        return;
+      }
+      const target =
+        (preferredId ? list.find((t) => t.id === preferredId) : null) ??
+        list.find((t) => t.is_default) ??
+        list[0];
+      if (target) {
+        setActiveTemplateId(target.id);
+        setTemplateName(target.name);
+        resetTemplate(normalizePriceTagTemplate(JSON.parse(target.template_json)));
+        setPrintCfg({ ...DEFAULT_PRICE_TAG_A4_CONFIG, ...JSON.parse(target.print_config_json) });
       }
     } catch {
       // keep starter preset
     }
-  }, []);
+  }, [resetTemplate]);
 
   useEffect(() => {
     if (!open) return;
-    loadTemplates();
+    loadTemplates(initialTemplateId, startAsNew);
     if (initialSelectedProduct) {
       setQtyByProductId({ [initialSelectedProduct.id]: 4 });
       setLeftTab("products");
     } else if (products.length > 0) {
-      // Pre-select first 6 active products (qty=2 each) if none selected yet
       setQtyByProductId((prev) => {
         if (Object.values(prev).some((q) => q > 0)) return prev;
         const init: Record<number, number> = {};
@@ -190,7 +204,7 @@ export function PriceTagDesignerModal({
         return init;
       });
     }
-  }, [open, initialSelectedProduct, products, loadTemplates]);
+  }, [open, initialSelectedProduct, initialTemplateId, startAsNew, products, loadTemplates]);
 
   const filteredProducts = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();

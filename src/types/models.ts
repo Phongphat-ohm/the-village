@@ -646,6 +646,7 @@ export type AppTab =
   | "shop_members"
   | "shop_products"
   | "shop_coupons"
+  | "shop_studio"
   | "shop_sales"
   | "shop_dividends"
   | "shop_reports"

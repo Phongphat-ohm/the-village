@@ -14,6 +14,7 @@ export const TAB_PERMISSION_MAP: Record<AppTab, string[]> = {
   shop_members: ["shop.members.view"],
   shop_products: ["shop.products.view"],
   shop_coupons: ["shop.coupons.manage"],
+  shop_studio: ["shop.products.view", "shop.products.manage", "shop.coupons.manage"],
   shop_sales: ["shop.sales.view"],
   shop_dividends: ["shop.dividends.manage"],
   shop_reports: ["shop.reports.view"],
