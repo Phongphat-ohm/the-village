@@ -568,7 +568,7 @@ export function PriceTagRenderer({
         backgroundColor: container.backgroundColor || "#ffffff",
         fontFamily: container.fontFamily || undefined,
         borderRadius: 0, // Strictly locked to 0px sharp rectangular corners for clean straight cutting
-        height: fixedHeightMm && fixedHeightMm > 0 ? `${fixedHeightMm}mm` : undefined,
+        height: fixedHeightMm && fixedHeightMm > 0 ? `${fixedHeightMm}mm` : "100%",
         overflow: "hidden",
         boxSizing: "border-box",
       }}

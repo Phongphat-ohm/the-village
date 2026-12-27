@@ -105,8 +105,6 @@ export function PriceTagA4Preview({
                 gridTemplateColumns: `repeat(${config.columns}, minmax(0, 1fr))`,
                 gridAutoRows: `${config.tagHeightMm}mm`,
                 gap: 0, // Strictly 0mm flush grid for straight cutting
-                borderTop: borderCss,
-                borderLeft: borderCss,
                 width: "100%",
               }}
             >
@@ -115,6 +113,9 @@ export function PriceTagA4Preview({
                   key={`${pageIdx}-${prod.id}-${idx}`}
                   style={{
                     height: `${config.tagHeightMm}mm`,
+                    backgroundColor: template.container.backgroundColor || "#ffffff",
+                    borderTop: idx < config.columns ? borderCss : "none",
+                    borderLeft: idx % config.columns === 0 ? borderCss : "none",
                     borderRight: borderCss,
                     borderBottom: borderCss,
                     borderRadius: 0,
