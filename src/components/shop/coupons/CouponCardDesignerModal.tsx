@@ -12,16 +12,19 @@ import {
   FileText,
   GripVertical,
   ImageIcon,
+  Keyboard,
   LayoutGrid,
   Minus,
   MoveVertical,
   Palette,
   Printer,
+  Redo2,
   Save,
   Sparkles,
   Tag,
   Trash2,
   Type,
+  Undo2,
   X,
 } from "lucide-react";
 import type { ShopCardTemplateDto, ShopCouponDto } from "../../../types/shop";
@@ -52,6 +55,8 @@ import {
 import { DragGhostOverlay } from "../designer/DragGhostOverlay";
 import { CanvasZoomBar, useCanvasWheelZoom } from "../designer/CanvasZoomBar";
 import { applyPaletteToBlocks, FontAndPalettePanel } from "../designer/FontAndPalettePanel";
+import { DesignerShortcutsModal } from "../designer/DesignerShortcutsModal";
+import { useDesignerShortcuts, useUndoableState } from "../designer/useDesignerShortcuts";
 import { getAllDesignerFonts, type DesignerFontOption } from "../../../lib/designerFonts";
 import { getAllColorPalettes, type DesignerColorPalette } from "../../../lib/designerPalettes";
 import { CouponCardRenderer } from "./CouponCardRenderer";
@@ -88,12 +93,21 @@ export function CouponCardDesignerModal({
   const [savedTemplates, setSavedTemplates] = useState<ShopCardTemplateDto[]>([]);
   const [activeTemplateId, setActiveTemplateId] = useState<number | null>(null);
   const [templateName, setTemplateName] = useState("แม่แบบบัตรส่วนลดร้านค้า");
-  const [template, setTemplate] = useState<CouponCardTemplate>(
-    () => structuredClone(STARTER_CARD_PRESETS.standard.template)
+  const {
+    state: template,
+    setState: setTemplate,
+    resetState: resetTemplate,
+    undo: undoTemplate,
+    redo: redoTemplate,
+    canUndo,
+    canRedo,
+  } = useUndoableState<CouponCardTemplate>(() =>
+    structuredClone(STARTER_CARD_PRESETS.standard.template)
   );
   const [printCfg, setPrintCfg] = useState<A4PrintConfig>(
     () => structuredClone(DEFAULT_A4_PRINT_CONFIG)
   );
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>("std_badge");
   const [inspectorTab, setInspectorTab] = useState<"block" | "card" | "theme" | "a4">("block");
@@ -143,7 +157,7 @@ export function CouponCardDesignerModal({
       if (def) {
         setActiveTemplateId(def.id);
         setTemplateName(def.name);
-        setTemplate(normalizeCardTemplate(JSON.parse(def.template_json)));
+        resetTemplate(normalizeCardTemplate(JSON.parse(def.template_json)));
         setPrintCfg({ ...DEFAULT_A4_PRINT_CONFIG, ...JSON.parse(def.print_config_json) });
       }
     } catch {
@@ -436,6 +450,98 @@ export function CouponCardDesignerModal({
   const { dragState, isDragging, activeDropTarget, startPointerDrag } =
     useBlockDragDrop(handleDropAtTarget);
 
+  const flatBlockIds = useMemo(() => {
+    const ids: string[] = [];
+    for (const b of template.blocks) {
+      ids.push(b.id);
+      if (b.kind === "columns") {
+        for (const col of b.columns) {
+          for (const c of col.blocks) ids.push(c.id);
+        }
+      } else if (b.kind === "box") {
+        for (const c of b.blocks) ids.push(c.id);
+      }
+    }
+    return ids;
+  }, [template.blocks]);
+
+  useDesignerShortcuts({
+    enabled: open && !pdfOpen,
+    onUndo: () => {
+      if (undoTemplate()) swal.toastInfo("ย้อนกลับ (Undo)");
+    },
+    onRedo: () => {
+      if (redoTemplate()) swal.toastInfo("ทำซ้ำ (Redo)");
+    },
+    onSave: () => {
+      if (!savingTpl) void handleSaveTemplate();
+    },
+    onPrintPdf: () => setPdfOpen(true),
+    onDuplicateSelected: () => {
+      if (!selectedBlockId) return;
+      const topIdx = template.blocks.findIndex((b) => b.id === selectedBlockId);
+      if (topIdx >= 0) {
+        duplicateTopBlock(topIdx);
+      } else {
+        setTemplate((prev) => ({
+          ...prev,
+          blocks: prev.blocks.map((b) => {
+            if (b.kind === "box") {
+              const i = b.blocks.findIndex((c) => c.id === selectedBlockId);
+              if (i >= 0) {
+                const copy = { ...structuredClone(b.blocks[i]), id: makeBlockId() };
+                const next = [...b.blocks];
+                next.splice(i + 1, 0, copy);
+                setSelectedBlockId(copy.id);
+                return { ...b, blocks: next };
+              }
+            }
+            if (b.kind === "columns") {
+              return {
+                ...b,
+                columns: b.columns.map((col) => {
+                  const i = col.blocks.findIndex((c) => c.id === selectedBlockId);
+                  if (i < 0) return col;
+                  const copy = { ...structuredClone(col.blocks[i]), id: makeBlockId() };
+                  const next = [...col.blocks];
+                  next.splice(i + 1, 0, copy);
+                  setSelectedBlockId(copy.id);
+                  return { ...col, blocks: next };
+                }),
+              };
+            }
+            return b;
+          }),
+        }));
+      }
+    },
+    onDeleteSelected: () => {
+      if (selectedBlockId) removeBlockById(selectedBlockId);
+    },
+    onMoveSelected: (dir) => {
+      if (!selectedBlockId) return;
+      const topIdx = template.blocks.findIndex((b) => b.id === selectedBlockId);
+      if (topIdx >= 0) moveTopBlock(topIdx, dir);
+    },
+    onSelectAdjacent: (dir) => {
+      if (flatBlockIds.length === 0) return;
+      const curIdx = selectedBlockId ? flatBlockIds.indexOf(selectedBlockId) : -1;
+      const nextIdx =
+        curIdx < 0
+          ? 0
+          : Math.max(0, Math.min(flatBlockIds.length - 1, curIdx + dir));
+      setSelectedBlockId(flatBlockIds[nextIdx]);
+      setInspectorTab("block");
+    },
+    onToggleView: () => setPreviewMode((m) => (m === "single" ? "a4" : "single")),
+    onZoomChange: setZoom,
+    onClearSelection: () => {
+      if (shortcutsOpen) setShortcutsOpen(false);
+      else setSelectedBlockId(null);
+    },
+    onToggleHelp: () => setShortcutsOpen((o) => !o),
+  });
+
   if (!open) return null;
 
   const activeCoupon = sampleList[previewCouponIdx] ?? sampleList[0];
@@ -461,12 +567,41 @@ export function CouponCardDesignerModal({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center rounded-xl border border-slate-300 bg-white p-0.5">
+                <button
+                  type="button"
+                  disabled={!canUndo}
+                  onClick={() => undoTemplate()}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 disabled:opacity-35"
+                  title="ย้อนกลับ (Ctrl+Z)"
+                >
+                  <Undo2 className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  disabled={!canRedo}
+                  onClick={() => redoTemplate()}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 disabled:opacity-35"
+                  title="ทำซ้ำ (Ctrl+Y)"
+                >
+                  <Redo2 className="h-4 w-4" />
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShortcutsOpen(true)}
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                title="ดูคู่มือคีย์ลัดทั้งหมด (F1)"
+              >
+                <Keyboard className="h-4 w-4 text-blue-700" />
+                คีย์ลัด (F1)
+              </button>
               <input
                 value={templateName}
                 onChange={(e) => setTemplateName(e.target.value)}
                 placeholder="ชื่อแม่แบบบัตร..."
-                className="h-10 w-52 rounded-xl border border-slate-300 px-3 text-sm font-medium"
+                className="h-10 w-44 rounded-xl border border-slate-300 px-3 text-sm font-medium"
               />
               <button
                 type="button"
@@ -1106,6 +1241,7 @@ export function CouponCardDesignerModal({
       </div>
 
       <DragGhostOverlay dragState={dragState} />
+      <DesignerShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 
       <PdfDocumentModal
         open={pdfOpen}

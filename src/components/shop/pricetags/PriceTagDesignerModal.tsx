@@ -11,6 +11,7 @@ import {
   FileText,
   GripVertical,
   ImageIcon,
+  Keyboard,
   Layers,
   LayoutGrid,
   Minus,
@@ -18,6 +19,7 @@ import {
   Package,
   Plus,
   Printer,
+  Redo2,
   Save,
   Scissors,
   Search,
@@ -26,6 +28,7 @@ import {
   Tag,
   Trash2,
   Type,
+  Undo2,
   X,
 } from "lucide-react";
 import type { ShopCardTemplateDto, ShopCategoryDto, ShopProductDto } from "../../../types/shop";
@@ -65,6 +68,8 @@ import {
 import { DragGhostOverlay } from "../designer/DragGhostOverlay";
 import { CanvasZoomBar, useCanvasWheelZoom } from "../designer/CanvasZoomBar";
 import { applyPaletteToBlocks, FontAndPalettePanel } from "../designer/FontAndPalettePanel";
+import { DesignerShortcutsModal } from "../designer/DesignerShortcutsModal";
+import { useDesignerShortcuts, useUndoableState } from "../designer/useDesignerShortcuts";
 import { getAllDesignerFonts, type DesignerFontOption } from "../../../lib/designerFonts";
 import { getAllColorPalettes, type DesignerColorPalette } from "../../../lib/designerPalettes";
 import { PriceTagRenderer } from "./PriceTagRenderer";
@@ -106,12 +111,21 @@ export function PriceTagDesignerModal({
   const [savedTemplates, setSavedTemplates] = useState<ShopCardTemplateDto[]>([]);
   const [activeTemplateId, setActiveTemplateId] = useState<number | null>(null);
   const [templateName, setTemplateName] = useState("แม่แบบป้ายราคาสินค้า");
-  const [template, setTemplate] = useState<PriceTagTemplate>(() =>
+  const {
+    state: template,
+    setState: setTemplate,
+    resetState: resetTemplate,
+    undo: undoTemplate,
+    redo: redoTemplate,
+    canUndo,
+    canRedo,
+  } = useUndoableState<PriceTagTemplate>(() =>
     structuredClone(STARTER_PRICE_TAG_PRESETS.classic.template)
   );
   const [printCfg, setPrintCfg] = useState<PriceTagA4Config>(() =>
     structuredClone(DEFAULT_PRICE_TAG_A4_CONFIG)
   );
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   // Left panel tabs: products picker vs blocks/tree
   const [leftTab, setLeftTab] = useState<"blocks" | "products">("blocks");
@@ -147,7 +161,7 @@ export function PriceTagDesignerModal({
       if (def) {
         setActiveTemplateId(def.id);
         setTemplateName(def.name);
-        setTemplate(normalizePriceTagTemplate(JSON.parse(def.template_json)));
+        resetTemplate(normalizePriceTagTemplate(JSON.parse(def.template_json)));
         setPrintCfg({ ...DEFAULT_PRICE_TAG_A4_CONFIG, ...JSON.parse(def.print_config_json) });
       }
     } catch {
@@ -558,6 +572,105 @@ export function PriceTagDesignerModal({
 
   const a4TotalPages = Math.max(1, Math.ceil(productsForPdf.length / metrics.perPage));
 
+  const flatBlockIds = useMemo(() => {
+    const ids: string[] = [];
+    for (const b of template.blocks) {
+      ids.push(b.id);
+      if (b.kind === "columns") {
+        for (const col of b.columns) {
+          for (const c of col.blocks) ids.push(c.id);
+        }
+      } else if (b.kind === "box") {
+        for (const c of b.blocks) ids.push(c.id);
+      }
+    }
+    return ids;
+  }, [template.blocks]);
+
+  useDesignerShortcuts({
+    enabled: open && !pdfOpen,
+    onUndo: () => {
+      if (undoTemplate()) swal.toastInfo("ย้อนกลับ (Undo)");
+    },
+    onRedo: () => {
+      if (redoTemplate()) swal.toastInfo("ทำซ้ำ (Redo)");
+    },
+    onSave: () => {
+      if (!savingTpl) void handleSaveTemplate();
+    },
+    onPrintPdf: () => setPdfOpen(true),
+    onDuplicateSelected: () => {
+      if (!selectedBlockId) return;
+      const topIdx = template.blocks.findIndex((b) => b.id === selectedBlockId);
+      if (topIdx >= 0) {
+        duplicateTopBlock(topIdx);
+      } else {
+        // Duplicate nested leaf inside box or column
+        setTemplate((prev) => ({
+          ...prev,
+          blocks: prev.blocks.map((b) => {
+            if (b.kind === "box") {
+              const i = b.blocks.findIndex((c) => c.id === selectedBlockId);
+              if (i >= 0) {
+                const copy = { ...structuredClone(b.blocks[i]), id: makeBlockId() };
+                const next = [...b.blocks];
+                next.splice(i + 1, 0, copy);
+                setSelectedBlockId(copy.id);
+                return { ...b, blocks: next };
+              }
+            }
+            if (b.kind === "columns") {
+              return {
+                ...b,
+                columns: b.columns.map((col) => {
+                  const i = col.blocks.findIndex((c) => c.id === selectedBlockId);
+                  if (i < 0) return col;
+                  const copy = { ...structuredClone(col.blocks[i]), id: makeBlockId() };
+                  const next = [...col.blocks];
+                  next.splice(i + 1, 0, copy);
+                  setSelectedBlockId(copy.id);
+                  return { ...col, blocks: next };
+                }),
+              };
+            }
+            return b;
+          }),
+        }));
+      }
+    },
+    onDeleteSelected: () => {
+      if (selectedBlockId) removeBlockById(selectedBlockId);
+    },
+    onMoveSelected: (dir) => {
+      if (!selectedBlockId) return;
+      const topIdx = template.blocks.findIndex((b) => b.id === selectedBlockId);
+      if (topIdx >= 0) moveTopBlock(topIdx, dir);
+    },
+    onSelectAdjacent: (dir) => {
+      if (flatBlockIds.length === 0) return;
+      const curIdx = selectedBlockId ? flatBlockIds.indexOf(selectedBlockId) : -1;
+      const nextIdx =
+        curIdx < 0
+          ? 0
+          : Math.max(0, Math.min(flatBlockIds.length - 1, curIdx + dir));
+      setSelectedBlockId(flatBlockIds[nextIdx]);
+      setInspectorTab("block");
+    },
+    onToggleView: () => {
+      setPreviewMode((m) => {
+        const next = m === "single" ? "a4" : "single";
+        if (next === "a4") setZoom((z) => (z === 100 ? 75 : z));
+        return next;
+      });
+    },
+    onZoomChange: setZoom,
+    onClearSelection: () => {
+      if (shortcutsOpen) setShortcutsOpen(false);
+      else setSelectedBlockId(null);
+    },
+    onToggleHelp: () => setShortcutsOpen((o) => !o),
+  });
+
   if (!open) return null;
 
   return createPortal(
@@ -582,12 +695,41 @@ export function PriceTagDesignerModal({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center rounded-xl border border-slate-300 bg-white p-0.5">
+                <button
+                  type="button"
+                  disabled={!canUndo}
+                  onClick={() => undoTemplate()}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 disabled:opacity-35"
+                  title="ย้อนกลับ (Ctrl+Z)"
+                >
+                  <Undo2 className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  disabled={!canRedo}
+                  onClick={() => redoTemplate()}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 disabled:opacity-35"
+                  title="ทำซ้ำ (Ctrl+Y)"
+                >
+                  <Redo2 className="h-4 w-4" />
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShortcutsOpen(true)}
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                title="ดูคู่มือคีย์ลัดทั้งหมด (F1)"
+              >
+                <Keyboard className="h-4 w-4 text-blue-700" />
+                คีย์ลัด (F1)
+              </button>
               <input
                 value={templateName}
                 onChange={(e) => setTemplateName(e.target.value)}
                 placeholder="ชื่อแม่แบบป้ายราคา..."
-                className="h-10 w-52 rounded-xl border border-slate-300 px-3 text-sm font-medium"
+                className="h-10 w-44 rounded-xl border border-slate-300 px-3 text-sm font-medium"
               />
               <button
                 type="button"
@@ -1405,6 +1547,7 @@ export function PriceTagDesignerModal({
       </div>
 
       <DragGhostOverlay dragState={dragState} />
+      <DesignerShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 
       {/* Off-screen 1:1 mm DOM measurer for exact auto-content height (zero clipping, zero wasted gap) */}
       <div
