@@ -3,6 +3,7 @@ pub mod domain;
 pub mod health;
 pub mod rbac;
 pub mod residents_certs;
+pub mod shop;
 pub mod sync;
 pub mod water;
 pub mod water_scan;

@@ -36,6 +36,21 @@ impl AuthContext {
         }
     }
 
+    pub fn require_any_permission(&self, perms: &[&str]) -> ApiResult<()> {
+        if self.is_super_admin
+            || perms
+                .iter()
+                .any(|req| self.permissions.iter().any(|p| p == req))
+        {
+            Ok(())
+        } else {
+            Err(ApiError::forbidden(format!(
+                "ไม่มีสิทธิ์เข้าถึงฟังก์ชันนี้ ({})",
+                perms.join(" หรือ ")
+            )))
+        }
+    }
+
     pub fn ensure_web_write_allowed(&self, web_write_enabled: bool) -> ApiResult<()> {
         // Desktop stations carry device_id; Browser Web View has device_id == None
         if self.device_id.is_none() && !web_write_enabled {

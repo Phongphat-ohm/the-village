@@ -1,5 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { invalidateShopCache, setShopCache } from "./shopCache";
+import { apiFetch } from "./transport/httpTransport";
+import { isTauriRuntime } from "./transport/runtime";
+import { lookupUuid, registerOptionalUuid, registerUuid } from "./transport/uuidRegistry";
 import type {
   CouponValidationResult,
   GenerateCouponBatchResult,
@@ -21,35 +24,96 @@ import type {
   ShopStockMovementDto,
 } from "../types/shop";
 
+function buildQuery(params: Record<string, string | number | boolean | null | undefined>): string {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== null && v !== undefined && v !== "") {
+      qs.set(k, String(v));
+    }
+  }
+  const str = qs.toString();
+  return str ? `?${str}` : "";
+}
+
+type RawWebMember = ShopMemberDto & { resident_uuid?: string | null };
+type RawWebCandidate = ShopResidentCandidateDto & { uuid?: string };
+
+function normalizeWebMember(m: RawWebMember): ShopMemberDto {
+  const resident_id = m.resident_uuid
+    ? registerOptionalUuid(m.resident_uuid)
+    : m.resident_id ?? null;
+  return {
+    ...m,
+    resident_id,
+  };
+}
+
+function normalizeWebCandidate(c: RawWebCandidate): ShopResidentCandidateDto {
+  return {
+    ...c,
+    id: c.uuid ? registerUuid(c.uuid) : c.id,
+  };
+}
+
 export const shopApi = {
   // Settings & Thermal Printer
   getSettings: () =>
-    invoke<ShopSettings>("get_shop_settings").then((d) => setShopCache("settings", d)),
+    (isTauriRuntime()
+      ? invoke<ShopSettings>("get_shop_settings")
+      : apiFetch<ShopSettings>("/api/v1/shop/settings")
+    ).then((d) => setShopCache("settings", d)),
+
   updateSettings: (input: Omit<ShopSettings, "updated_at">) =>
-    invoke<ShopSettings>("update_shop_settings", { input }).then((d) =>
-      setShopCache("settings", d)
-    ),
-  listSystemPrinters: () => invoke<string[]>("list_system_printers"),
+    (isTauriRuntime()
+      ? invoke<ShopSettings>("update_shop_settings", { input })
+      : apiFetch<ShopSettings>("/api/v1/shop/settings", {
+          method: "PUT",
+          body: JSON.stringify(input),
+        })
+    ).then((d) => setShopCache("settings", d)),
+
+  listSystemPrinters: () =>
+    isTauriRuntime() ? invoke<string[]>("list_system_printers") : Promise.resolve<string[]>([]),
+
   printThermalReceiptSilent: (
     printerName: string,
     textContent: string,
     paperWidth: "58mm" | "80mm",
     copies = 1
-  ) =>
-    invoke<void>("print_thermal_receipt_silent", {
+  ) => {
+    if (!isTauriRuntime()) {
+      return Promise.reject(
+        new Error(
+          "การพิมพ์ตรงไปยังเครื่องพิมพ์ความร้อน (Silent Print) ใช้งานได้เฉพาะบนแอป Desktop กรุณาใช้การพิมพ์ใบเสร็จผ่านเบราว์เซอร์แทน"
+        )
+      );
+    }
+    return invoke<void>("print_thermal_receipt_silent", {
       printerName,
       textContent,
       paperWidth,
       copies,
-    }),
+    });
+  },
 
   // Members & Shares
   listResidentCandidates: (includeMemberId?: number | null) =>
-    invoke<ShopResidentCandidateDto[]>("list_shop_resident_candidates", {
-      includeMemberId: includeMemberId ?? null,
-    }),
+    isTauriRuntime()
+      ? invoke<ShopResidentCandidateDto[]>("list_shop_resident_candidates", {
+          includeMemberId: includeMemberId ?? null,
+        })
+      : apiFetch<RawWebCandidate[]>(
+          `/api/v1/shop/resident-candidates${buildQuery({ include_member_id: includeMemberId })}`
+        ).then((rows) => rows.map(normalizeWebCandidate)),
+
   listMembers: () =>
-    invoke<ShopMemberDto[]>("list_shop_members").then((d) => setShopCache("members", d)),
+    (isTauriRuntime()
+      ? invoke<ShopMemberDto[]>("list_shop_members")
+      : apiFetch<RawWebMember[]>("/api/v1/shop/members").then((rows) =>
+          rows.map(normalizeWebMember)
+        )
+    ).then((d) => setShopCache("members", d)),
+
   createMember: (input: {
     resident_id: number | null;
     full_name?: string;
@@ -61,10 +125,27 @@ export const shopApi = {
     credit_limit?: number;
     note?: string;
   }) =>
-    invoke<ShopMemberDto>("create_shop_member", { input }).then((d) => {
+    (isTauriRuntime()
+      ? invoke<ShopMemberDto>("create_shop_member", { input })
+      : apiFetch<RawWebMember>("/api/v1/shop/members", {
+          method: "POST",
+          body: JSON.stringify({
+            resident_uuid: lookupUuid(input.resident_id),
+            full_name: input.full_name,
+            phone: input.phone,
+            address_note: input.address_note,
+            joined_date: input.joined_date,
+            registration_fee_paid: input.registration_fee_paid,
+            initial_share_units: input.initial_share_units,
+            credit_limit: input.credit_limit,
+            note: input.note,
+          }),
+        }).then(normalizeWebMember)
+    ).then((d) => {
       invalidateShopCache(["members", "share_txs"]);
       return d;
     }),
+
   updateMember: (input: {
     id: number;
     resident_id: number | null;
@@ -75,10 +156,25 @@ export const shopApi = {
     status: "active" | "inactive" | "resigned";
     note?: string;
   }) =>
-    invoke<ShopMemberDto>("update_shop_member", { input }).then((d) => {
+    (isTauriRuntime()
+      ? invoke<ShopMemberDto>("update_shop_member", { input })
+      : apiFetch<RawWebMember>(`/api/v1/shop/members/${input.id}`, {
+          method: "PUT",
+          body: JSON.stringify({
+            resident_uuid: lookupUuid(input.resident_id),
+            full_name: input.full_name,
+            phone: input.phone,
+            address_note: input.address_note,
+            credit_limit: input.credit_limit,
+            status: input.status,
+            note: input.note,
+          }),
+        }).then(normalizeWebMember)
+    ).then((d) => {
       invalidateShopCache(["members"]);
       return d;
     }),
+
   recordShareTx: (input: {
     member_id: number;
     tx_type: "buy" | "withdraw";
@@ -86,40 +182,77 @@ export const shopApi = {
     tx_date?: string;
     note?: string;
   }) =>
-    invoke<ShopShareTxDto>("record_shop_share_tx", { input }).then((d) => {
+    (isTauriRuntime()
+      ? invoke<ShopShareTxDto>("record_shop_share_tx", { input })
+      : apiFetch<ShopShareTxDto>("/api/v1/shop/share-transactions", {
+          method: "POST",
+          body: JSON.stringify(input),
+        })
+    ).then((d) => {
       invalidateShopCache(["members", "share_txs"]);
       return d;
     }),
+
   listShareTransactions: (memberId?: number | null) =>
-    invoke<ShopShareTxDto[]>("list_shop_share_transactions", {
-      memberId: memberId ?? null,
-    }).then((d) => (!memberId ? setShopCache("share_txs", d) : d)),
+    (isTauriRuntime()
+      ? invoke<ShopShareTxDto[]>("list_shop_share_transactions", {
+          memberId: memberId ?? null,
+        })
+      : apiFetch<ShopShareTxDto[]>(
+          `/api/v1/shop/share-transactions${buildQuery({ member_id: memberId })}`
+        )
+    ).then((d) => (!memberId ? setShopCache("share_txs", d) : d)),
 
   // Categories, Products & Inventory
   listCategories: () =>
-    invoke<ShopCategoryDto[]>("list_shop_categories").then((d) => setShopCache("categories", d)),
+    (isTauriRuntime()
+      ? invoke<ShopCategoryDto[]>("list_shop_categories")
+      : apiFetch<ShopCategoryDto[]>("/api/v1/shop/categories")
+    ).then((d) => setShopCache("categories", d)),
+
   saveCategory: (input: {
     id?: number | null;
     code: string;
     name: string;
     description?: string;
   }) =>
-    invoke<ShopCategoryDto>("save_shop_category", { input }).then((d) => {
+    (isTauriRuntime()
+      ? invoke<ShopCategoryDto>("save_shop_category", { input })
+      : apiFetch<ShopCategoryDto>("/api/v1/shop/categories", {
+          method: "POST",
+          body: JSON.stringify(input),
+        })
+    ).then((d) => {
       invalidateShopCache(["categories", "products"]);
       return d;
     }),
+
   toggleCategoryActive: (id: number) =>
-    invoke<boolean>("toggle_shop_category_active", { id }).then((d) => {
+    (isTauriRuntime()
+      ? invoke<boolean>("toggle_shop_category_active", { id })
+      : apiFetch<boolean>(`/api/v1/shop/categories/${id}/active`, {
+          method: "PATCH",
+        })
+    ).then((d) => {
       invalidateShopCache(["categories"]);
       return d;
     }),
 
   listProducts: (includeInactive = true) =>
-    invoke<ShopProductDto[]>("list_shop_products", { includeInactive }).then((d) =>
-      setShopCache(includeInactive ? "products_all" : "products_active", d)
-    ),
+    (isTauriRuntime()
+      ? invoke<ShopProductDto[]>("list_shop_products", { includeInactive })
+      : apiFetch<ShopProductDto[]>(
+          `/api/v1/shop/products${buildQuery({ include_inactive: includeInactive })}`
+        )
+    ).then((d) => setShopCache(includeInactive ? "products_all" : "products_active", d)),
+
   lookupProductByBarcode: (code: string) =>
-    invoke<ShopProductDto | null>("lookup_shop_product_by_barcode", { code }),
+    isTauriRuntime()
+      ? invoke<ShopProductDto | null>("lookup_shop_product_by_barcode", { code })
+      : apiFetch<ShopProductDto | null>(
+          `/api/v1/shop/products/barcode${buildQuery({ code })}`
+        ),
+
   saveProduct: (input: {
     id?: number | null;
     barcode?: string | null;
@@ -136,12 +269,24 @@ export const shopApi = {
     min_stock: number;
     stale_days_override?: number | null;
   }) =>
-    invoke<ShopProductDto>("save_shop_product", { input }).then((d) => {
+    (isTauriRuntime()
+      ? invoke<ShopProductDto>("save_shop_product", { input })
+      : apiFetch<ShopProductDto>("/api/v1/shop/products", {
+          method: "POST",
+          body: JSON.stringify(input),
+        })
+    ).then((d) => {
       invalidateShopCache(["products", "categories", "movements"]);
       return d;
     }),
+
   toggleProductActive: (id: number) =>
-    invoke<boolean>("toggle_shop_product_active", { id }).then((d) => {
+    (isTauriRuntime()
+      ? invoke<boolean>("toggle_shop_product_active", { id })
+      : apiFetch<boolean>(`/api/v1/shop/products/${id}/active`, {
+          method: "PATCH",
+        })
+    ).then((d) => {
       invalidateShopCache(["products"]);
       return d;
     }),
@@ -153,19 +298,39 @@ export const shopApi = {
     unit_cost?: number | null;
     note?: string;
   }) =>
-    invoke<ShopStockMovementDto>("record_shop_stock_movement", { input }).then((d) => {
+    (isTauriRuntime()
+      ? invoke<ShopStockMovementDto>("record_shop_stock_movement", { input })
+      : apiFetch<ShopStockMovementDto>("/api/v1/shop/stock-movements", {
+          method: "POST",
+          body: JSON.stringify(input),
+        })
+    ).then((d) => {
       invalidateShopCache(["products", "movements"]);
       return d;
     }),
+
   listStockMovements: (productId?: number | null) =>
-    invoke<ShopStockMovementDto[]>("list_shop_stock_movements", {
-      productId: productId ?? null,
-    }).then((d) => (!productId ? setShopCache("movements", d) : d)),
-  getStockAlerts: () => invoke<ShopStockAlertsSummary>("get_shop_stock_alerts"),
+    (isTauriRuntime()
+      ? invoke<ShopStockMovementDto[]>("list_shop_stock_movements", {
+          productId: productId ?? null,
+        })
+      : apiFetch<ShopStockMovementDto[]>(
+          `/api/v1/shop/stock-movements${buildQuery({ product_id: productId })}`
+        )
+    ).then((d) => (!productId ? setShopCache("movements", d) : d)),
+
+  getStockAlerts: () =>
+    isTauriRuntime()
+      ? invoke<ShopStockAlertsSummary>("get_shop_stock_alerts")
+      : apiFetch<ShopStockAlertsSummary>("/api/v1/shop/stock-alerts"),
 
   // Coupons
   listCoupons: () =>
-    invoke<ShopCouponDto[]>("list_shop_coupons").then((d) => setShopCache("coupons", d)),
+    (isTauriRuntime()
+      ? invoke<ShopCouponDto[]>("list_shop_coupons")
+      : apiFetch<ShopCouponDto[]>("/api/v1/shop/coupons")
+    ).then((d) => setShopCache("coupons", d)),
+
   saveCoupon: (input: {
     id?: number | null;
     code: string;
@@ -180,15 +345,28 @@ export const shopApi = {
     max_uses_per_member?: number | null;
     stackable: boolean;
   }) =>
-    invoke<ShopCouponDto>("save_shop_coupon", { input }).then((d) => {
+    (isTauriRuntime()
+      ? invoke<ShopCouponDto>("save_shop_coupon", { input })
+      : apiFetch<ShopCouponDto>("/api/v1/shop/coupons", {
+          method: "POST",
+          body: JSON.stringify(input),
+        })
+    ).then((d) => {
       invalidateShopCache(["coupons"]);
       return d;
     }),
+
   toggleCouponActive: (id: number) =>
-    invoke<boolean>("toggle_shop_coupon_active", { id }).then((d) => {
+    (isTauriRuntime()
+      ? invoke<boolean>("toggle_shop_coupon_active", { id })
+      : apiFetch<boolean>(`/api/v1/shop/coupons/${id}/active`, {
+          method: "PATCH",
+        })
+    ).then((d) => {
       invalidateShopCache(["coupons"]);
       return d;
     }),
+
   generateCouponBatch: (input: {
     batch_name: string;
     prefix: string;
@@ -205,18 +383,29 @@ export const shopApi = {
     max_uses_per_member?: number | null;
     stackable: boolean;
   }) =>
-    invoke<GenerateCouponBatchResult>("generate_shop_coupon_batch", { input }).then((d) => {
+    (isTauriRuntime()
+      ? invoke<GenerateCouponBatchResult>("generate_shop_coupon_batch", { input })
+      : apiFetch<GenerateCouponBatchResult>("/api/v1/shop/coupon-batches", {
+          method: "POST",
+          body: JSON.stringify(input),
+        })
+    ).then((d) => {
       invalidateShopCache(["coupons", "coupon_batches"]);
       return d;
     }),
+
   listCouponBatches: () =>
-    invoke<ShopCouponBatchDto[]>("list_shop_coupon_batches").then((d) =>
-      setShopCache("coupon_batches", d)
-    ),
+    (isTauriRuntime()
+      ? invoke<ShopCouponBatchDto[]>("list_shop_coupon_batches")
+      : apiFetch<ShopCouponBatchDto[]>("/api/v1/shop/coupon-batches")
+    ).then((d) => setShopCache("coupon_batches", d)),
+
   listCardTemplates: () =>
-    invoke<ShopCardTemplateDto[]>("list_shop_card_templates").then((d) =>
-      setShopCache("card_templates", d)
-    ),
+    (isTauriRuntime()
+      ? invoke<ShopCardTemplateDto[]>("list_shop_card_templates")
+      : apiFetch<ShopCardTemplateDto[]>("/api/v1/shop/card-templates")
+    ).then((d) => setShopCache("card_templates", d)),
+
   saveCardTemplate: (input: {
     id?: number | null;
     name: string;
@@ -225,27 +414,50 @@ export const shopApi = {
     print_config_json: string;
     is_default?: boolean;
   }) =>
-    invoke<ShopCardTemplateDto>("save_shop_card_template", { input }).then((d) => {
+    (isTauriRuntime()
+      ? invoke<ShopCardTemplateDto>("save_shop_card_template", { input })
+      : apiFetch<ShopCardTemplateDto>("/api/v1/shop/card-templates", {
+          method: "POST",
+          body: JSON.stringify(input),
+        })
+    ).then((d) => {
       invalidateShopCache(["card_templates"]);
       return d;
     }),
+
   deleteCardTemplate: (id: number) =>
-    invoke<void>("delete_shop_card_template", { id }).then((d) => {
+    (isTauriRuntime()
+      ? invoke<void>("delete_shop_card_template", { id })
+      : apiFetch<void>(`/api/v1/shop/card-templates/${id}`, {
+          method: "DELETE",
+        })
+    ).then((d) => {
       invalidateShopCache(["card_templates"]);
       return d;
     }),
+
   validateCoupon: (
     code: string,
     eligibleAmount: number,
     memberId: number | null,
     hasOtherDiscount: boolean
   ) =>
-    invoke<CouponValidationResult>("validate_shop_coupon", {
-      code,
-      eligibleAmount,
-      memberId,
-      hasOtherDiscount,
-    }),
+    isTauriRuntime()
+      ? invoke<CouponValidationResult>("validate_shop_coupon", {
+          code,
+          eligibleAmount,
+          memberId,
+          hasOtherDiscount,
+        })
+      : apiFetch<CouponValidationResult>("/api/v1/shop/coupons/validate", {
+          method: "POST",
+          body: JSON.stringify({
+            code,
+            eligible_amount: eligibleAmount,
+            member_id: memberId,
+            has_other_discount: hasOtherDiscount,
+          }),
+        }),
 
   // POS Checkout
   checkoutSale: (input: {
@@ -264,36 +476,64 @@ export const shopApi = {
     transfer_ref?: string;
     note?: string;
   }) =>
-    invoke<ShopSaleDto>("checkout_shop_sale", { input }).then((d) => {
+    (isTauriRuntime()
+      ? invoke<ShopSaleDto>("checkout_shop_sale", { input })
+      : apiFetch<ShopSaleDto>("/api/v1/shop/sales/checkout", {
+          method: "POST",
+          body: JSON.stringify(input),
+        })
+    ).then((d) => {
       invalidateShopCache(["products", "sales", "members", "coupons", "movements"]);
       return d;
     }),
 
   // Sales History, Void, Partial Return & Credit Collection
   listSales: (startDate?: string, endDate?: string) =>
-    invoke<ShopSaleDto[]>("list_shop_sales", {
-      startDate: startDate ?? null,
-      endDate: endDate ?? null,
-    }).then((d) => (!startDate && !endDate ? setShopCache("sales", d) : d)),
+    (isTauriRuntime()
+      ? invoke<ShopSaleDto[]>("list_shop_sales", {
+          startDate: startDate ?? null,
+          endDate: endDate ?? null,
+        })
+      : apiFetch<ShopSaleDto[]>(
+          `/api/v1/shop/sales${buildQuery({ start_date: startDate, end_date: endDate })}`
+        )
+    ).then((d) => (!startDate && !endDate ? setShopCache("sales", d) : d)),
+
   voidSale: (saleId: number, reason: string) =>
-    invoke<ShopSaleDto>("void_shop_sale", { saleId, reason }).then((d) => {
+    (isTauriRuntime()
+      ? invoke<ShopSaleDto>("void_shop_sale", { saleId, reason })
+      : apiFetch<ShopSaleDto>(`/api/v1/shop/sales/${saleId}/void`, {
+          method: "POST",
+          body: JSON.stringify({ reason }),
+        })
+    ).then((d) => {
       invalidateShopCache(["sales", "products", "members", "coupons", "movements"]);
       return d;
     }),
+
   createSaleReturn: (input: {
     sale_id: number;
     reason: string;
     refund_method: "cash" | "transfer" | "credit_deduct";
     items: Array<{ sale_item_id: number; qty: number }>;
   }) =>
-    invoke<ShopSaleReturnDto>("create_shop_sale_return", { input }).then((d) => {
+    (isTauriRuntime()
+      ? invoke<ShopSaleReturnDto>("create_shop_sale_return", { input })
+      : apiFetch<ShopSaleReturnDto>("/api/v1/shop/sale-returns", {
+          method: "POST",
+          body: JSON.stringify(input),
+        })
+    ).then((d) => {
       invalidateShopCache(["sales", "sale_returns", "products", "members", "movements"]);
       return d;
     }),
+
   listSaleReturns: () =>
-    invoke<ShopSaleReturnDto[]>("list_shop_sale_returns").then((d) =>
-      setShopCache("sale_returns", d)
-    ),
+    (isTauriRuntime()
+      ? invoke<ShopSaleReturnDto[]>("list_shop_sale_returns")
+      : apiFetch<ShopSaleReturnDto[]>("/api/v1/shop/sale-returns")
+    ).then((d) => setShopCache("sale_returns", d)),
+
   collectCreditPayment: (input: {
     member_id: number;
     amount: number;
@@ -301,20 +541,34 @@ export const shopApi = {
     transfer_ref?: string;
     note?: string;
   }) =>
-    invoke<ShopCreditPaymentDto>("collect_shop_credit_payment", { input }).then((d) => {
+    (isTauriRuntime()
+      ? invoke<ShopCreditPaymentDto>("collect_shop_credit_payment", { input })
+      : apiFetch<ShopCreditPaymentDto>("/api/v1/shop/credit-payments", {
+          method: "POST",
+          body: JSON.stringify(input),
+        })
+    ).then((d) => {
       invalidateShopCache(["members", "credit_payments"]);
       return d;
     }),
+
   listCreditPayments: (memberId?: number | null) =>
-    invoke<ShopCreditPaymentDto[]>("list_shop_credit_payments", {
-      memberId: memberId ?? null,
-    }).then((d) => (!memberId ? setShopCache("credit_payments", d) : d)),
+    (isTauriRuntime()
+      ? invoke<ShopCreditPaymentDto[]>("list_shop_credit_payments", {
+          memberId: memberId ?? null,
+        })
+      : apiFetch<ShopCreditPaymentDto[]>(
+          `/api/v1/shop/credit-payments${buildQuery({ member_id: memberId })}`
+        )
+    ).then((d) => (!memberId ? setShopCache("credit_payments", d) : d)),
 
   // Dividends
   listDividendPeriods: () =>
-    invoke<ShopDividendPeriodDto[]>("list_shop_dividend_periods").then((d) =>
-      setShopCache("dividend_periods", d)
-    ),
+    (isTauriRuntime()
+      ? invoke<ShopDividendPeriodDto[]>("list_shop_dividend_periods")
+      : apiFetch<ShopDividendPeriodDto[]>("/api/v1/shop/dividends")
+    ).then((d) => setShopCache("dividend_periods", d)),
+
   createOrRecalculateDividend: (input: {
     fiscal_year_be: number;
     start_date: string;
@@ -323,38 +577,63 @@ export const shopApi = {
     patronage_refund_rate_pct: number;
     note?: string;
   }) =>
-    invoke<ShopDividendPeriodDto>("create_or_recalculate_shop_dividend", {
-      input,
-    }).then((d) => {
+    (isTauriRuntime()
+      ? invoke<ShopDividendPeriodDto>("create_or_recalculate_shop_dividend", {
+          input,
+        })
+      : apiFetch<ShopDividendPeriodDto>("/api/v1/shop/dividends/calculate", {
+          method: "POST",
+          body: JSON.stringify(input),
+        })
+    ).then((d) => {
       invalidateShopCache(["dividend_periods"]);
       return d;
     }),
+
   approveDividendPeriod: (periodId: number) =>
-    invoke<ShopDividendPeriodDto>("approve_shop_dividend_period", { periodId }).then((d) => {
+    (isTauriRuntime()
+      ? invoke<ShopDividendPeriodDto>("approve_shop_dividend_period", { periodId })
+      : apiFetch<ShopDividendPeriodDto>(`/api/v1/shop/dividends/${periodId}/approve`, {
+          method: "POST",
+        })
+    ).then((d) => {
       invalidateShopCache(["dividend_periods"]);
       return d;
     }),
+
   payDividendPayout: (payoutId: number, payoutMethod: "cash" | "transfer") =>
-    invoke<ShopDividendPeriodDto>("pay_shop_dividend_payout", {
-      payoutId,
-      payoutMethod,
-    }).then((d) => {
+    (isTauriRuntime()
+      ? invoke<ShopDividendPeriodDto>("pay_shop_dividend_payout", {
+          payoutId,
+          payoutMethod,
+        })
+      : apiFetch<ShopDividendPeriodDto>(`/api/v1/shop/dividend-payouts/${payoutId}/pay`, {
+          method: "POST",
+          body: JSON.stringify({ payout_method: payoutMethod }),
+        })
+    ).then((d) => {
       invalidateShopCache(["dividend_periods"]);
       return d;
     }),
 
   // Reports
   getReportSummary: (startDate: string, endDate: string) =>
-    invoke<ShopReportSummary>("get_shop_report_summary", {
-      startDate,
-      endDate,
-    }),
+    isTauriRuntime()
+      ? invoke<ShopReportSummary>("get_shop_report_summary", {
+          startDate,
+          endDate,
+        })
+      : apiFetch<ShopReportSummary>(
+          `/api/v1/shop/reports/summary${buildQuery({ start_date: startDate, end_date: endDate })}`
+        ),
 
   // Price Tag Templates (Phase 30)
   listPriceTagTemplates: () =>
-    invoke<ShopCardTemplateDto[]>("list_shop_price_tag_templates").then((d) =>
-      setShopCache("price_tag_templates", d)
-    ),
+    (isTauriRuntime()
+      ? invoke<ShopCardTemplateDto[]>("list_shop_price_tag_templates")
+      : apiFetch<ShopCardTemplateDto[]>("/api/v1/shop/price-tag-templates")
+    ).then((d) => setShopCache("price_tag_templates", d)),
+
   savePriceTagTemplate: (input: {
     id?: number | null;
     name: string;
@@ -363,12 +642,24 @@ export const shopApi = {
     print_config_json: string;
     is_default?: boolean;
   }) =>
-    invoke<ShopCardTemplateDto>("save_shop_price_tag_template", { input }).then((d) => {
+    (isTauriRuntime()
+      ? invoke<ShopCardTemplateDto>("save_shop_price_tag_template", { input })
+      : apiFetch<ShopCardTemplateDto>("/api/v1/shop/price-tag-templates", {
+          method: "POST",
+          body: JSON.stringify(input),
+        })
+    ).then((d) => {
       invalidateShopCache(["price_tag_templates"]);
       return d;
     }),
+
   deletePriceTagTemplate: (id: number) =>
-    invoke<void>("delete_shop_price_tag_template", { id }).then((d) => {
+    (isTauriRuntime()
+      ? invoke<void>("delete_shop_price_tag_template", { id })
+      : apiFetch<void>(`/api/v1/shop/price-tag-templates/${id}`, {
+          method: "DELETE",
+        })
+    ).then((d) => {
       invalidateShopCache(["price_tag_templates"]);
       return d;
     }),

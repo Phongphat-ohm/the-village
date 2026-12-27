@@ -668,6 +668,10 @@ pub async fn apply_event_to_pg(
             .await?;
             Ok(true)
         }
+        other if other.starts_with("shop_") => {
+            crate::services::shop_sync::apply_shop_event_to_pg(tx, tenant_id, origin_device_id, ev)
+                .await
+        }
         _ => Ok(true),
     }
 }

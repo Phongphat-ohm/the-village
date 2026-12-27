@@ -119,7 +119,7 @@ function buildQuery(params: Record<string, string | boolean | null | undefined>)
   return str ? `?${str}` : "";
 }
 
-async function apiFetch<T>(path: string, init: RequestInit = {}, retry401 = true): Promise<T> {
+export async function apiFetch<T>(path: string, init: RequestInit = {}, retry401 = true): Promise<T> {
   const headers = new Headers(init.headers);
   if (!headers.has("Content-Type") && init.body) {
     headers.set("Content-Type", "application/json");
