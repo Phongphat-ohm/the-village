@@ -99,6 +99,9 @@ export function CouponCardDesignerModal({
   const [inspectorTab, setInspectorTab] = useState<"block" | "card" | "theme" | "a4">("block");
   const [fonts, setFonts] = useState<DesignerFontOption[]>(() => getAllDesignerFonts());
   const [palettes, setPalettes] = useState<DesignerColorPalette[]>(() => getAllColorPalettes());
+  const [activePaletteColors, setActivePaletteColors] = useState<DesignerColorPalette["colors"]>(
+    () => getAllColorPalettes()[0].colors
+  );
   const [previewMode, setPreviewMode] = useState<"single" | "a4">("single");
   const [previewCouponIdx, setPreviewCouponIdx] = useState(0);
   const [a4PageIdx, setA4PageIdx] = useState(0);
@@ -1049,6 +1052,7 @@ export function CouponCardDesignerModal({
                   <BlockInspectorPanel
                     block={selectedBlock}
                     fonts={fonts}
+                    paletteColors={activePaletteColors}
                     onChange={(updated) => {
                       if (selectedBlock) updateBlockById(selectedBlock.id, updated);
                     }}
@@ -1061,6 +1065,7 @@ export function CouponCardDesignerModal({
                 {inspectorTab === "card" && (
                   <CardContainerInspector
                     container={template.container}
+                    paletteColors={activePaletteColors}
                     onChange={(container) => setTemplate((p) => ({ ...p, container }))}
                   />
                 )}
@@ -1078,6 +1083,7 @@ export function CouponCardDesignerModal({
                       }))
                     }
                     onApplyPalette={(colors) => {
+                      setActivePaletteColors(colors);
                       setTemplate((p) => ({
                         container: {
                           ...p.container,

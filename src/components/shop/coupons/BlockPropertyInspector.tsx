@@ -13,6 +13,8 @@ import {
 } from "../../../types/couponCard";
 import { swal } from "../../../lib/swal";
 import type { DesignerFontOption } from "../../../lib/designerFonts";
+import type { DesignerColorPalette } from "../../../lib/designerPalettes";
+import { CanvaColorPicker } from "../designer/CanvaColorPicker";
 import { FlexBoxInspectorSection } from "../designer/FlexBoxInspectorSection";
 
 function BoxSpacingEditor({
@@ -88,11 +90,13 @@ function compressUploadedImage(file: File): Promise<string> {
 export function BlockInspectorPanel({
   block,
   fonts = [],
+  paletteColors,
   onChange,
   onSelectChildBlock,
 }: {
   block: CardBlock | null;
   fonts?: DesignerFontOption[];
+  paletteColors?: DesignerColorPalette["colors"];
   onChange: (updated: CardBlock) => void;
   onSelectChildBlock?: (id: string) => void;
 }) {
@@ -165,6 +169,7 @@ export function BlockInspectorPanel({
       {block.kind === "box" && (
         <FlexBoxInspectorSection
           block={block}
+          paletteColors={paletteColors}
           onChange={onChange}
           createChildLeaf={createNewLeafBlock}
           onSelectChildBlock={onSelectChildBlock}
@@ -237,12 +242,13 @@ export function BlockInspectorPanel({
             </div>
             <div>
               <label className="text-xs font-semibold text-slate-700">สีตัวอักษร</label>
-              <input
-                type="color"
-                value={block.color || "#0f172a"}
-                onChange={(e) => onChange({ ...block, color: e.target.value })}
-                className="mt-1 h-10 w-full rounded-lg border border-slate-300 cursor-pointer p-1"
-              />
+              <div className="mt-1">
+                <CanvaColorPicker
+                  value={block.color || "#0f172a"}
+                  onChange={(color) => onChange({ ...block, color })}
+                  paletteColors={paletteColors}
+                />
+              </div>
             </div>
           </div>
 
@@ -637,20 +643,13 @@ export function BlockInspectorPanel({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-semibold text-slate-700">สีพื้นหลังบล็อก</label>
-                  <div className="mt-1 flex items-center gap-1.5">
-                    <input
-                      type="color"
-                      value={block.backgroundColor || "#ffffff"}
-                      onChange={(e) => onChange({ ...block, backgroundColor: e.target.value })}
-                      className="h-10 w-12 rounded-lg border border-slate-300 p-0.5"
+                  <div className="mt-1">
+                    <CanvaColorPicker
+                      value={block.backgroundColor || ""}
+                      onChange={(backgroundColor) => onChange({ ...block, backgroundColor })}
+                      paletteColors={paletteColors}
+                      allowTransparent
                     />
-                    <button
-                      type="button"
-                      onClick={() => onChange({ ...block, backgroundColor: "" })}
-                      className="h-10 flex-1 rounded-lg border border-slate-200 px-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
-                    >
-                      โปร่งใส
-                    </button>
                   </div>
                 </div>
                 <div>
@@ -683,12 +682,13 @@ export function BlockInspectorPanel({
                 </div>
                 <div>
                   <label className="text-xs font-semibold text-slate-700">สีเส้นขอบ</label>
-                  <input
-                    type="color"
-                    value={block.borderColor || "#cbd5e1"}
-                    onChange={(e) => onChange({ ...block, borderColor: e.target.value })}
-                    className="mt-1 h-10 w-full rounded-lg border border-slate-300 p-1"
-                  />
+                  <div className="mt-1">
+                    <CanvaColorPicker
+                      value={block.borderColor || "#cbd5e1"}
+                      onChange={(borderColor) => onChange({ ...block, borderColor })}
+                      paletteColors={paletteColors}
+                    />
+                  </div>
                 </div>
               </div>
             </>
@@ -701,9 +701,11 @@ export function BlockInspectorPanel({
 
 export function CardContainerInspector({
   container,
+  paletteColors,
   onChange,
 }: {
   container: CardContainerStyle;
+  paletteColors?: DesignerColorPalette["colors"];
   onChange: (next: CardContainerStyle) => void;
 }) {
   return (
@@ -711,12 +713,13 @@ export function CardContainerInspector({
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="text-xs font-semibold text-slate-700">สีพื้นหลังบัตร</label>
-          <input
-            type="color"
-            value={container.backgroundColor || "#ffffff"}
-            onChange={(e) => onChange({ ...container, backgroundColor: e.target.value })}
-            className="mt-1 h-10 w-full rounded-lg border border-slate-300 p-1"
-          />
+          <div className="mt-1">
+            <CanvaColorPicker
+              value={container.backgroundColor || "#ffffff"}
+              onChange={(backgroundColor) => onChange({ ...container, backgroundColor })}
+              paletteColors={paletteColors}
+            />
+          </div>
         </div>
         <div>
           <label className="text-xs font-semibold text-slate-700">มุมโค้งบัตร (px)</label>
@@ -766,32 +769,32 @@ export function CardContainerInspector({
         </div>
         <div>
           <label className="text-xs font-semibold text-slate-700">สีขอบ</label>
-          <input
-            type="color"
-            value={container.borderColor || "#1e3a8a"}
-            onChange={(e) => onChange({ ...container, borderColor: e.target.value })}
-            className="mt-1 h-10 w-full rounded-lg border border-slate-300 p-1"
-          />
+          <div className="mt-1">
+            <CanvaColorPicker
+              value={container.borderColor || "#1e3a8a"}
+              onChange={(borderColor) => onChange({ ...container, borderColor })}
+              paletteColors={paletteColors}
+            />
+          </div>
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="text-xs font-semibold text-slate-700">แถบสีด้านบน (Accent)</label>
-          <div className="mt-1 flex items-center gap-1.5">
-            <input
-              type="color"
-              value={container.accentBarColor || "#1d4ed8"}
-              onChange={(e) => onChange({ ...container, accentBarColor: e.target.value })}
-              className="h-10 w-12 rounded-lg border border-slate-300 p-0.5"
+          <div className="mt-1">
+            <CanvaColorPicker
+              value={container.accentBarColor || ""}
+              onChange={(accentBarColor) =>
+                onChange({
+                  ...container,
+                  accentBarColor,
+                  accentBarHeight: accentBarColor ? Math.max(4, container.accentBarHeight) : 0,
+                })
+              }
+              paletteColors={paletteColors}
+              allowTransparent
             />
-            <button
-              type="button"
-              onClick={() => onChange({ ...container, accentBarColor: "", accentBarHeight: 0 })}
-              className="h-10 flex-1 rounded-lg border border-slate-200 px-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
-            >
-              ซ่อนแถบ
-            </button>
           </div>
         </div>
         <div>

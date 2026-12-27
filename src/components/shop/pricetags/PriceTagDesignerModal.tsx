@@ -124,6 +124,9 @@ export function PriceTagDesignerModal({
   const [inspectorTab, setInspectorTab] = useState<"block" | "tag" | "theme" | "a4">("block");
   const [fonts, setFonts] = useState<DesignerFontOption[]>(() => getAllDesignerFonts());
   const [palettes, setPalettes] = useState<DesignerColorPalette[]>(() => getAllColorPalettes());
+  const [activePaletteColors, setActivePaletteColors] = useState<DesignerColorPalette["colors"]>(
+    () => getAllColorPalettes()[0].colors
+  );
   const [previewMode, setPreviewMode] = useState<"single" | "a4">("single");
   const [previewCountMode, setPreviewCountMode] = useState<"actual" | "custom">("actual");
   const [customPreviewCount, setCustomPreviewCount] = useState(24);
@@ -1342,6 +1345,7 @@ export function PriceTagDesignerModal({
                   <PriceTagBlockInspector
                     block={selectedBlock}
                     fonts={fonts}
+                    paletteColors={activePaletteColors}
                     onChange={(updated) => {
                       if (selectedBlock) updateBlockById(selectedBlock.id, updated);
                     }}
@@ -1354,6 +1358,7 @@ export function PriceTagDesignerModal({
                 {inspectorTab === "tag" && (
                   <PriceTagContainerInspector
                     container={template.container}
+                    paletteColors={activePaletteColors}
                     onChange={(container) => setTemplate((p) => ({ ...p, container }))}
                   />
                 )}
@@ -1371,6 +1376,7 @@ export function PriceTagDesignerModal({
                       }))
                     }
                     onApplyPalette={(colors) => {
+                      setActivePaletteColors(colors);
                       setTemplate((p) => ({
                         container: {
                           ...p.container,
@@ -1388,6 +1394,7 @@ export function PriceTagDesignerModal({
                     config={printCfg}
                     template={template}
                     measuredHeightMm={measuredHeightMm}
+                    paletteColors={activePaletteColors}
                     onChange={setPrintCfg}
                   />
                 )}

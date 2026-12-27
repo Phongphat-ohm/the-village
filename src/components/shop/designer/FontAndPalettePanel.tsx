@@ -12,6 +12,7 @@ import {
   type DesignerColorPalette,
 } from "../../../lib/designerPalettes";
 import { swal } from "../../../lib/swal";
+import { CanvaColorPicker } from "./CanvaColorPicker";
 
 function applyPaletteToLeaf(
   blk: LeafCardBlock,
@@ -310,29 +311,16 @@ export function FontAndPalettePanel({
             {COLOR_ROLE_LABELS.map(({ key, label }) => (
               <div key={key} className="space-y-1">
                 <label className="block text-[11px] font-semibold text-slate-600">{label}</label>
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="color"
-                    value={workingColors[key]}
-                    onChange={(e) => {
-                      const next = { ...workingColors, [key]: e.target.value };
-                      setWorkingColors(next);
-                      onApplyPalette(next);
-                    }}
-                    className="h-8 w-10 rounded border border-slate-300 bg-white p-0.5 cursor-pointer shrink-0"
-                  />
-                  <input
-                    type="text"
-                    value={workingColors[key]}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      const next = { ...workingColors, [key]: val };
-                      setWorkingColors(next);
-                      if (/^#[0-9a-fA-F]{6}$/.test(val)) onApplyPalette(next);
-                    }}
-                    className="h-8 w-full rounded border border-slate-300 bg-white px-2 font-mono-num text-xs uppercase"
-                  />
-                </div>
+                <CanvaColorPicker
+                  value={workingColors[key]}
+                  onChange={(hex) => {
+                    const next = { ...workingColors, [key]: hex };
+                    setWorkingColors(next);
+                    onApplyPalette(next);
+                  }}
+                  paletteColors={workingColors}
+                  compact
+                />
               </div>
             ))}
           </div>

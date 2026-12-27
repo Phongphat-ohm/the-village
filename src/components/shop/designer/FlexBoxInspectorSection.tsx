@@ -1,4 +1,5 @@
 import { Box, Plus } from "lucide-react";
+import type { DesignerColorPalette } from "../../../lib/designerPalettes";
 import type {
   BoxAlignItems,
   BoxCardBlock,
@@ -6,6 +7,7 @@ import type {
   BoxJustifyContent,
   LeafCardBlock,
 } from "../../../types/couponCard";
+import { CanvaColorPicker } from "./CanvaColorPicker";
 
 const CHILD_OPTIONS: Array<{ kind: LeafCardBlock["kind"]; label: string }> = [
   { kind: "text", label: "ข้อความ" },
@@ -18,11 +20,13 @@ const CHILD_OPTIONS: Array<{ kind: LeafCardBlock["kind"]; label: string }> = [
 
 export function FlexBoxInspectorSection({
   block,
+  paletteColors,
   onChange,
   createChildLeaf,
   onSelectChildBlock,
 }: {
   block: BoxCardBlock;
+  paletteColors?: DesignerColorPalette["colors"];
   onChange: (updated: BoxCardBlock) => void;
   createChildLeaf: (kind: LeafCardBlock["kind"]) => LeafCardBlock;
   onSelectChildBlock?: (id: string) => void;
@@ -153,12 +157,14 @@ export function FlexBoxInspectorSection({
         </div>
         <div>
           <label className="text-xs font-bold text-slate-700">สีขอบ</label>
-          <input
-            type="color"
-            value={block.borderColor || "#cbd5e1"}
-            onChange={(e) => onChange({ ...block, borderColor: e.target.value })}
-            className="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white p-1 cursor-pointer"
-          />
+          <div className="mt-1">
+            <CanvaColorPicker
+              value={block.borderColor || "#cbd5e1"}
+              onChange={(borderColor) => onChange({ ...block, borderColor })}
+              paletteColors={paletteColors}
+              compact
+            />
+          </div>
         </div>
       </div>
 

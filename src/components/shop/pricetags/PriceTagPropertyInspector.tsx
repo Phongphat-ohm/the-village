@@ -19,7 +19,9 @@ import {
   type LeafCardBlock,
 } from "../../../types/couponCard";
 import { FlexBoxInspectorSection } from "../designer/FlexBoxInspectorSection";
+import { CanvaColorPicker } from "../designer/CanvaColorPicker";
 import type { DesignerFontOption } from "../../../lib/designerFonts";
+import type { DesignerColorPalette } from "../../../lib/designerPalettes";
 import {
   computePriceTagGridMetrics,
   createNewPriceTagLeafBlock,
@@ -117,11 +119,13 @@ function AlignPicker({ value, onChange }: { value: BlockAlign; onChange: (a: Blo
 export function PriceTagBlockInspector({
   block,
   fonts = [],
+  paletteColors,
   onChange,
   onSelectChildBlock,
 }: {
   block: CardBlock | null;
   fonts?: DesignerFontOption[];
+  paletteColors?: DesignerColorPalette["colors"];
   onChange: (updated: CardBlock) => void;
   onSelectChildBlock?: (id: string) => void;
 }) {
@@ -162,6 +166,7 @@ export function PriceTagBlockInspector({
       {block.kind === "box" && (
         <FlexBoxInspectorSection
           block={block}
+          paletteColors={paletteColors}
           onChange={onChange}
           createChildLeaf={createNewPriceTagLeafBlock}
           onSelectChildBlock={onSelectChildBlock}
@@ -207,12 +212,13 @@ export function PriceTagBlockInspector({
             </div>
             <div>
               <label className="text-xs font-bold text-slate-700">สีตัวอักษร</label>
-              <input
-                type="color"
-                value={block.color || "#0f172a"}
-                onChange={(e) => onChange({ ...block, color: e.target.value })}
-                className="mt-1.5 h-10 w-full rounded-lg border border-slate-300 p-1 cursor-pointer"
-              />
+              <div className="mt-1.5">
+                <CanvaColorPicker
+                  value={block.color || "#0f172a"}
+                  onChange={(color) => onChange({ ...block, color })}
+                  paletteColors={paletteColors}
+                />
+              </div>
             </div>
           </div>
 
@@ -329,12 +335,13 @@ export function PriceTagBlockInspector({
             </div>
             <div>
               <label className="text-xs font-bold text-slate-700">สีบาร์โค้ด</label>
-              <input
-                type="color"
-                value={block.foregroundColor || "#0f172a"}
-                onChange={(e) => onChange({ ...block, foregroundColor: e.target.value })}
-                className="mt-1.5 h-10 w-full rounded-lg border border-slate-300 p-1 cursor-pointer"
-              />
+              <div className="mt-1.5">
+                <CanvaColorPicker
+                  value={block.foregroundColor || "#0f172a"}
+                  onChange={(foregroundColor) => onChange({ ...block, foregroundColor })}
+                  paletteColors={paletteColors}
+                />
+              </div>
             </div>
           </div>
           <label className="flex items-center gap-2.5 text-sm font-medium text-slate-700 cursor-pointer">
@@ -377,12 +384,13 @@ export function PriceTagBlockInspector({
           </div>
           <div>
             <label className="text-xs font-bold text-slate-700">สีเส้น</label>
-            <input
-              type="color"
-              value={block.lineColor || "#cbd5e1"}
-              onChange={(e) => onChange({ ...block, lineColor: e.target.value })}
-              className="mt-1.5 h-10 w-full rounded-lg border border-slate-300 p-1"
-            />
+            <div className="mt-1.5">
+              <CanvaColorPicker
+                value={block.lineColor || "#cbd5e1"}
+                onChange={(lineColor) => onChange({ ...block, lineColor })}
+                paletteColors={paletteColors}
+              />
+            </div>
           </div>
         </div>
       )}
@@ -510,22 +518,14 @@ export function PriceTagBlockInspector({
                     </div>
                     <div>
                       <span className="text-[11px] text-slate-500">สีพื้นหลัง</span>
-                      <div className="mt-0.5 flex gap-1">
-                        <input
-                          type="color"
-                          value={col.backgroundColor || "#ffffff"}
-                          onChange={(e) => updateCol({ backgroundColor: e.target.value })}
-                          className="h-8 w-full rounded border border-slate-300 p-0.5"
+                      <div className="mt-0.5">
+                        <CanvaColorPicker
+                          value={col.backgroundColor || ""}
+                          onChange={(backgroundColor) => updateCol({ backgroundColor })}
+                          paletteColors={paletteColors}
+                          allowTransparent
+                          compact
                         />
-                        {col.backgroundColor && (
-                          <button
-                            type="button"
-                            onClick={() => updateCol({ backgroundColor: "" })}
-                            className="rounded border border-slate-200 px-1 text-[10px] text-slate-500"
-                          >
-                            ใส
-                          </button>
-                        )}
                       </div>
                     </div>
                   </div>
@@ -562,22 +562,13 @@ export function PriceTagBlockInspector({
         <div className="grid grid-cols-2 gap-3 border-t border-slate-200 pt-3">
           <div>
             <label className="text-xs font-bold text-slate-700">สีพื้นหลังบล็อก</label>
-            <div className="mt-1.5 flex gap-1.5">
-              <input
-                type="color"
-                value={block.backgroundColor || "#ffffff"}
-                onChange={(e) => onChange({ ...block, backgroundColor: e.target.value })}
-                className="h-10 w-full rounded-lg border border-slate-300 p-1 cursor-pointer"
+            <div className="mt-1.5">
+              <CanvaColorPicker
+                value={block.backgroundColor || ""}
+                onChange={(backgroundColor) => onChange({ ...block, backgroundColor })}
+                paletteColors={paletteColors}
+                allowTransparent
               />
-              {block.backgroundColor && (
-                <button
-                  type="button"
-                  onClick={() => onChange({ ...block, backgroundColor: "" })}
-                  className="h-10 rounded-lg border border-slate-300 px-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-                >
-                  โปร่งใส
-                </button>
-              )}
             </div>
           </div>
           <div>
@@ -616,9 +607,11 @@ export function PriceTagBlockInspector({
 
 export function PriceTagContainerInspector({
   container,
+  paletteColors,
   onChange,
 }: {
   container: PriceTagContainerStyle;
+  paletteColors?: DesignerColorPalette["colors"];
   onChange: (next: PriceTagContainerStyle) => void;
 }) {
   return (
@@ -635,23 +628,25 @@ export function PriceTagContainerInspector({
 
       <div>
         <label className="text-xs font-bold text-slate-700">สีพื้นหลังป้ายราคา</label>
-        <input
-          type="color"
-          value={container.backgroundColor || "#ffffff"}
-          onChange={(e) => onChange({ ...container, backgroundColor: e.target.value })}
-          className="mt-1.5 h-10 w-full rounded-lg border border-slate-300 p-1 cursor-pointer"
-        />
+        <div className="mt-1.5">
+          <CanvaColorPicker
+            value={container.backgroundColor || "#ffffff"}
+            onChange={(backgroundColor) => onChange({ ...container, backgroundColor })}
+            paletteColors={paletteColors}
+          />
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="text-xs font-bold text-slate-700">สีแถบคาดด้านบน</label>
-          <input
-            type="color"
-            value={container.accentBarColor || "#1d4ed8"}
-            onChange={(e) => onChange({ ...container, accentBarColor: e.target.value })}
-            className="mt-1.5 h-10 w-full rounded-lg border border-slate-300 p-1 cursor-pointer"
-          />
+          <div className="mt-1.5">
+            <CanvaColorPicker
+              value={container.accentBarColor || "#1d4ed8"}
+              onChange={(accentBarColor) => onChange({ ...container, accentBarColor })}
+              paletteColors={paletteColors}
+            />
+          </div>
         </div>
         <div>
           <label className="text-xs font-bold text-slate-700">ความสูงแถบคาด (px)</label>
@@ -681,11 +676,13 @@ export function PriceTagA4Inspector({
   config,
   template,
   measuredHeightMm,
+  paletteColors,
   onChange,
 }: {
   config: PriceTagA4Config;
   template: PriceTagTemplate;
   measuredHeightMm?: number | null;
+  paletteColors?: DesignerColorPalette["colors"];
   onChange: (next: PriceTagA4Config) => void;
 }) {
   const heightMode: PriceTagHeightMode = config.heightMode ?? "manual";
@@ -887,12 +884,13 @@ export function PriceTagA4Inspector({
         </div>
         <div>
           <label className="text-xs font-bold text-slate-700">สีเส้นตัด</label>
-          <input
-            type="color"
-            value={config.cutLineColor || "#94a3b8"}
-            onChange={(e) => onChange({ ...config, cutLineColor: e.target.value })}
-            className="mt-1.5 h-10 w-full rounded-lg border border-slate-300 p-1 cursor-pointer"
-          />
+          <div className="mt-1.5">
+            <CanvaColorPicker
+              value={config.cutLineColor || "#94a3b8"}
+              onChange={(cutLineColor) => onChange({ ...config, cutLineColor })}
+              paletteColors={paletteColors}
+            />
+          </div>
         </div>
       </div>
 
