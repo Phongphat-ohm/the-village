@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, ArrowDownUp, Droplets, Edit3, Package, Plus, Ruler, Scale, Tags } from "lucide-react";
+import { AlertTriangle, ArrowDownUp, Droplets, Edit3, Package, Plus, Printer, Ruler, Scale, Tag, Tags } from "lucide-react";
 import type {
   ShopCategoryDto,
   ShopProductDto,
@@ -19,6 +19,7 @@ import { swal } from "../lib/swal";
 import { DataTable } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 import { ShopModalFooter } from "../components/shop/ShopModalFooter";
+import { PriceTagDesignerModal } from "../components/shop/pricetags/PriceTagDesignerModal";
 
 type SubTab = "products" | "categories" | "alerts" | "movements";
 
@@ -30,6 +31,9 @@ export default function ShopProductsPage() {
   const [movements, setMovements] = useState<ShopStockMovementDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [shopName, setShopName] = useState("ร้านค้าประจำหมู่บ้าน");
+  const [priceTagOpen, setPriceTagOpen] = useState(false);
+  const [priceTagInitialProduct, setPriceTagInitialProduct] = useState<ShopProductDto | null>(null);
 
   const [catModal, setCatModal] = useState(false);
   const [catForm, setCatForm] = useState<{ id: number | null; code: string; name: string; description: string }>({ id: null, code: "", name: "", description: "" });
@@ -62,16 +66,18 @@ export default function ShopProductsPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [p, c, a, m] = await Promise.all([
+      const [p, c, a, m, s] = await Promise.all([
         shopApi.listProducts(true),
         shopApi.listCategories(),
         shopApi.getStockAlerts(),
         shopApi.listStockMovements(),
+        shopApi.getSettings().catch(() => null),
       ]);
       setProducts(p);
       setCategories(c);
       setAlerts(a);
       setMovements(m);
+      if (s?.shop_name) setShopName(s.shop_name);
     } catch (e) {
       swal.alertError("เกิดข้อผิดพลาด", String(e));
     } finally {
@@ -167,7 +173,17 @@ export default function ShopProductsPage() {
           </h1>
           <p className="text-sm text-slate-500">รองรับสินค้าขายเป็นชิ้นและขายตามน้ำหนัก (กิโลกรัม) พร้อมแจ้งเตือนอัตโนมัติ</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setPriceTagInitialProduct(null);
+              setPriceTagOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-100"
+          >
+            <Printer className="h-4 w-4" /> ออกแบบ / พิมพ์ป้ายราคา
+          </button>
           <button type="button" onClick={() => { setCatForm({ id: null, code: "", name: "", description: "" }); setCatModal(true); }} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
             <Tags className="h-4 w-4" /> เพิ่มหมวดหมู่
           </button>
@@ -248,6 +264,17 @@ export default function ShopProductsPage() {
             { key: "alert", header: "สถานะสต็อก", render: alertBadge },
             { key: "actions", header: "จัดการ", render: (r) => (
               <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPriceTagInitialProduct(r);
+                    setPriceTagOpen(true);
+                  }}
+                  className="rounded px-2 py-1 text-xs bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                  title="พิมพ์ป้ายราคาสินค้าชิ้นนี้"
+                >
+                  <Tag className="h-3.5 w-3.5 inline mr-1" />ป้ายราคา
+                </button>
                 <button type="button" onClick={() => { setStockModal(r); setStockForm({ movement_type: "stock_in", qty: "", unit_cost: String(r.cost_price), note: "" }); }} className="rounded px-2 py-1 text-xs bg-blue-50 text-blue-700 hover:bg-blue-100"><ArrowDownUp className="h-3.5 w-3.5 inline mr-1" />สต็อก</button>
                 <button type="button" onClick={() => {
                   setProdForm({
@@ -465,6 +492,15 @@ export default function ShopProductsPage() {
           </div>
         </div>
       </Modal>
+
+      <PriceTagDesignerModal
+        open={priceTagOpen}
+        products={products}
+        categories={categories}
+        initialSelectedProduct={priceTagInitialProduct}
+        shopName={shopName}
+        onClose={() => setPriceTagOpen(false)}
+      />
     </div>
   );
 }

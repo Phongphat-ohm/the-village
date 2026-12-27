@@ -258,4 +258,18 @@ export const shopApi = {
       startDate,
       endDate,
     }),
+
+  // Price Tag Templates (Phase 30)
+  listPriceTagTemplates: () =>
+    invoke<ShopCardTemplateDto[]>("list_shop_price_tag_templates"),
+  savePriceTagTemplate: (input: {
+    id?: number | null;
+    name: string;
+    description?: string;
+    template_json: string;
+    print_config_json: string;
+    is_default?: boolean;
+  }) => invoke<ShopCardTemplateDto>("save_shop_price_tag_template", { input }),
+  deletePriceTagTemplate: (id: number) =>
+    invoke<void>("delete_shop_price_tag_template", { id }),
 };

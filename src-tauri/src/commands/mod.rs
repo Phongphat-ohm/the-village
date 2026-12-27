@@ -9,6 +9,7 @@ pub mod shop_coupon_cmd;
 pub mod shop_dividend_cmd;
 pub mod shop_member_cmd;
 pub mod shop_pos_cmd;
+pub mod shop_price_tag_cmd;
 pub mod shop_product_cmd;
 pub mod shop_report_cmd;
 pub mod shop_sales_cmd;

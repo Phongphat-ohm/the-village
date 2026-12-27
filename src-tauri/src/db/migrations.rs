@@ -736,6 +736,22 @@ pub fn run_migrations(conn: &Connection) -> AppResult<()> {
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL
         );
+
+        -- Phase 30: Product Price Tag Templates (isolated from coupon card templates)
+        CREATE TABLE IF NOT EXISTS shop_price_tag_templates (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            tenant_id TEXT NOT NULL DEFAULT 'local',
+            origin_device_id TEXT NOT NULL DEFAULT 'LOCAL',
+            version INTEGER NOT NULL DEFAULT 1,
+            name TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            template_json TEXT NOT NULL,
+            print_config_json TEXT NOT NULL,
+            is_default INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
         "#,
     )?;
 

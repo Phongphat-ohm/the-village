@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowDown,
@@ -42,12 +42,15 @@ import { generateCouponSheetPdfBytes } from "../../../lib/pdfCouponSheet";
 import { swal } from "../../../lib/swal";
 import { PdfDocumentModal } from "../../certificates/PdfDocumentModal";
 import {
-  CouponCardRenderer,
-  decodeDragPayload,
-  encodeDragPayload,
+  encodeDropSpecAttr,
+  isSameDropTarget,
+  useBlockDragDrop,
   type DragPayload,
   type DropTargetSpec,
-} from "./CouponCardRenderer";
+} from "../designer/useBlockDragDrop";
+import { DragGhostOverlay } from "../designer/DragGhostOverlay";
+import { CanvasZoomBar, useCanvasWheelZoom } from "../designer/CanvasZoomBar";
+import { CouponCardRenderer } from "./CouponCardRenderer";
 import {
   A4SheetInspector,
   BlockInspectorPanel,
@@ -94,9 +97,9 @@ export function CouponCardDesignerModal({
   const [a4PageIdx, setA4PageIdx] = useState(0);
   const [savingTpl, setSavingTpl] = useState(false);
   const [pdfOpen, setPdfOpen] = useState(false);
-
-  const [isDragging, setIsDragging] = useState(false);
-  const [treeDropHover, setTreeDropHover] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(100);
+  const canvasScrollRef = useRef<HTMLDivElement | null>(null);
+  useCanvasWheelZoom(canvasScrollRef, setZoom);
 
   const sampleList: ShopCouponDto[] = useMemo(() => {
     if (couponsToPrint.length > 0) return couponsToPrint;
@@ -182,8 +185,6 @@ export function CouponCardDesignerModal({
 
   /** Unified Drag-and-Drop placement handler (works from Palette, Tree, and Card Canvas!) */
   const handleDropAtTarget = useCallback((payload: DragPayload, target: DropTargetSpec) => {
-    setIsDragging(false);
-    setTreeDropHover(null);
 
     if (payload.mode === "new") {
       if (target.zone === "column" && payload.kind === "columns") {
@@ -377,24 +378,8 @@ export function CouponCardDesignerModal({
 
   const activeCoupon = sampleList[previewCouponIdx] ?? sampleList[0];
 
-  const makeTreeDropProps = (key: string, target: DropTargetSpec) => ({
-    onDragOver: (e: DragEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      setTreeDropHover(key);
-    },
-    onDragLeave: (e: DragEvent) => {
-      e.stopPropagation();
-      if (treeDropHover === key) setTreeDropHover(null);
-    },
-    onDrop: (e: DragEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      setTreeDropHover(null);
-      const payload = decodeDragPayload(e);
-      if (payload) handleDropAtTarget(payload, target);
-    },
-  });
+  const { dragState, isDragging, activeDropTarget, startPointerDrag } =
+    useBlockDragDrop(handleDropAtTarget);
 
   return createPortal(
     <>
@@ -547,17 +532,11 @@ export function CouponCardDesignerModal({
                     <button
                       key={kind}
                       type="button"
-                      draggable
-                      onDragStart={(e) => {
-                        encodeDragPayload(e, { mode: "new", kind });
-                        setIsDragging(true);
-                      }}
-                      onDragEnd={() => {
-                        setIsDragging(false);
-                        setTreeDropHover(null);
-                      }}
+                      onPointerDown={(e) =>
+                        startPointerDrag(e, { mode: "new", kind, label: `เพิ่ม: ${lbl}` })
+                      }
                       onClick={() => addTopBlock(kind)}
-                      className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs font-bold text-slate-800 cursor-grab active:cursor-grabbing hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700"
+                      className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs font-bold text-slate-800 cursor-grab active:cursor-grabbing hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 select-none"
                     >
                       <Icon className="h-4 w-4 shrink-0 text-blue-600" />
                       <span className="truncate">{lbl}</span>
@@ -574,27 +553,22 @@ export function CouponCardDesignerModal({
 
                 {template.blocks.map((blk, idx) => {
                   const isSel = selectedBlockId === blk.id;
-                  const rootTreeKey = `tree_root_${idx}`;
+                  const rootTreeSpec: DropTargetSpec = { zone: "root", index: idx };
+                  const isRootTreeHover = isSameDropTarget(activeDropTarget, rootTreeSpec);
                   return (
                     <div
                       key={blk.id}
-                      draggable
-                      onDragStart={(e) => {
-                        e.stopPropagation();
-                        encodeDragPayload(e, {
+                      data-drop-spec={encodeDropSpecAttr(rootTreeSpec)}
+                      onPointerDown={(e) =>
+                        startPointerDrag(e, {
                           mode: "move",
                           blockId: blk.id,
                           isColumnsContainer: blk.kind === "columns",
-                        });
-                        setIsDragging(true);
-                      }}
-                      onDragEnd={() => {
-                        setIsDragging(false);
-                        setTreeDropHover(null);
-                      }}
-                      {...makeTreeDropProps(rootTreeKey, { zone: "root", index: idx })}
-                      className={`rounded-xl border p-2.5 text-sm transition ${
-                        treeDropHover === rootTreeKey
+                          label: `ย้าย: ${BLOCK_TYPE_LABELS[blk.kind]}`,
+                        })
+                      }
+                      className={`rounded-xl border p-2.5 text-sm transition select-none ${
+                        isRootTreeHover
                           ? "border-t-4 border-t-blue-600 bg-blue-50/60"
                           : isSel
                             ? "border-blue-600 bg-blue-50/50 shadow-2xs"
@@ -621,6 +595,7 @@ export function CouponCardDesignerModal({
                         >
                           <button
                             type="button"
+                            data-no-drag="true"
                             onClick={() => moveTopBlock(idx, -1)}
                             className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                             title="เลื่อนขึ้น"
@@ -629,6 +604,7 @@ export function CouponCardDesignerModal({
                           </button>
                           <button
                             type="button"
+                            data-no-drag="true"
                             onClick={() => moveTopBlock(idx, 1)}
                             className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                             title="เลื่อนลง"
@@ -637,6 +613,7 @@ export function CouponCardDesignerModal({
                           </button>
                           <button
                             type="button"
+                            data-no-drag="true"
                             onClick={() => duplicateTopBlock(idx)}
                             className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-blue-700"
                             title="ทำซ้ำ"
@@ -645,6 +622,7 @@ export function CouponCardDesignerModal({
                           </button>
                           <button
                             type="button"
+                            data-no-drag="true"
                             onClick={() => removeBlockById(blk.id)}
                             className="rounded-md p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600"
                             title="ลบ"
@@ -657,18 +635,19 @@ export function CouponCardDesignerModal({
                       {blk.kind === "columns" && (
                         <div className="mt-2.5 space-y-2 border-t border-slate-200 pt-2.5">
                           {blk.columns.map((col, colIdx) => {
-                            const colDropKey = `tree_col_${col.id}`;
+                            const colEndSpec: DropTargetSpec = {
+                              zone: "column",
+                              columnsBlockId: blk.id,
+                              columnId: col.id,
+                              index: col.blocks.length,
+                            };
+                            const isColTreeHover = isSameDropTarget(activeDropTarget, colEndSpec);
                             return (
                               <div
                                 key={col.id}
-                                {...makeTreeDropProps(colDropKey, {
-                                  zone: "column",
-                                  columnsBlockId: blk.id,
-                                  columnId: col.id,
-                                  index: col.blocks.length,
-                                })}
+                                data-drop-spec={encodeDropSpecAttr(colEndSpec)}
                                 className={`rounded-lg border p-2 space-y-1.5 transition ${
-                                  treeDropHover === colDropKey
+                                  isColTreeHover
                                     ? "border-blue-600 bg-blue-50"
                                     : "border-slate-200 bg-slate-50"
                                 }`}
@@ -680,57 +659,57 @@ export function CouponCardDesignerModal({
                                   </span>
                                 </div>
 
-                                {col.blocks.map((child, childIdx) => (
-                                  <div
-                                    key={child.id}
-                                    draggable
-                                    onDragStart={(e) => {
-                                      e.stopPropagation();
-                                      encodeDragPayload(e, {
-                                        mode: "move",
-                                        blockId: child.id,
-                                        isColumnsContainer: false,
-                                      });
-                                      setIsDragging(true);
-                                    }}
-                                    onDragEnd={() => {
-                                      setIsDragging(false);
-                                      setTreeDropHover(null);
-                                    }}
-                                    {...makeTreeDropProps(`tree_child_${child.id}`, {
-                                      zone: "column",
-                                      columnsBlockId: blk.id,
-                                      columnId: col.id,
-                                      index: childIdx,
-                                    })}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setSelectedBlockId(child.id);
-                                      setInspectorTab("block");
-                                    }}
-                                    className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs cursor-pointer ${
-                                      selectedBlockId === child.id
-                                        ? "bg-blue-700 text-white font-bold"
-                                        : "bg-white border border-slate-200 text-slate-800 font-medium hover:border-blue-400"
-                                    }`}
-                                  >
-                                    <span className="inline-flex items-center gap-1.5 truncate">
-                                      <GripVertical className="h-3.5 w-3.5 opacity-60 cursor-grab" />
-                                      {BLOCK_TYPE_LABELS[child.kind]}
-                                    </span>
-                                    <button
-                                      type="button"
+                                {col.blocks.map((child, childIdx) => {
+                                  const childSpec: DropTargetSpec = {
+                                    zone: "column",
+                                    columnsBlockId: blk.id,
+                                    columnId: col.id,
+                                    index: childIdx,
+                                  };
+                                  return (
+                                    <div
+                                      key={child.id}
+                                      data-drop-spec={encodeDropSpecAttr(childSpec)}
+                                      onPointerDown={(e) =>
+                                        startPointerDrag(e, {
+                                          mode: "move",
+                                          blockId: child.id,
+                                          isColumnsContainer: false,
+                                          label: `ย้าย: ${BLOCK_TYPE_LABELS[child.kind]}`,
+                                        })
+                                      }
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        removeBlockById(child.id);
+                                        setSelectedBlockId(child.id);
+                                        setInspectorTab("block");
                                       }}
-                                      className="rounded px-1 text-sm leading-none opacity-80 hover:opacity-100"
-                                      title="ลบบล็อกย่อย"
+                                      className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs cursor-grab active:cursor-grabbing ${
+                                        isSameDropTarget(activeDropTarget, childSpec)
+                                          ? "border-t-2 border-t-blue-600 bg-blue-50 text-blue-900 font-bold"
+                                          : selectedBlockId === child.id
+                                            ? "bg-blue-700 text-white font-bold"
+                                            : "bg-white border border-slate-200 text-slate-800 font-medium hover:border-blue-400"
+                                      }`}
                                     >
-                                      ×
-                                    </button>
-                                  </div>
-                                ))}
+                                      <span className="inline-flex items-center gap-1.5 truncate">
+                                        <GripVertical className="h-3.5 w-3.5 opacity-60" />
+                                        {BLOCK_TYPE_LABELS[child.kind]}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        data-no-drag="true"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          removeBlockById(child.id);
+                                        }}
+                                        className="rounded px-1 text-sm leading-none opacity-80 hover:opacity-100"
+                                        title="ลบบล็อกย่อย"
+                                      >
+                                        ×
+                                      </button>
+                                    </div>
+                                  );
+                                })}
                               </div>
                             );
                           })}
@@ -772,60 +751,73 @@ export function CouponCardDesignerModal({
                   </button>
                 </div>
 
-                {previewMode === "single" ? (
-                  <div className="flex items-center gap-2 text-sm font-mono-num font-semibold text-slate-700">
-                    <button
-                      type="button"
-                      disabled={previewCouponIdx <= 0}
-                      onClick={() => setPreviewCouponIdx((i) => Math.max(0, i - 1))}
-                      className="rounded-lg border border-slate-300 bg-white p-1.5 disabled:opacity-40"
-                    >
-                      <ChevronLeft className="h-4 w-4" />
-                    </button>
-                    <span>
-                      ใบที่ {previewCouponIdx + 1}/{sampleList.length} ({activeCoupon.code})
-                    </span>
-                    <button
-                      type="button"
-                      disabled={previewCouponIdx >= sampleList.length - 1}
-                      onClick={() =>
-                        setPreviewCouponIdx((i) => Math.min(sampleList.length - 1, i + 1))
-                      }
-                      className="rounded-lg border border-slate-300 bg-white p-1.5 disabled:opacity-40"
-                    >
-                      <ChevronRight className="h-4 w-4" />
-                    </button>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2 text-sm font-mono-num font-semibold text-slate-700">
-                    <button
-                      type="button"
-                      disabled={a4PageIdx <= 0}
-                      onClick={() => setA4PageIdx((i) => Math.max(0, i - 1))}
-                      className="rounded-lg border border-slate-300 bg-white p-1.5 disabled:opacity-40"
-                    >
-                      <ChevronLeft className="h-4 w-4" />
-                    </button>
-                    <span>
-                      หน้า A4: {a4PageIdx + 1} / {totalA4Pages}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={a4PageIdx >= totalA4Pages - 1}
-                      onClick={() => setA4PageIdx((i) => Math.min(totalA4Pages - 1, i + 1))}
-                      className="rounded-lg border border-slate-300 bg-white p-1.5 disabled:opacity-40"
-                    >
-                      <ChevronRight className="h-4 w-4" />
-                    </button>
-                  </div>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <CanvasZoomBar zoom={zoom} onChangeZoom={setZoom} />
+
+                  {previewMode === "single" ? (
+                    <div className="flex items-center gap-2 text-sm font-mono-num font-semibold text-slate-700">
+                      <button
+                        type="button"
+                        disabled={previewCouponIdx <= 0}
+                        onClick={() => setPreviewCouponIdx((i) => Math.max(0, i - 1))}
+                        className="rounded-lg border border-slate-300 bg-white p-1.5 disabled:opacity-40"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </button>
+                      <span>
+                        ใบที่ {previewCouponIdx + 1}/{sampleList.length} ({activeCoupon.code})
+                      </span>
+                      <button
+                        type="button"
+                        disabled={previewCouponIdx >= sampleList.length - 1}
+                        onClick={() =>
+                          setPreviewCouponIdx((i) => Math.min(sampleList.length - 1, i + 1))
+                        }
+                        className="rounded-lg border border-slate-300 bg-white p-1.5 disabled:opacity-40"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2 text-sm font-mono-num font-semibold text-slate-700">
+                      <button
+                        type="button"
+                        disabled={a4PageIdx <= 0}
+                        onClick={() => setA4PageIdx((i) => Math.max(0, i - 1))}
+                        className="rounded-lg border border-slate-300 bg-white p-1.5 disabled:opacity-40"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </button>
+                      <span>
+                        หน้า A4: {a4PageIdx + 1} / {totalA4Pages}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={a4PageIdx >= totalA4Pages - 1}
+                        onClick={() => setA4PageIdx((i) => Math.min(totalA4Pages - 1, i + 1))}
+                        className="rounded-lg border border-slate-300 bg-white p-1.5 disabled:opacity-40"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
 
-              <div className="flex-1 overflow-auto p-6 flex justify-center items-start">
+              <div
+                ref={canvasScrollRef}
+                className="flex-1 overflow-auto p-6 flex justify-center items-start"
+              >
                 {previewMode === "single" ? (
-                  <div className="w-full max-w-lg rounded-2xl bg-white/80 p-6 shadow-md border border-slate-300/80 space-y-3">
+                  <div
+                    style={{
+                      transform: `scale(${zoom / 100})`,
+                      transformOrigin: "top center",
+                    }}
+                    className="w-full max-w-lg rounded-2xl bg-white/80 p-6 shadow-md border border-slate-300/80 space-y-3 transition-transform duration-100"
+                  >
                     <div className="text-center text-xs font-medium text-slate-500">
-                      คลิกที่บล็อกบนบัตรเพื่อแก้ไข หรือลากบล็อกวางสลับตำแหน่ง / ใส่ในคอลัมน์ได้เลย
+                      คลิกที่บล็อกเพื่อแก้ไข หรือลากบล็อกวางสลับตำแหน่ง / ใส่ในคอลัมน์ • ซูมด้วย Ctrl + ล้อเมาส์
                     </div>
                     <CouponCardRenderer
                       template={template}
@@ -838,19 +830,20 @@ export function CouponCardDesignerModal({
                         setInspectorTab("block");
                       }}
                       isDragging={isDragging}
-                      onBlockDragStart={() => setIsDragging(true)}
-                      onBlockDragEnd={() => setIsDragging(false)}
-                      onDropAtTarget={handleDropAtTarget}
+                      activeDropTarget={activeDropTarget}
+                      onStartPointerDrag={startPointerDrag}
                     />
                   </div>
                 ) : (
                   <div
                     style={{
+                      transform: `scale(${zoom / 100})`,
+                      transformOrigin: "top center",
                       width: printCfg.orientation === "landscape" ? "780px" : "560px",
                       minHeight: printCfg.orientation === "landscape" ? "551px" : "792px",
                       padding: `${Math.round(printCfg.pageMarginMm * 2.6)}px`,
                     }}
-                    className="bg-white shadow-xl border border-slate-300 shrink-0 transition-all"
+                    className="bg-white shadow-xl border border-slate-300 shrink-0 transition-transform duration-100"
                   >
                     <div
                       style={{
@@ -879,9 +872,8 @@ export function CouponCardDesignerModal({
                               setInspectorTab("block");
                             }}
                             isDragging={isDragging}
-                            onBlockDragStart={() => setIsDragging(true)}
-                            onBlockDragEnd={() => setIsDragging(false)}
-                            onDropAtTarget={handleDropAtTarget}
+                            activeDropTarget={activeDropTarget}
+                            onStartPointerDrag={startPointerDrag}
                           />
                         </div>
                       ))}
@@ -943,6 +935,8 @@ export function CouponCardDesignerModal({
           </div>
         </div>
       </div>
+
+      <DragGhostOverlay dragState={dragState} />
 
       <PdfDocumentModal
         open={pdfOpen}

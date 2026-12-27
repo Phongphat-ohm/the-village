@@ -1,41 +1,22 @@
-import { useEffect, useMemo, useState, type CSSProperties, type DragEvent } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import QRCode from "qrcode";
 import { GripVertical, ImageIcon, PlusCircle } from "lucide-react";
 import type { ShopCouponDto } from "../../../types/shop";
 import {
   resolveCouponTemplateText,
   type CardBlock,
-  type CardBlockKind,
   type CouponCardTemplate,
   type LeafCardBlock,
 } from "../../../types/couponCard";
 import { encodeCode128B } from "../../../lib/barcodeCode128";
+import {
+  encodeDropSpecAttr,
+  isSameDropTarget,
+  type DragPayload,
+  type DropTargetSpec,
+} from "../designer/useBlockDragDrop";
 
-export type DropTargetSpec =
-  | { zone: "root"; index: number }
-  | { zone: "column"; columnsBlockId: string; columnId: string; index: number };
-
-export type DragPayload =
-  | { mode: "new"; kind: CardBlockKind }
-  | { mode: "move"; blockId: string; isColumnsContainer: boolean };
-
-const DRAG_MIME = "application/x-village-card-block";
-
-export function encodeDragPayload(e: DragEvent, payload: DragPayload) {
-  e.dataTransfer.effectAllowed = payload.mode === "new" ? "copy" : "move";
-  e.dataTransfer.setData(DRAG_MIME, JSON.stringify(payload));
-  e.dataTransfer.setData("text/plain", JSON.stringify(payload));
-}
-
-export function decodeDragPayload(e: DragEvent): DragPayload | null {
-  try {
-    const raw = e.dataTransfer.getData(DRAG_MIME) || e.dataTransfer.getData("text/plain");
-    if (!raw) return null;
-    return JSON.parse(raw) as DragPayload;
-  } catch {
-    return null;
-  }
-}
+export type { DragPayload, DropTargetSpec };
 
 interface CouponCardRendererProps {
   template: CouponCardTemplate;
@@ -45,9 +26,8 @@ interface CouponCardRendererProps {
   selectedBlockId?: string | null;
   onSelectBlock?: (id: string) => void;
   isDragging?: boolean;
-  onBlockDragStart?: (blockId: string, isColumnsContainer: boolean) => void;
-  onBlockDragEnd?: () => void;
-  onDropAtTarget?: (payload: DragPayload, target: DropTargetSpec) => void;
+  activeDropTarget?: DropTargetSpec | null;
+  onStartPointerDrag?: (e: ReactPointerEvent, payload: DragPayload) => void;
 }
 
 function Code128Svg({
@@ -172,59 +152,32 @@ export function CouponCardRenderer({
   selectedBlockId,
   onSelectBlock,
   isDragging = false,
-  onBlockDragStart,
-  onBlockDragEnd,
-  onDropAtTarget,
+  activeDropTarget = null,
+  onStartPointerDrag,
 }: CouponCardRendererProps) {
   const { container, blocks } = template;
-  const [hoverDropKey, setHoverDropKey] = useState<string | null>(null);
   const interactive = Boolean(onSelectBlock);
-  const dndEnabled = Boolean(onDropAtTarget);
+  const dndEnabled = Boolean(onStartPointerDrag);
 
-  const makeDropHandlers = (key: string, target: DropTargetSpec) => ({
-    onDragOver: (e: DragEvent) => {
-      if (!dndEnabled) return;
-      e.preventDefault();
-      e.stopPropagation();
-      setHoverDropKey(key);
-    },
-    onDragLeave: (e: DragEvent) => {
-      if (!dndEnabled) return;
-      e.stopPropagation();
-      if (hoverDropKey === key) setHoverDropKey(null);
-    },
-    onDrop: (e: DragEvent) => {
-      if (!dndEnabled || !onDropAtTarget) return;
-      e.preventDefault();
-      e.stopPropagation();
-      setHoverDropKey(null);
-      const payload = decodeDragPayload(e);
-      if (payload) onDropAtTarget(payload, target);
-    },
-  });
-
-  const renderLeaf = (blk: LeafCardBlock, dropTargetBefore?: { key: string; spec: DropTargetSpec }) => {
+  const renderLeaf = (blk: LeafCardBlock, dropSpec?: DropTargetSpec) => {
     const isSelected = selectedBlockId === blk.id;
-    const isHoverBefore = dropTargetBefore && hoverDropKey === dropTargetBefore.key;
+    const isHoverBefore = Boolean(dropSpec && isSameDropTarget(activeDropTarget, dropSpec));
     const interactiveCls = interactive
-      ? `group/blk relative cursor-pointer transition ${
+      ? `group/blk relative cursor-grab active:cursor-grabbing transition ${
           isSelected ? "ring-2 ring-blue-600 ring-offset-1 rounded" : "hover:ring-1 hover:ring-blue-400 rounded"
         }`
       : "";
 
     const dragProps = dndEnabled
       ? {
-          draggable: true,
-          onDragStart: (e: DragEvent) => {
-            e.stopPropagation();
-            encodeDragPayload(e, { mode: "move", blockId: blk.id, isColumnsContainer: false });
-            onBlockDragStart?.(blk.id, false);
-          },
-          onDragEnd: () => {
-            setHoverDropKey(null);
-            onBlockDragEnd?.();
-          },
-          ...(dropTargetBefore ? makeDropHandlers(dropTargetBefore.key, dropTargetBefore.spec) : {}),
+          onPointerDown: (e: ReactPointerEvent) =>
+            onStartPointerDrag?.(e, {
+              mode: "move",
+              blockId: blk.id,
+              isColumnsContainer: false,
+              label: `ย้ายบล็อก ${blk.kind}`,
+            }),
+          ...(dropSpec ? { "data-drop-spec": encodeDropSpecAttr(dropSpec) } : {}),
         }
       : {};
 
@@ -420,15 +373,14 @@ export function CouponCardRenderer({
         className="flex-1 flex flex-col justify-center"
       >
         {blocks.map((blk, rootIdx) => {
-          const rootDropKey = `root_${rootIdx}`;
           const rootSpec: DropTargetSpec = { zone: "root", index: rootIdx };
 
           if (blk.kind !== "columns") {
-            return renderLeaf(blk, { key: rootDropKey, spec: rootSpec });
+            return renderLeaf(blk, rootSpec);
           }
 
           const isColsSelected = selectedBlockId === blk.id;
-          const isHoverCols = hoverDropKey === rootDropKey;
+          const isHoverCols = isSameDropTarget(activeDropTarget, rootSpec);
           const templateColsCss = blk.columns
             .map((c) => `minmax(0, ${Math.max(1, c.widthWeight || 1)}fr)`)
             .join(" ");
@@ -436,16 +388,15 @@ export function CouponCardRenderer({
           return (
             <div
               key={blk.id}
-              draggable={dndEnabled}
-              onDragStart={(e) => {
+              data-drop-spec={dndEnabled ? encodeDropSpecAttr(rootSpec) : undefined}
+              onPointerDown={(e) => {
                 if (!dndEnabled) return;
-                e.stopPropagation();
-                encodeDragPayload(e, { mode: "move", blockId: blk.id, isColumnsContainer: true });
-                onBlockDragStart?.(blk.id, true);
-              }}
-              onDragEnd={() => {
-                setHoverDropKey(null);
-                onBlockDragEnd?.();
+                onStartPointerDrag?.(e, {
+                  mode: "move",
+                  blockId: blk.id,
+                  isColumnsContainer: true,
+                  label: `ย้ายกล่อง ${blk.columns.length} คอลัมน์`,
+                });
               }}
               onClick={(e) => {
                 if (onSelectBlock) {
@@ -455,7 +406,7 @@ export function CouponCardRenderer({
               }}
               className={
                 interactive
-                  ? `group/cols relative cursor-pointer transition rounded ${
+                  ? `group/cols relative cursor-grab active:cursor-grabbing transition rounded ${
                       isColsSelected
                         ? "ring-2 ring-blue-600 ring-offset-1"
                         : "hover:ring-1 hover:ring-blue-400"
@@ -479,7 +430,7 @@ export function CouponCardRenderer({
                 borderRadius: blk.borderRadius ? `${blk.borderRadius}px` : undefined,
               }}
             >
-              {isHoverCols && <div className="h-1 w-full rounded-full bg-blue-600 mb-1 animate-pulse" />}
+              {isHoverCols && <div className="h-1.5 w-full rounded-full bg-blue-600 mb-1 animate-pulse" />}
               <div
                 style={{
                   display: "grid",
@@ -488,8 +439,13 @@ export function CouponCardRenderer({
                 }}
               >
                 {blk.columns.map((col, colIdx) => {
-                  const colEndKey = `col_end_${col.id}`;
-                  const isColHover = hoverDropKey === colEndKey;
+                  const colEndSpec: DropTargetSpec = {
+                    zone: "column",
+                    columnsBlockId: blk.id,
+                    columnId: col.id,
+                    index: col.blocks.length,
+                  };
+                  const isColHover = isSameDropTarget(activeDropTarget, colEndSpec);
                   const alignItemsCss =
                     col.verticalAlign === "top"
                       ? "flex-start"
@@ -500,12 +456,7 @@ export function CouponCardRenderer({
                   return (
                     <div
                       key={col.id}
-                      {...makeDropHandlers(colEndKey, {
-                        zone: "column",
-                        columnsBlockId: blk.id,
-                        columnId: col.id,
-                        index: col.blocks.length,
-                      })}
+                      data-drop-spec={dndEnabled ? encodeDropSpecAttr(colEndSpec) : undefined}
                       style={{
                         paddingTop: `${col.padding.top}px`,
                         paddingRight: `${col.padding.right}px`,
@@ -529,18 +480,15 @@ export function CouponCardRenderer({
                     >
                       {col.blocks.map((child, childIdx) =>
                         renderLeaf(child, {
-                          key: `col_${col.id}_${childIdx}`,
-                          spec: {
-                            zone: "column",
-                            columnsBlockId: blk.id,
-                            columnId: col.id,
-                            index: childIdx,
-                          },
+                          zone: "column",
+                          columnsBlockId: blk.id,
+                          columnId: col.id,
+                          index: childIdx,
                         })
                       )}
 
                       {interactive && (col.blocks.length === 0 || isDragging) && (
-                        <div className="my-1 flex items-center justify-center gap-1 rounded-md border border-dashed border-blue-300 bg-blue-50/60 px-2 py-2 text-[11px] font-semibold text-blue-700">
+                        <div className="my-1 flex items-center justify-center gap-1 rounded-md border border-dashed border-blue-300 bg-blue-50/60 px-2 py-2 text-[11px] font-semibold text-blue-700 pointer-events-none">
                           <PlusCircle className="h-3.5 w-3.5" />
                           วางบล็อกในคอลัมน์ {colIdx + 1}
                         </div>
@@ -555,9 +503,9 @@ export function CouponCardRenderer({
 
         {dndEnabled && isDragging && (
           <div
-            {...makeDropHandlers("root_append", { zone: "root", index: blocks.length })}
+            data-drop-spec={encodeDropSpecAttr({ zone: "root", index: blocks.length })}
             className={`mt-2 flex items-center justify-center gap-1.5 rounded-lg border-2 border-dashed py-2.5 text-xs font-bold transition ${
-              hoverDropKey === "root_append"
+              isSameDropTarget(activeDropTarget, { zone: "root", index: blocks.length })
                 ? "border-blue-600 bg-blue-100 text-blue-800"
                 : "border-blue-300 bg-blue-50/50 text-blue-600"
             }`}
