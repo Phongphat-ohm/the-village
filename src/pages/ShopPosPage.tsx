@@ -335,9 +335,9 @@ export default function ShopPosPage() {
         setShortcutsOpen((v) => !v);
         return;
       }
-      if (code === "F11" || e.key === "F11") {
+      if (code === "F10" || e.key === "F10") {
         e.preventDefault();
-        e.stopImmediatePropagation();
+        e.stopPropagation();
         setFullscreen((v) => !v);
         setTimeout(() => scanRef.current?.focus(), 40);
         return;
@@ -634,7 +634,7 @@ export default function ShopPosPage() {
           >
             {fullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
             <span className="hidden sm:inline">{fullscreen ? "ออกเต็มจอ" : "เต็มจอ"}</span>
-            <kbd className="rounded bg-white/20 px-1 text-[10px] font-mono-num">F11</kbd>
+            <kbd className="rounded bg-white/20 px-1 text-[10px] font-mono-num">F10</kbd>
           </button>
         </div>
       </div>
