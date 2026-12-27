@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowDown,
@@ -40,6 +40,7 @@ import {
   createNewPriceTagLeafBlock,
   createSampleProduct,
   DEFAULT_PRICE_TAG_A4_CONFIG,
+  domHeightPxToTagMm,
   expandPriceTagItems,
   normalizePriceTagTemplate,
   resolveEffectiveTagHeightMm,
@@ -120,10 +121,12 @@ export function PriceTagDesignerModal({
   const [previewCountMode, setPreviewCountMode] = useState<"actual" | "custom">("actual");
   const [customPreviewCount, setCustomPreviewCount] = useState(24);
   const [zoom, setZoom] = useState(100);
+  const [measuredHeightMm, setMeasuredHeightMm] = useState<number | null>(null);
   const [savingTpl, setSavingTpl] = useState(false);
   const [pdfOpen, setPdfOpen] = useState(false);
 
   const canvasScrollRef = useRef<HTMLDivElement | null>(null);
+  const measureRef = useRef<HTMLDivElement | null>(null);
   useCanvasWheelZoom(canvasScrollRef, setZoom, open);
 
   const loadTemplates = useCallback(async () => {
@@ -205,6 +208,44 @@ export function PriceTagDesignerModal({
     if (products.length > 0) return products[0];
     return createSampleProduct();
   }, [selectedPrintItems, products]);
+
+  // Pick the product with the longest name among selected items so DOM auto-height never clips it
+  const longestProductForMeasure = useMemo(() => {
+    const pool =
+      selectedPrintItems.length > 0
+        ? selectedPrintItems.map((i) => i.product)
+        : [activeSampleProduct];
+    return pool.reduce(
+      (best, cur) => (cur.name.length > best.name.length ? cur : best),
+      pool[0]
+    );
+  }, [selectedPrintItems, activeSampleProduct]);
+
+  const baseTagWidthMm = useMemo(() => {
+    const pageW = printCfg.orientation === "landscape" ? 297 : 210;
+    return Math.max(25, (pageW - printCfg.pageMarginMm * 2) / printCfg.columns);
+  }, [printCfg.orientation, printCfg.pageMarginMm, printCfg.columns]);
+
+  // Measure the ACTUAL rendered DOM height of the tag at exact tagWidthMm (1:1 CSS mm)
+  useLayoutEffect(() => {
+    if (!open) return;
+    const el = measureRef.current;
+    if (!el) return;
+    const pageH = printCfg.orientation === "landscape" ? 210 : 297;
+    const printableH = Math.max(40, pageH - printCfg.pageMarginMm * 2);
+
+    const updateMeasurement = () => {
+      const h = el.scrollHeight;
+      if (h > 0) {
+        setMeasuredHeightMm(domHeightPxToTagMm(h, printableH));
+      }
+    };
+
+    updateMeasurement();
+    const ro = new ResizeObserver(updateMeasurement);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [open, template, longestProductForMeasure, shopName, baseTagWidthMm, printCfg.orientation, printCfg.pageMarginMm]);
 
   const selectedBlock: CardBlock | null = useMemo(() => {
     if (!selectedBlockId) return null;
@@ -439,9 +480,9 @@ export function PriceTagDesignerModal({
   const effectivePrintCfg = useMemo<PriceTagA4Config>(
     () => ({
       ...printCfg,
-      tagHeightMm: resolveEffectiveTagHeightMm(template, printCfg),
+      tagHeightMm: resolveEffectiveTagHeightMm(template, printCfg, measuredHeightMm),
     }),
-    [template, printCfg]
+    [template, printCfg, measuredHeightMm]
   );
 
   const metrics = useMemo(
@@ -952,7 +993,10 @@ export function PriceTagDesignerModal({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setPreviewMode("a4")}
+                    onClick={() => {
+                      setPreviewMode("a4");
+                      setZoom((z) => (z === 100 ? 75 : z));
+                    }}
                     className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-bold transition ${
                       previewMode === "a4"
                         ? "bg-white text-blue-700 shadow-xs"
@@ -1174,6 +1218,7 @@ export function PriceTagDesignerModal({
                   <PriceTagA4Inspector
                     config={printCfg}
                     template={template}
+                    measuredHeightMm={measuredHeightMm}
                     onChange={setPrintCfg}
                   />
                 )}
@@ -1184,6 +1229,28 @@ export function PriceTagDesignerModal({
       </div>
 
       <DragGhostOverlay dragState={dragState} />
+
+      {/* Off-screen 1:1 mm DOM measurer for exact auto-content height (zero clipping, zero wasted gap) */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: "fixed",
+          left: "-99999px",
+          top: 0,
+          width: `${baseTagWidthMm}mm`,
+          visibility: "hidden",
+          pointerEvents: "none",
+          zIndex: -1,
+        }}
+      >
+        <div ref={measureRef} style={{ width: "100%" }}>
+          <PriceTagRenderer
+            template={template}
+            product={longestProductForMeasure}
+            shopName={shopName}
+          />
+        </div>
+      </div>
 
       <PdfDocumentModal
         open={pdfOpen}

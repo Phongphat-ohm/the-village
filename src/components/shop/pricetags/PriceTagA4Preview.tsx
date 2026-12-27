@@ -53,12 +53,7 @@ export function PriceTagA4Preview({
     return result;
   }, [allProducts, metrics.perPage]);
 
-  // Fixed A4 paper scale (~2.8px per mm at 100%)
-  const PX_PER_MM = 2.8;
-  const sheetWidthPx = Math.round(metrics.pageW * PX_PER_MM);
-  const sheetHeightPx = Math.round(metrics.pageH * PX_PER_MM);
-  const marginPx = Math.round(config.pageMarginMm * PX_PER_MM);
-  const tagHeightPx = Math.max(24, Math.floor(config.tagHeightMm * PX_PER_MM));
+  // True 1:1 CSS millimeter scale (96 DPI = 3.7795px/mm, matching PDF 1px = 0.75pt = 0.26458mm)
   const borderCss =
     config.cutLineStyle === "none"
       ? "none"
@@ -74,21 +69,24 @@ export function PriceTagA4Preview({
     >
       {pages.map((pageSlice, pageIdx) => (
         <div key={pageIdx} className="flex flex-col items-center gap-1.5 shrink-0">
-          <div className="flex w-full items-center justify-between px-1 text-xs font-semibold text-slate-600">
+          <div
+            style={{ width: `${metrics.pageW}mm` }}
+            className="flex items-center justify-between px-1 text-xs font-semibold text-slate-600"
+          >
             <span className="font-mono-num">
               แผ่นที่ {pageIdx + 1} / {pages.length} ({pageSlice.length} ป้าย)
             </span>
             <span className="font-mono-num text-slate-500">
-              A4 {metrics.pageW}×{metrics.pageH} mm (ล็อกขนาดกระดาษคงที่)
+              A4 {metrics.pageW}×{metrics.pageH} mm (ขนาดกระดาษจริง 1:1)
             </span>
           </div>
 
-          {/* Strictly fixed A4 sheet — width & height are locked and cannot expand */}
+          {/* Strictly fixed A4 sheet in exact CSS mm — cannot expand past A4 */}
           <div
             style={{
-              width: `${sheetWidthPx}px`,
-              height: `${sheetHeightPx}px`,
-              padding: `${marginPx}px`,
+              width: `${metrics.pageW}mm`,
+              height: `${metrics.pageH}mm`,
+              padding: `${config.pageMarginMm}mm`,
               boxSizing: "border-box",
               overflow: "hidden",
             }}
@@ -98,7 +96,7 @@ export function PriceTagA4Preview({
               style={{
                 display: "grid",
                 gridTemplateColumns: `repeat(${config.columns}, minmax(0, 1fr))`,
-                gridAutoRows: `${tagHeightPx}px`,
+                gridAutoRows: `${config.tagHeightMm}mm`,
                 gap: 0, // Strictly 0mm flush grid for straight cutting
                 borderTop: borderCss,
                 borderLeft: borderCss,
@@ -109,7 +107,7 @@ export function PriceTagA4Preview({
                 <div
                   key={`${pageIdx}-${prod.id}-${idx}`}
                   style={{
-                    height: `${tagHeightPx}px`,
+                    height: `${config.tagHeightMm}mm`,
                     borderRight: borderCss,
                     borderBottom: borderCss,
                     borderRadius: 0,

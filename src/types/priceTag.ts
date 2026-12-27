@@ -105,85 +105,45 @@ export function expandPriceTagItems(items: PriceTagPrintItem[]): ShopProductDto[
   return result;
 }
 
-const PX_TO_MM = 0.264583;
-const MM_TO_PX = 1 / PX_TO_MM;
+const PX_TO_MM = 25.4 / 96; // Exact CSS 96 DPI standard: 1px = 0.2645833mm
+const MM_TO_PX = 96 / 25.4;
 
-/**
- * Replaces template tokens with realistic worst-case Thai sample text
- * so line-wrapping estimation never underestimates height and clips content.
- */
-function expandTokensForMeasure(raw: string): string {
-  return raw
-    .replaceAll("{{shop_name}}", "ร้านค้าสหกรณ์ประจำหมู่บ้าน")
-    .replaceAll("{{name}}", "สินค้าตัวอย่างชื่อยาวปานกลาง ขนาด 600 มล.")
-    .replaceAll("{{price}}", "1,250.00")
-    .replaceAll("{{price_unit}}", "1,250.00 บ./ชิ้น")
-    .replaceAll("{{unit}}", "ชิ้น")
-    .replaceAll("{{sku}}", "SKU-000123")
-    .replaceAll("{{barcode}}", "8850123456789")
-    .replaceAll("{{category}}", "เครื่องดื่มและอาหาร")
-    .replaceAll("{{print_date}}", "27 ธ.ค. 2569");
-}
-
-function estimateWrappedLineCount(rawText: string, fontSize: number, availWidthPx: number): number {
-  const expanded = expandTokensForMeasure(rawText);
-  const safeWidth = Math.max(48, availWidthPx);
-  // Thai glyphs + tone marks average ~0.58 * fontSize width
-  const charsPerLine = Math.max(4, Math.floor(safeWidth / Math.max(5, fontSize * 0.58)));
-  let totalLines = 0;
-  for (const para of expanded.split("\n")) {
-    totalLines += Math.max(1, Math.ceil(para.length / charsPerLine));
-  }
-  return Math.max(1, totalLines);
-}
-
-function estimateLeafHeightPx(blk: LeafCardBlock, availWidthPx: number): number {
+function estimateLeafHeightPx(blk: LeafCardBlock): number {
   const mY = blk.margin.top + blk.margin.bottom;
   const pY = blk.padding.top + blk.padding.bottom;
   const bY = blk.borderWidth > 0 ? blk.borderWidth * 2 : 0;
-  const innerW = Math.max(40, availWidthPx - blk.margin.left - blk.margin.right - blk.padding.left - blk.padding.right);
 
   switch (blk.kind) {
     case "spacer":
       return blk.heightPx;
     case "divider":
-      return mY + Math.max(2, blk.thickness);
+      return mY + Math.max(1, blk.thickness);
     case "text": {
-      const lines = estimateWrappedLineCount(blk.text, blk.fontSize, innerW);
-      // Thai vowels/tone marks require generous ~1.55x line height to never clip
-      return mY + pY + bY + Math.ceil(lines * blk.fontSize * 1.55) + 2;
+      const lines = Math.max(1, blk.text.split("\n").length);
+      return mY + pY + bY + Math.ceil(lines * blk.fontSize * 1.35);
     }
     case "badge": {
-      const lines = estimateWrappedLineCount(blk.text, blk.fontSize, innerW);
-      return mY + pY + bY + Math.ceil(lines * blk.fontSize * 1.45) + 4;
+      const lines = Math.max(1, blk.text.split("\n").length);
+      return mY + pY + bY + Math.ceil(lines * blk.fontSize * 1.25);
     }
     case "image":
-      return mY + pY + bY + blk.heightPx + 2;
+      return mY + pY + bY + blk.heightPx;
     case "barcode": {
-      const textH = blk.showCodeText ? 18 : 0;
-      return mY + pY + bY + blk.heightPx + textH + 4;
+      const textH = blk.showCodeText ? 14 : 0;
+      return mY + pY + bY + blk.heightPx + textH;
     }
   }
 }
 
 /**
- * Estimates the vertical height (in mm) required to comfortably fit all
- * blocks, wrapped Thai text, padding, and accent bar without clipping.
+ * Fallback mathematical estimate (in mm) when no live DOM measurement is available.
+ * In the interactive studio, `measuredHeightMm` from the real DOM measurer takes precedence.
  */
 export function estimatePriceTagContentHeightMm(
   template: PriceTagTemplate,
-  config?: Pick<PriceTagA4Config, "columns" | "orientation" | "pageMarginMm">
+  _config?: Pick<PriceTagA4Config, "columns" | "orientation" | "pageMarginMm">
 ): number {
   const { container, blocks } = template;
-  const pageW = (config?.orientation ?? "portrait") === "landscape" ? 297 : 210;
-  const pageMargin = config?.pageMarginMm ?? 8;
-  const cols = config?.columns ?? 3;
-  const tagWidthMm = Math.max(30, (pageW - pageMargin * 2) / cols);
-  const tagInnerWidthPx = Math.max(
-    60,
-    tagWidthMm * MM_TO_PX - container.padding.left - container.padding.right
-  );
-
   let totalPx =
     (container.accentBarColor && container.accentBarHeight > 0 ? container.accentBarHeight : 0) +
     container.padding.top +
@@ -191,60 +151,54 @@ export function estimatePriceTagContentHeightMm(
 
   for (const blk of blocks) {
     if (blk.kind !== "columns") {
-      totalPx += estimateLeafHeightPx(blk, tagInnerWidthPx);
+      totalPx += estimateLeafHeightPx(blk);
     } else {
       const mY = blk.margin.top + blk.margin.bottom;
       const pY = blk.padding.top + blk.padding.bottom;
       const bY = blk.borderWidth > 0 ? blk.borderWidth * 2 : 0;
-      const rowInnerW = Math.max(
-        50,
-        tagInnerWidthPx -
-          blk.margin.left -
-          blk.margin.right -
-          blk.padding.left -
-          blk.padding.right -
-          blk.gapPx * Math.max(0, blk.columns.length - 1)
-      );
-      const totalWeight =
-        blk.columns.reduce((sum, c) => sum + Math.max(1, c.widthWeight || 1), 0) || 1;
       let maxColPx = 0;
       for (const col of blk.columns) {
-        const colW = Math.max(
-          36,
-          (rowInnerW * Math.max(1, col.widthWeight || 1)) / totalWeight -
-            col.padding.left -
-            col.padding.right
-        );
         const colPad =
           col.padding.top + col.padding.bottom + (col.borderWidth > 0 ? col.borderWidth * 2 : 0);
-        const colBlocksPx = col.blocks.reduce(
-          (sum, child) => sum + estimateLeafHeightPx(child, colW),
-          0
-        );
+        const colBlocksPx = col.blocks.reduce((sum, child) => sum + estimateLeafHeightPx(child), 0);
         maxColPx = Math.max(maxColPx, colPad + colBlocksPx);
       }
       totalPx += mY + pY + bY + maxColPx;
     }
   }
 
-  // Convert CSS px to mm + generous 7mm safety buffer (rounded up) so content never clips
-  const mm = Math.ceil(totalPx * PX_TO_MM + 7);
-  return Math.max(22, Math.min(150, mm));
+  const mm = Math.ceil((totalPx * PX_TO_MM + 2) * 10) / 10;
+  return Math.max(16, Math.min(270, mm));
+}
+
+/**
+ * Converts a real DOM scrollHeight (px at CSS 96 DPI) into mm with a crisp +2mm safety buffer.
+ */
+export function domHeightPxToTagMm(scrollHeightPx: number, maxPrintableH?: number): number {
+  const rawMm = Math.ceil((scrollHeightPx / MM_TO_PX + 2) * 2) / 2; // round up to nearest 0.5mm
+  const cap = maxPrintableH ? Math.max(20, Math.floor(maxPrintableH)) : 270;
+  return Math.max(16, Math.min(cap, rawMm));
 }
 
 /**
  * Resolves the effective tag height (mm) according to heightMode:
- * - "auto_content": fits all blocks automatically (width-aware + Thai safety margin)
- * - "auto_rows": divides printable A4 height evenly by targetRowsPerPage (zero wasted bottom strip)
+ * - "auto_content": uses exact live DOM measurement (or fallback estimate)
+ * - "auto_rows": divides printable A4 height evenly by targetRowsPerPage
  * - "manual": uses config.tagHeightMm directly
  */
 export function resolveEffectiveTagHeightMm(
   template: PriceTagTemplate,
-  config: PriceTagA4Config
+  config: PriceTagA4Config,
+  measuredHeightMm?: number | null
 ): number {
+  const pageH = config.orientation === "landscape" ? 210 : 297;
+  const printableH = Math.max(40, pageH - config.pageMarginMm * 2);
   const mode = config.heightMode ?? "manual";
   if (mode === "auto_content") {
-    return estimatePriceTagContentHeightMm(template, config);
+    if (measuredHeightMm && measuredHeightMm > 0) {
+      return Math.min(printableH, measuredHeightMm);
+    }
+    return Math.min(printableH, estimatePriceTagContentHeightMm(template, config));
   }
   if (mode === "auto_rows") {
     const pageH = config.orientation === "landscape" ? 210 : 297;

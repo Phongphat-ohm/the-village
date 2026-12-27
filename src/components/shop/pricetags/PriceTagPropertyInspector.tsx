@@ -635,17 +635,22 @@ export function PriceTagContainerInspector({
 export function PriceTagA4Inspector({
   config,
   template,
+  measuredHeightMm,
   onChange,
 }: {
   config: PriceTagA4Config;
   template: PriceTagTemplate;
+  measuredHeightMm?: number | null;
   onChange: (next: PriceTagA4Config) => void;
 }) {
   const heightMode: PriceTagHeightMode = config.heightMode ?? "manual";
-  const effectiveHeightMm = resolveEffectiveTagHeightMm(template, config);
+  const effectiveHeightMm = resolveEffectiveTagHeightMm(template, config, measuredHeightMm);
   const effectiveConfig = { ...config, tagHeightMm: effectiveHeightMm };
   const metrics = computePriceTagGridMetrics(effectiveConfig);
-  const autoContentMm = estimatePriceTagContentHeightMm(template, config);
+  const autoContentMm =
+    measuredHeightMm && measuredHeightMm > 0
+      ? measuredHeightMm
+      : estimatePriceTagContentHeightMm(template, config);
 
   return (
     <div className="space-y-4">
