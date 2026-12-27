@@ -490,6 +490,7 @@ export default function ShopPosPage() {
 
       setCheckoutOpen(false);
       setCart([]);
+      setSelectedMemberId(null);
       setBillDiscountType("none");
       setBillDiscountValue("");
       setCouponCode("");
@@ -497,9 +498,12 @@ export default function ShopPosPage() {
       setPaidAmount("");
       setTransferRef("");
 
+      // Always show the unified Change Amount + Receipt summary modal after checkout
+      setReceiptSale(sale);
+
       if (settings?.auto_print_receipt && settings.silent_print_enabled && settings.printer_name) {
         const text = buildThermalReceiptText(sale, settings, false);
-        await shopApi
+        void shopApi
           .printThermalReceiptSilent(
             settings.printer_name,
             text,
@@ -507,15 +511,12 @@ export default function ShopPosPage() {
             settings.receipt_copies
           )
           .catch((err) =>
-            swal.alertError("พิมพ์ใบเสร็จไม่สำเร็จ", `บันทึกขายสำเร็จ แต่พิมพ์ใบเสร็จไม่สำเร็จ: ${err}`)
+            swal.toastError(`บันทึกขายสำเร็จ แต่พิมพ์ใบเสร็จอัตโนมัติไม่สำเร็จ: ${err}`)
           );
-      } else {
-        setReceiptSale(sale);
       }
 
       swal.toastSuccess(`บันทึกการขาย ${sale.receipt_no} เรียบร้อยแล้ว`);
       await load();
-      scanRef.current?.focus();
     } catch (e) {
       swal.alertError("ชำระเงินไม่สำเร็จ", String(e));
     } finally {
@@ -1190,7 +1191,15 @@ export default function ShopPosPage() {
         </div>
       </Modal>
 
-      <ShopReceiptModal sale={receiptSale} settings={settings} onClose={() => setReceiptSale(null)} />
+      <ShopReceiptModal
+        sale={receiptSale}
+        settings={settings}
+        isPostCheckout
+        onClose={() => {
+          setReceiptSale(null);
+          setTimeout(() => scanRef.current?.focus(), 40);
+        }}
+      />
     </div>
   );
 }
