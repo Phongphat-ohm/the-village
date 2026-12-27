@@ -1,8 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Printer, Star, TicketPercent } from "lucide-react";
-import type { ShopCardTemplateDto, ShopCouponDto } from "../../../types/shop";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CheckSquare, Printer, Search, Square, Star, TicketPercent } from "lucide-react";
+import type {
+  ShopCardTemplateDto,
+  ShopCouponBatchDto,
+  ShopCouponDto,
+} from "../../../types/shop";
 import {
   DEFAULT_A4_PRINT_CONFIG,
+  formatCouponDiscountText,
   normalizeCardTemplate,
   STARTER_CARD_PRESETS,
   type A4PrintConfig,
@@ -10,27 +15,45 @@ import {
 } from "../../../types/couponCard";
 import { shopApi } from "../../../lib/shopApi";
 import { getAllDesignerFonts } from "../../../lib/designerFonts";
-import { renderReactSheetsToA4PdfBytes } from "../../../lib/pdfDomSnapshot";
+import {
+  computeCouponSheetLayout,
+  renderCouponSheetsToA4PdfBytes,
+} from "../../../lib/pdfCouponDomSheet";
 import { Modal } from "../../Modal";
 import { PdfDocumentModal } from "../../certificates/PdfDocumentModal";
 import { CouponCardRenderer } from "./CouponCardRenderer";
 
+const MM_TO_PX = 96 / 25.4;
+
 interface QuickPrintCouponModalProps {
   open: boolean;
-  couponsToPrint: ShopCouponDto[];
+  allCoupons: ShopCouponDto[];
+  batches?: ShopCouponBatchDto[];
+  initialSelectedIds?: number[];
+  initialBatchFilter?: string;
   shopName: string;
   onClose: () => void;
 }
 
 export function QuickPrintCouponModal({
   open,
-  couponsToPrint,
+  allCoupons,
+  batches = [],
+  initialSelectedIds,
+  initialBatchFilter = "all",
   shopName,
   onClose,
 }: QuickPrintCouponModalProps) {
   const [templates, setTemplates] = useState<ShopCardTemplateDto[]>([]);
   const [selectedTplId, setSelectedTplId] = useState<number | null>(null);
+  const [search, setSearch] = useState("");
+  const [batchFilter, setBatchFilter] = useState<string>("all");
+  const [onlyActive, setOnlyActive] = useState(true);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [pdfOpen, setPdfOpen] = useState(false);
+
+  const previewCardRef = useRef<HTMLDivElement | null>(null);
+  const [measuredAutoHeightMm, setMeasuredAutoHeightMm] = useState<number>(60);
 
   const loadTemplates = useCallback(async () => {
     getAllDesignerFonts();
@@ -46,8 +69,21 @@ export function QuickPrintCouponModal({
   }, []);
 
   useEffect(() => {
-    if (open) loadTemplates();
-  }, [open, loadTemplates]);
+    if (!open) return;
+    loadTemplates();
+    setSearch("");
+    setBatchFilter(initialBatchFilter || "all");
+    if (initialSelectedIds && initialSelectedIds.length > 0) {
+      setSelectedIds(new Set(initialSelectedIds));
+      const includesInactive = allCoupons.some(
+        (c) => initialSelectedIds.includes(c.id) && !c.is_active
+      );
+      setOnlyActive(!includesInactive);
+    } else {
+      setOnlyActive(true);
+      setSelectedIds(new Set(allCoupons.filter((c) => c.is_active).map((c) => c.id)));
+    }
+  }, [open, initialSelectedIds, initialBatchFilter, allCoupons, loadTemplates]);
 
   const activeTemplateData: { template: CouponCardTemplate; config: A4PrintConfig; name: string } =
     useMemo(() => {
@@ -70,46 +106,112 @@ export function QuickPrintCouponModal({
       };
     }, [templates, selectedTplId]);
 
-  const sampleCoupon = couponsToPrint[0] ?? {
-    id: 0,
-    uuid: "sample",
-    code: "SALE-7K9M2X",
-    name: "คูปองส่วนลดพิเศษ",
-    discount_type: "fixed" as const,
-    discount_value: 20,
-    max_discount_amount: null,
-    min_purchase: 100,
-    start_date: null,
-    end_date: "2026-12-31",
-    max_uses: 1,
-    max_uses_per_member: 1,
-    used_count: 0,
-    stackable: false,
-    is_active: true,
-    updated_at: "",
+  const filteredCoupons = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return allCoupons.filter((c) => {
+      if (onlyActive && !c.is_active) return false;
+      if (batchFilter === "single" && c.batch_id) return false;
+      if (batchFilter !== "all" && batchFilter !== "single" && String(c.batch_id) !== batchFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        c.code.toLowerCase().includes(q) ||
+        c.name.toLowerCase().includes(q) ||
+        (c.batch_name ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [allCoupons, onlyActive, batchFilter, search]);
+
+  const selectedCoupons = useMemo(
+    () => allCoupons.filter((c) => selectedIds.has(c.id)),
+    [allCoupons, selectedIds]
+  );
+
+  const toggleOne = (id: number) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   };
 
-  const pageW = activeTemplateData.config.orientation === "landscape" ? 297 : 210;
-  const pageH = activeTemplateData.config.orientation === "landscape" ? 210 : 297;
-  const cardWidthMm = Math.max(
-    40,
-    (pageW -
-      activeTemplateData.config.pageMarginMm * 2 -
-      activeTemplateData.config.gapMm * (activeTemplateData.config.columns - 1)) /
-      activeTemplateData.config.columns
-  );
+  const selectAllFiltered = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      for (const c of filteredCoupons) next.add(c.id);
+      return next;
+    });
+  };
+
+  const deselectAllFiltered = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      for (const c of filteredCoupons) next.delete(c.id);
+      return next;
+    });
+  };
+
+  const sampleCoupon = selectedCoupons[0] ??
+    filteredCoupons[0] ?? {
+      id: 0,
+      uuid: "sample",
+      code: "SALE-7K9M2X",
+      name: "คูปองส่วนลดพิเศษ",
+      discount_type: "fixed" as const,
+      discount_value: 20,
+      max_discount_amount: null,
+      min_purchase: 100,
+      start_date: null,
+      end_date: "2026-12-31",
+      max_uses: 1,
+      max_uses_per_member: 1,
+      used_count: 0,
+      stackable: false,
+      is_active: true,
+      updated_at: "",
+    };
+
+  // Measure actual card height when cardHeightMm === 0 (auto height) for accurate sheet estimate
+  useEffect(() => {
+    if (!open || activeTemplateData.config.cardHeightMm > 0) return;
+    const el = previewCardRef.current;
+    if (!el) return;
+    const update = () => {
+      const hPx = Math.ceil(el.getBoundingClientRect().height);
+      if (hPx > 0) {
+        setMeasuredAutoHeightMm(Math.max(24, Math.ceil((hPx / MM_TO_PX + 1.5) * 2) / 2));
+      }
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [open, activeTemplateData, sampleCoupon.code]);
+
+  const effectiveCardHeightMm =
+    activeTemplateData.config.cardHeightMm > 0
+      ? activeTemplateData.config.cardHeightMm
+      : measuredAutoHeightMm;
+
+  const layout = computeCouponSheetLayout(activeTemplateData.config, effectiveCardHeightMm);
+  const totalPages = Math.max(1, Math.ceil(selectedCoupons.length / layout.perSheet));
+
+  const allFilteredSelected =
+    filteredCoupons.length > 0 && filteredCoupons.every((c) => selectedIds.has(c.id));
 
   return (
     <>
       <Modal
         open={open}
         onClose={onClose}
-        title={`พิมพ์บัตรคูปองส่วนลด A4 (${couponsToPrint.length} ใบ)`}
-        maxWidth="2xl"
+        title="พิมพ์บัตรคูปองส่วนลด A4"
+        maxWidth="4xl"
         footer={
-          <div className="flex items-center justify-between gap-2 w-full">
+          <div className="flex flex-wrap items-center justify-between gap-2 w-full">
             <span className="text-xs text-slate-500">
-              สร้างหรือปรับแต่งแม่แบบได้ที่เมนู <b>สตูดิโอออกแบบ & แม่แบบ</b>
+              สร้างหรือแก้ไขแม่แบบได้ที่เมนู <b>สตูดิโอออกแบบ & แม่แบบ</b>
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -121,61 +223,198 @@ export function QuickPrintCouponModal({
               </button>
               <button
                 type="button"
-                disabled={couponsToPrint.length === 0}
+                disabled={selectedCoupons.length === 0}
                 onClick={() => setPdfOpen(true)}
                 className="inline-flex h-10 items-center gap-2 rounded-lg bg-blue-700 px-5 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-40"
               >
                 <Printer className="h-4 w-4" />
-                พิมพ์ / บันทึก PDF A4 ({couponsToPrint.length} ใบ)
+                พิมพ์ / บันทึก PDF A4 ({selectedCoupons.length} ใบ • {totalPages} หน้า)
               </button>
             </div>
           </div>
         }
       >
-        <div className="space-y-4">
-          <div>
-            <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-              <TicketPercent className="h-4 w-4 text-blue-700" />
-              เลือกแม่แบบบัตรคูปองที่ต้องการพิมพ์
-            </label>
-            <select
-              value={selectedTplId ?? ""}
-              onChange={(e) => setSelectedTplId(e.target.value ? Number(e.target.value) : null)}
-              className="mt-1.5 h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold"
-            >
-              {templates.length === 0 ? (
-                <option value="">แม่แบบมาตรฐาน (ยังไม่มีแม่แบบที่บันทึกไว้)</option>
-              ) : (
-                templates.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.is_default ? "★ " : ""}
-                    {t.name}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {/* Left: Filter & Select Coupons */}
+          <div className="lg:col-span-7 flex flex-col gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[160px]">
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="ค้นหารหัสคูปอง, ชื่อแคมเปญ..."
+                  className="h-9 w-full rounded-lg border border-slate-300 pl-9 pr-3 text-xs"
+                />
+              </div>
+              <select
+                value={batchFilter}
+                onChange={(e) => setBatchFilter(e.target.value)}
+                className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium"
+              >
+                <option value="all">ทุกชุดคูปอง</option>
+                <option value="single">คูปองเดี่ยว</option>
+                {batches.map((b) => (
+                  <option key={b.id} value={String(b.id)}>
+                    ชุด: {b.batch_name} ({b.total_generated})
                   </option>
-                ))
-              )}
-            </select>
-          </div>
+                ))}
+              </select>
+            </div>
 
-          <div className="rounded-xl border border-slate-200 bg-slate-100/80 p-5 flex flex-col items-center gap-2">
-            <div className="flex w-full items-center justify-between text-xs font-semibold text-slate-600">
-              <span className="inline-flex items-center gap-1">
-                {templates.find((t) => t.id === selectedTplId)?.is_default && (
-                  <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500" />
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <label className="inline-flex items-center gap-1.5 text-slate-600 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={onlyActive}
+                  onChange={(e) => setOnlyActive(e.target.checked)}
+                  className="rounded border-slate-300"
+                />
+                เฉพาะคูปองที่เปิดใช้งาน
+              </label>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={allFilteredSelected ? deselectAllFiltered : selectAllFiltered}
+                  className="rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-700 hover:bg-blue-100"
+                >
+                  {allFilteredSelected
+                    ? `ยกเลิกที่กรอง (${filteredCoupons.length})`
+                    : `เลือกทั้งหมดที่กรอง (${filteredCoupons.length})`}
+                </button>
+                {selectedIds.size > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIds(new Set())}
+                    className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+                  >
+                    ล้างทั้งหมด
+                  </button>
                 )}
-                ตัวอย่างบัตรคูปอง ({sampleCoupon.code})
-              </span>
-              <span className="font-mono-num text-blue-700">
-                {activeTemplateData.config.columns} คอลัมน์ • {cardWidthMm.toFixed(0)} ×{" "}
-                {activeTemplateData.config.cardHeightMm} mm
+              </div>
+            </div>
+
+            <div className="max-h-[340px] overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100 bg-white">
+              {filteredCoupons.length === 0 ? (
+                <div className="py-10 text-center text-xs text-slate-400">
+                  ไม่พบคูปองตามเงื่อนไขที่กรอง
+                </div>
+              ) : (
+                filteredCoupons.map((c) => {
+                  const checked = selectedIds.has(c.id);
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => toggleOne(c.id)}
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 text-left transition ${
+                        checked ? "bg-blue-50/70" : "hover:bg-slate-50"
+                      }`}
+                    >
+                      {checked ? (
+                        <CheckSquare className="h-4 w-4 text-blue-700 shrink-0" />
+                      ) : (
+                        <Square className="h-4 w-4 text-slate-300 shrink-0" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono-num text-xs font-bold text-blue-800">
+                            {c.code}
+                          </span>
+                          {c.batch_name && (
+                            <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700 truncate max-w-[120px]">
+                              {c.batch_name}
+                            </span>
+                          )}
+                          {!c.is_active && (
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">
+                              ปิดใช้งาน
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-slate-600 truncate">{c.name}</div>
+                      </div>
+                      <span className="rounded-md bg-emerald-50 px-2 py-0.5 font-mono-num text-[11px] font-bold text-emerald-700 shrink-0">
+                        {formatCouponDiscountText(c)}
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="flex items-center justify-between text-xs text-slate-500 px-0.5">
+              <span>แสดง {filteredCoupons.length} จาก {allCoupons.length} ใบ</span>
+              <span className="font-bold text-blue-700 font-mono-num">
+                เลือกพิมพ์แล้ว {selectedCoupons.length} ใบ
               </span>
             </div>
-            <div style={{ width: `${cardWidthMm}mm`, maxWidth: "100%" }}>
-              <CouponCardRenderer
-                template={activeTemplateData.template}
-                coupon={sampleCoupon}
-                shopName={shopName}
-                fixedHeightMm={activeTemplateData.config.cardHeightMm}
-              />
+          </div>
+
+          {/* Right: Template Selector + Live Preview */}
+          <div className="lg:col-span-5 flex flex-col gap-3">
+            <div>
+              <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <TicketPercent className="h-4 w-4 text-blue-700" />
+                เลือกแม่แบบบัตรคูปอง
+              </label>
+              <select
+                value={selectedTplId ?? ""}
+                onChange={(e) => setSelectedTplId(e.target.value ? Number(e.target.value) : null)}
+                className="mt-1.5 h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold"
+              >
+                {templates.length === 0 ? (
+                  <option value="">แม่แบบมาตรฐาน (ยังไม่มีแม่แบบที่บันทึกไว้)</option>
+                ) : (
+                  templates.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.is_default ? "★ " : ""}
+                      {t.name}
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
+
+            <div className="rounded-xl border border-blue-200 bg-blue-50/70 px-3.5 py-2.5 text-xs text-blue-900 space-y-1">
+              <div className="flex items-center justify-between font-bold">
+                <span>สรุปการจัดหน้า A4 อัตโนมัติ</span>
+                <span className="font-mono-num text-blue-700">
+                  {totalPages} แผ่น A4
+                </span>
+              </div>
+              <div className="font-mono-num text-[11px] text-blue-800/90">
+                {activeTemplateData.config.columns} คอลัมน์ × {layout.rowsPerSheet} แถว ={" "}
+                <b>{layout.perSheet} ใบ/แผ่น</b> • ขนาด {layout.cardWidthMm.toFixed(0)} ×{" "}
+                {layout.cardH.toFixed(0)} mm
+              </div>
+            </div>
+
+            <div className="flex-1 rounded-xl border border-slate-200 bg-slate-100/80 p-4 flex flex-col items-center justify-center gap-2 overflow-hidden">
+              <div className="flex w-full items-center justify-between text-[11px] font-semibold text-slate-600">
+                <span className="inline-flex items-center gap-1 truncate">
+                  {templates.find((t) => t.id === selectedTplId)?.is_default && (
+                    <Star className="h-3 w-3 fill-amber-500 text-amber-500 shrink-0" />
+                  )}
+                  ตัวอย่าง: {sampleCoupon.code}
+                </span>
+              </div>
+              <div
+                ref={previewCardRef}
+                style={{ width: `${layout.cardWidthMm}mm`, maxWidth: "100%" }}
+              >
+                <CouponCardRenderer
+                  template={activeTemplateData.template}
+                  coupon={sampleCoupon}
+                  shopName={shopName}
+                  fixedHeightMm={
+                    activeTemplateData.config.cardHeightMm > 0
+                      ? activeTemplateData.config.cardHeightMm
+                      : undefined
+                  }
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -183,68 +422,17 @@ export function QuickPrintCouponModal({
 
       <PdfDocumentModal
         open={pdfOpen}
-        title={`แผ่นพิมพ์บัตรส่วนลด A4 (${couponsToPrint.length} ใบ • ${activeTemplateData.config.columns} คอลัมน์)`}
+        title={`แผ่นพิมพ์บัตรส่วนลด A4 (${selectedCoupons.length} ใบ • ${totalPages} หน้า)`}
         subtitle={`${shopName} • แม่แบบ: ${activeTemplateData.name}`}
         filename="shop_coupon_cards_a4.pdf"
-        generateBytes={() => {
-          const cfg = activeTemplateData.config;
-          const printableH = Math.max(40, pageH - cfg.pageMarginMm * 2);
-          const rowsPerSheet = Math.max(
-            1,
-            Math.floor((printableH + cfg.gapMm) / Math.max(20, cfg.cardHeightMm + cfg.gapMm))
-          );
-          const perSheet = Math.max(1, rowsPerSheet * cfg.columns);
-          const sheets: ShopCouponDto[][] = [];
-          for (let i = 0; i < couponsToPrint.length; i += perSheet) {
-            sheets.push(couponsToPrint.slice(i, i + perSheet));
-          }
-          return renderReactSheetsToA4PdfBytes(
-            <div>
-              {sheets.map((slice, sIdx) => (
-                <div
-                  key={sIdx}
-                  data-pdf-sheet="true"
-                  style={{
-                    width: `${pageW}mm`,
-                    height: `${pageH}mm`,
-                    padding: `${cfg.pageMarginMm}mm`,
-                    boxSizing: "border-box",
-                    overflow: "hidden",
-                    backgroundColor: "#ffffff",
-                  }}
-                >
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: `repeat(${cfg.columns}, minmax(0, 1fr))`,
-                      gap: `${cfg.gapMm}mm`,
-                    }}
-                  >
-                    {slice.map((cpn) => (
-                      <div
-                        key={cpn.id || cpn.code}
-                        className={
-                          activeTemplateData.template.container.borderStyle === "none" &&
-                          cfg.showCutLines
-                            ? "border border-dashed border-slate-300"
-                            : ""
-                        }
-                      >
-                        <CouponCardRenderer
-                          template={activeTemplateData.template}
-                          coupon={cpn}
-                          shopName={shopName}
-                          fixedHeightMm={cfg.cardHeightMm}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>,
-            cfg.orientation
-          );
-        }}
+        generateBytes={() =>
+          renderCouponSheetsToA4PdfBytes(
+            activeTemplateData.template,
+            activeTemplateData.config,
+            selectedCoupons,
+            shopName
+          )
+        }
         onClose={() => setPdfOpen(false)}
       />
     </>

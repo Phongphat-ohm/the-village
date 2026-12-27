@@ -64,7 +64,11 @@ export default function ShopCouponsPage() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [batchModalOpen, setBatchModalOpen] = useState(false);
-  const [designerCoupons, setDesignerCoupons] = useState<ShopCouponDto[] | null>(null);
+  const [quickPrintState, setQuickPrintState] = useState<{
+    open: boolean;
+    selectedIds?: number[];
+    batchFilter?: string;
+  }>({ open: false });
 
   const [form, setForm] = useState({
     id: null as number | null,
@@ -180,11 +184,14 @@ export default function ShopCouponsPage() {
           <button
             type="button"
             onClick={() =>
-              setDesignerCoupons(
-                selectedCouponsList.length > 0
-                  ? selectedCouponsList
-                  : filteredCoupons.filter((c) => c.is_active)
-              )
+              setQuickPrintState({
+                open: true,
+                selectedIds:
+                  selectedCouponsList.length > 0
+                    ? selectedCouponsList.map((c) => c.id)
+                    : undefined,
+                batchFilter: batchFilter,
+              })
             }
             className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-100"
           >
@@ -386,9 +393,11 @@ export default function ShopCouponsPage() {
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
-                    onClick={() => setDesignerCoupons([r])}
+                    onClick={() =>
+                      setQuickPrintState({ open: true, selectedIds: [r.id], batchFilter: "all" })
+                    }
                     className="rounded p-1.5 text-blue-700 hover:bg-blue-50"
-                    title="ออกแบบและพิมพ์บัตรใบนี้"
+                    title="พิมพ์บัตรคูปองใบนี้"
                   >
                     <Printer className="h-3.5 w-3.5" />
                   </button>
@@ -489,7 +498,11 @@ export default function ShopCouponsPage() {
                     if (batchCoupons.length === 0) {
                       return swal.toastInfo("ไม่พบคูปองในชุดนี้");
                     }
-                    setDesignerCoupons(batchCoupons);
+                    setQuickPrintState({
+                      open: true,
+                      selectedIds: batchCoupons.map((c) => c.id),
+                      batchFilter: String(r.id),
+                    });
                   }}
                   className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-3 py-1 text-xs font-semibold text-white hover:bg-blue-800"
                 >
@@ -633,17 +646,24 @@ export default function ShopCouponsPage() {
         onCreated={async (res) => {
           setBatchModalOpen(false);
           await load();
-          setDesignerCoupons(res.coupons);
+          setQuickPrintState({
+            open: true,
+            selectedIds: res.coupons.map((c) => c.id),
+            batchFilter: String(res.batch.id),
+          });
         }}
       />
 
-      {!!designerCoupons && (
+      {quickPrintState.open && (
         <Suspense fallback={null}>
           <QuickPrintCouponModal
-            open={!!designerCoupons}
-            couponsToPrint={designerCoupons}
+            open={quickPrintState.open}
+            allCoupons={coupons}
+            batches={batches}
+            initialSelectedIds={quickPrintState.selectedIds}
+            initialBatchFilter={quickPrintState.batchFilter}
             shopName={settings?.shop_name ?? "ร้านค้ากองทุนหมู่บ้าน"}
-            onClose={() => setDesignerCoupons(null)}
+            onClose={() => setQuickPrintState({ open: false })}
           />
         </Suspense>
       )}

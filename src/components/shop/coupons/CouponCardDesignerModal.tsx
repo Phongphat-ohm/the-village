@@ -47,7 +47,10 @@ import {
   updateBlockRecursive,
 } from "../../../lib/blockTreeUtils";
 import { shopApi } from "../../../lib/shopApi";
-import { renderReactSheetsToA4PdfBytes } from "../../../lib/pdfDomSnapshot";
+import {
+  computeCouponSheetLayout,
+  renderCouponSheetsToA4PdfBytes,
+} from "../../../lib/pdfCouponDomSheet";
 import { swal } from "../../../lib/swal";
 import { PdfDocumentModal } from "../../certificates/PdfDocumentModal";
 import {
@@ -341,9 +344,9 @@ export function CouponCardDesignerModal({
   };
 
   const cardsPerA4Page = useMemo(() => {
-    const rowsEstimate = printCfg.orientation === "landscape" ? 3 : 4;
-    return printCfg.columns * rowsEstimate;
-  }, [printCfg.columns, printCfg.orientation]);
+    const estCardH = printCfg.cardHeightMm > 0 ? printCfg.cardHeightMm : 65;
+    return computeCouponSheetLayout(printCfg, estCardH).perSheet;
+  }, [printCfg]);
 
   const totalA4Pages = Math.max(1, Math.ceil(sampleList.length / cardsPerA4Page));
   const currentPageSlice = sampleList.slice(
@@ -842,67 +845,9 @@ export function CouponCardDesignerModal({
         title={`แผ่นพิมพ์บัตรส่วนลด A4 (${sampleList.length} ใบ • ${printCfg.columns} คอลัมน์)`}
         subtitle={`${shopName} • แม่แบบ: ${templateName}`}
         filename="shop_coupon_cards_a4.pdf"
-        generateBytes={() => {
-          const pageW = printCfg.orientation === "landscape" ? 297 : 210;
-          const pageH = printCfg.orientation === "landscape" ? 210 : 297;
-          const printableH = Math.max(40, pageH - printCfg.pageMarginMm * 2);
-          const rowsPerSheet = Math.max(
-            1,
-            Math.floor(
-              (printableH + printCfg.gapMm) / Math.max(20, printCfg.cardHeightMm + printCfg.gapMm)
-            )
-          );
-          const perSheet = Math.max(1, rowsPerSheet * printCfg.columns);
-          const sheets: ShopCouponDto[][] = [];
-          for (let i = 0; i < sampleList.length; i += perSheet) {
-            sheets.push(sampleList.slice(i, i + perSheet));
-          }
-          return renderReactSheetsToA4PdfBytes(
-            <div>
-              {sheets.map((slice, sIdx) => (
-                <div
-                  key={sIdx}
-                  data-pdf-sheet="true"
-                  style={{
-                    width: `${pageW}mm`,
-                    height: `${pageH}mm`,
-                    padding: `${printCfg.pageMarginMm}mm`,
-                    boxSizing: "border-box",
-                    overflow: "hidden",
-                    backgroundColor: "#ffffff",
-                  }}
-                >
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: `repeat(${printCfg.columns}, minmax(0, 1fr))`,
-                      gap: `${printCfg.gapMm}mm`,
-                    }}
-                  >
-                    {slice.map((cpn) => (
-                      <div
-                        key={cpn.id || cpn.code}
-                        className={
-                          template.container.borderStyle === "none" && printCfg.showCutLines
-                            ? "border border-dashed border-slate-300"
-                            : ""
-                        }
-                      >
-                        <CouponCardRenderer
-                          template={template}
-                          coupon={cpn}
-                          shopName={shopName}
-                          fixedHeightMm={printCfg.cardHeightMm}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>,
-            printCfg.orientation
-          );
-        }}
+        generateBytes={() =>
+          renderCouponSheetsToA4PdfBytes(template, printCfg, sampleList, shopName)
+        }
         onClose={() => setPdfOpen(false)}
       />
     </>,

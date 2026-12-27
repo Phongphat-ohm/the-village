@@ -64,8 +64,8 @@ export async function renderReactSheetsToA4PdfBytes(
 
     const pageW = orientation === "landscape" ? 297 : 210;
     const pageH = orientation === "landscape" ? 210 : 297;
-    const widthPt = mmToPt(pageW);
-    const heightPt = mmToPt(pageH);
+    const widthPt = Math.floor(mmToPt(pageW) * 100) / 100;
+    const heightPt = Math.floor(mmToPt(pageH) * 100) / 100;
 
     const content: Content[] = [];
     for (let i = 0; i < sheetNodes.length; i++) {
