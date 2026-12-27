@@ -6,14 +6,12 @@ services:
     image: postgres:16-alpine
     profiles: ["local-db"]
     restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-village}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
-      POSTGRES_DB: ${POSTGRES_DB:-the_village}
+    env_file:
+      - .env.docker
     volumes:
       - village_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-village} -d ${POSTGRES_DB:-the_village}"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-village} -d $${POSTGRES_DB:-the_village}"]
       interval: 3s
       timeout: 5s
       retries: 15

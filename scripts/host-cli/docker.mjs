@@ -332,9 +332,43 @@ export function testExternalPostgres(databaseUrl) {
   return { ok: false, error: (res.stderr || res.stdout || "Connection failed").trim() };
 }
 
+/**
+ * Ensures the local Docker PostgreSQL user's password matches `.env.docker`.
+ * PostgreSQL only applies POSTGRES_PASSWORD on initial empty-volume init, so if
+ * `village_pgdata` already existed with an older password, `api` fails with 28P01.
+ * Running `ALTER USER` via local Unix socket (`docker exec`) reconciles it safely
+ * with zero data loss.
+ */
+export function syncLocalPostgresPassword(env) {
+  if ((env.DB_MODE || "local") !== "local" || !env.POSTGRES_PASSWORD) return true;
+  const baseArgs = ["compose", ...buildComposeArgs(env)];
+  const upPg = spawnSync("docker", [...baseArgs, "up", "-d", "--wait", "postgres"], {
+    stdio: "inherit",
+  });
+  if (upPg.status !== 0) return false;
+
+  const pgUser = (env.POSTGRES_USER || "village").replace(/[^A-Za-z0-9_]/g, "");
+  const pgDb = (env.POSTGRES_DB || "the_village").replace(/[^A-Za-z0-9_]/g, "");
+  const escapedPass = String(env.POSTGRES_PASSWORD).replace(/'/g, "''");
+  const sql = `ALTER USER "${pgUser}" WITH PASSWORD '${escapedPass}';`;
+
+  const alt = spawnSync(
+    "docker",
+    ["exec", "-i", "thevillage-postgres", "psql", "-U", pgUser, "-d", pgDb, "-v", "ON_ERROR_STOP=1"],
+    { input: sql, stdio: ["pipe", "ignore", "pipe"], encoding: "utf8" }
+  );
+  if (alt.status !== 0 && alt.stderr) {
+    console.warn(`[host-cli] คำเตือน: ไม่สามารถซิงก์รหัสผ่าน PostgreSQL อัตโนมัติได้: ${alt.stderr.trim()}`);
+  }
+  return true;
+}
+
 export function runCompose(env, extraArgs) {
   if (extraArgs[0] === "up") {
     cleanupInactiveProfileContainers(env);
+    if ((env.DB_MODE || "local") === "local") {
+      syncLocalPostgresPassword(env);
+    }
   }
   const args = ["compose", ...buildComposeArgs(env), ...extraArgs];
   const res = spawnSync("docker", args, { stdio: "inherit" });

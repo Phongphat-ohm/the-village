@@ -59,8 +59,25 @@ export function ensureRequiredSecrets(config) {
   if (!next.PII_HMAC_KEY || next.PII_HMAC_KEY.length < 32) {
     next.PII_HMAC_KEY = randomSecret(48);
   }
-  if ((next.DB_MODE || "local") === "local" && !next.POSTGRES_PASSWORD) {
-    next.POSTGRES_PASSWORD = randomSecret(24);
+  if ((next.DB_MODE || "local") === "local") {
+    const pgUser = next.POSTGRES_USER || "village";
+    const pgDb = next.POSTGRES_DB || "the_village";
+    if (!next.POSTGRES_PASSWORD && next.DATABASE_URL) {
+      try {
+        const parsed = new URL(next.DATABASE_URL);
+        if (parsed.password) {
+          next.POSTGRES_PASSWORD = decodeURIComponent(parsed.password);
+        }
+      } catch {
+        // ignore unparseable URL
+      }
+    }
+    if (!next.POSTGRES_PASSWORD) {
+      next.POSTGRES_PASSWORD = randomSecret(24);
+    }
+    next.POSTGRES_USER = pgUser;
+    next.POSTGRES_DB = pgDb;
+    next.DATABASE_URL = `postgres://${pgUser}:${next.POSTGRES_PASSWORD}@postgres:5432/${pgDb}`;
   }
   // Keep PUBLIC_BASE_URL synchronized with PUBLIC_URL / DOMAIN_NAME for Water Scan HTTPS detection
   if (!next.PUBLIC_BASE_URL) {
