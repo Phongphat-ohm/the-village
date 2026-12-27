@@ -374,12 +374,12 @@ export function CouponCardDesignerModal({
     (a4PageIdx + 1) * cardsPerA4Page
   );
 
+  const { dragState, isDragging, activeDropTarget, startPointerDrag } =
+    useBlockDragDrop(handleDropAtTarget);
+
   if (!open) return null;
 
   const activeCoupon = sampleList[previewCouponIdx] ?? sampleList[0];
-
-  const { dragState, isDragging, activeDropTarget, startPointerDrag } =
-    useBlockDragDrop(handleDropAtTarget);
 
   return createPortal(
     <>
