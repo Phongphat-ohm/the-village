@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { CheckSquare, Printer, Search, Square, Star, TicketPercent } from "lucide-react";
 import type {
   ShopCardTemplateDto,
@@ -17,6 +17,7 @@ import { shopApi } from "../../../lib/shopApi";
 import { getAllDesignerFonts } from "../../../lib/designerFonts";
 import {
   computeCouponSheetLayout,
+  measureCouponCardHeightMm,
   renderCouponSheetsToA4PdfBytes,
 } from "../../../lib/pdfCouponDomSheet";
 import { Modal } from "../../Modal";
@@ -52,8 +53,7 @@ export function QuickPrintCouponModal({
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [pdfOpen, setPdfOpen] = useState(false);
 
-  const previewCardRef = useRef<HTMLDivElement | null>(null);
-  const [measuredAutoHeightMm, setMeasuredAutoHeightMm] = useState<number>(60);
+  const [measuredAutoHeightMm, setMeasuredAutoHeightMm] = useState<number>(65);
 
   const loadTemplates = useCallback(async () => {
     getAllDesignerFonts();
@@ -173,22 +173,28 @@ export function QuickPrintCouponModal({
       updated_at: "",
     };
 
-  // Measure actual card height when cardHeightMm === 0 (auto height) for accurate sheet estimate
+  // Measure actual card height at its TRUE 1:1 mm width (never squished by modal width)
   useEffect(() => {
-    if (!open || activeTemplateData.config.cardHeightMm > 0) return;
-    const el = previewCardRef.current;
-    if (!el) return;
-    const update = () => {
-      const hPx = Math.ceil(el.getBoundingClientRect().height);
-      if (hPx > 0) {
-        setMeasuredAutoHeightMm(Math.max(24, Math.ceil((hPx / MM_TO_PX + 1.5) * 2) / 2));
-      }
+    if (!open) return;
+    if (activeTemplateData.config.cardHeightMm > 0) {
+      setMeasuredAutoHeightMm(activeTemplateData.config.cardHeightMm);
+      return;
+    }
+    let cancelled = false;
+    measureCouponCardHeightMm(
+      activeTemplateData.template,
+      activeTemplateData.config,
+      sampleCoupon,
+      shopName
+    )
+      .then((h) => {
+        if (!cancelled) setMeasuredAutoHeightMm(h);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
     };
-    update();
-    const ro = new ResizeObserver(update);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [open, activeTemplateData, sampleCoupon.code]);
+  }, [open, activeTemplateData, sampleCoupon.code, shopName]);
 
   const effectiveCardHeightMm =
     activeTemplateData.config.cardHeightMm > 0
@@ -391,7 +397,7 @@ export function QuickPrintCouponModal({
               </div>
             </div>
 
-            <div className="flex-1 rounded-xl border border-slate-200 bg-slate-100/80 p-4 flex flex-col items-center justify-center gap-2 overflow-hidden">
+            <div className="flex-1 rounded-xl border border-slate-200 bg-slate-100/80 p-4 flex flex-col items-center justify-center gap-2 overflow-hidden min-h-[220px]">
               <div className="flex w-full items-center justify-between text-[11px] font-semibold text-slate-600">
                 <span className="inline-flex items-center gap-1 truncate">
                   {templates.find((t) => t.id === selectedTplId)?.is_default && (
@@ -399,22 +405,43 @@ export function QuickPrintCouponModal({
                   )}
                   ตัวอย่าง: {sampleCoupon.code}
                 </span>
+                <span className="font-mono-num text-[10px] text-slate-500 shrink-0">
+                  {layout.cardWidthMm.toFixed(0)} × {layout.cardH.toFixed(0)} mm
+                </span>
               </div>
-              <div
-                ref={previewCardRef}
-                style={{ width: `${layout.cardWidthMm}mm`, maxWidth: "100%" }}
-              >
-                <CouponCardRenderer
-                  template={activeTemplateData.template}
-                  coupon={sampleCoupon}
-                  shopName={shopName}
-                  fixedHeightMm={
-                    activeTemplateData.config.cardHeightMm > 0
-                      ? activeTemplateData.config.cardHeightMm
-                      : undefined
-                  }
-                />
-              </div>
+              {(() => {
+                const realW = layout.cardWidthMm * MM_TO_PX;
+                const realH = layout.cardH * MM_TO_PX;
+                const scale = Math.min(1, 290 / realW, 240 / realH);
+                return (
+                  <div
+                    style={{
+                      width: `${realW * scale}px`,
+                      height: `${realH * scale}px`,
+                    }}
+                    className="relative shrink-0"
+                  >
+                    <div
+                      style={{
+                        width: `${layout.cardWidthMm}mm`,
+                        height: `${layout.cardH}mm`,
+                        transform: `scale(${scale})`,
+                        transformOrigin: "top left",
+                        position: "absolute",
+                        top: 0,
+                        left: 0,
+                      }}
+                    >
+                      <CouponCardRenderer
+                        template={activeTemplateData.template}
+                        coupon={sampleCoupon}
+                        shopName={shopName}
+                        fixedHeightMm={layout.cardH}
+                      />
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         </div>

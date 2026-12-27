@@ -211,28 +211,50 @@ export function QuickPrintPriceTagModal({
                   {metrics.tagWidthMm.toFixed(1)} × {activeTemplateData.config.tagHeightMm.toFixed(1)} mm
                 </span>
               </div>
-              <div
-                style={{
-                  width: `${metrics.tagWidthMm}mm`,
-                  height: `${activeTemplateData.config.tagHeightMm}mm`,
-                  maxWidth: "100%",
-                  border:
-                    activeTemplateData.config.cutLineStyle === "none"
-                      ? "1px dashed #cbd5e1"
-                      : `1px ${activeTemplateData.config.cutLineStyle} ${
-                          activeTemplateData.config.cutLineColor || "#94a3b8"
-                        }`,
-                  borderRadius: 0,
-                  backgroundColor: activeTemplateData.template.container.backgroundColor || "#ffffff",
-                }}
-                className="overflow-hidden shadow-sm"
-              >
-                <PriceTagRenderer
-                  template={activeTemplateData.template}
-                  product={sampleProduct}
-                  shopName={shopName}
-                />
-              </div>
+              {(() => {
+                const MM_TO_PX = 96 / 25.4;
+                const realW = metrics.tagWidthMm * MM_TO_PX;
+                const realH = activeTemplateData.config.tagHeightMm * MM_TO_PX;
+                const scale = Math.min(1, 290 / realW, 210 / realH);
+                return (
+                  <div
+                    style={{
+                      width: `${realW * scale}px`,
+                      height: `${realH * scale}px`,
+                    }}
+                    className="relative shrink-0"
+                  >
+                    <div
+                      style={{
+                        width: `${metrics.tagWidthMm}mm`,
+                        height: `${activeTemplateData.config.tagHeightMm}mm`,
+                        transform: `scale(${scale})`,
+                        transformOrigin: "top left",
+                        position: "absolute",
+                        top: 0,
+                        left: 0,
+                        border:
+                          activeTemplateData.config.cutLineStyle === "none"
+                            ? "1px dashed #cbd5e1"
+                            : `1px ${activeTemplateData.config.cutLineStyle} ${
+                                activeTemplateData.config.cutLineColor || "#94a3b8"
+                              }`,
+                        borderRadius: 0,
+                        backgroundColor:
+                          activeTemplateData.template.container.backgroundColor || "#ffffff",
+                      }}
+                      className="overflow-hidden shadow-sm"
+                    >
+                      <PriceTagRenderer
+                        template={activeTemplateData.template}
+                        product={sampleProduct}
+                        shopName={shopName}
+                        fixedHeightMm={activeTemplateData.config.tagHeightMm}
+                      />
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </div>
 
