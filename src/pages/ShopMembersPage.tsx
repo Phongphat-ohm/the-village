@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Coins, CreditCard, Edit3, FileSpreadsheet, FileText, Home, Phone, Plus, Printer, UserCheck, UserPlus, Users } from "lucide-react";
 import type { ShopMemberDto, ShopResidentCandidateDto, ShopSettings, ShopShareTxDto } from "../types/shop";
 import { shopApi } from "../lib/shopApi";
@@ -17,6 +17,12 @@ import { PdfDocumentModal } from "../components/certificates/PdfDocumentModal";
 import { DataTable } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 import { ShopModalFooter } from "../components/shop/ShopModalFooter";
+
+const QuickPrintMemberCardModal = lazy(() =>
+  import("../components/shop/members/QuickPrintMemberCardModal").then((m) => ({
+    default: m.QuickPrintMemberCardModal,
+  }))
+);
 
 export default function ShopMembersPage() {
   const [subTab, setSubTab] = useState<"members" | "shares">("members");
@@ -44,6 +50,8 @@ export default function ShopMembersPage() {
     filename: string;
     generateBytes: () => Promise<Uint8Array>;
   } | null>(null);
+  const [printCardOpen, setPrintCardOpen] = useState(false);
+  const [printCardMemberId, setPrintCardMemberId] = useState<number | null>(null);
 
   const [memberModalOpen, setMemberModalOpen] = useState(false);
   const [editing, setEditing] = useState<ShopMemberDto | null>(null);
@@ -304,6 +312,17 @@ export default function ShopMembersPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() => {
+              setPrintCardMemberId(null);
+              setPrintCardOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-100"
+          >
+            <Printer className="h-4 w-4" />
+            พิมพ์บัตรสมาชิก
+          </button>
+          <button
+            type="button"
             disabled={!settings}
             onClick={() => {
               if (!settings) return;
@@ -526,6 +545,17 @@ export default function ShopMembersPage() {
                     รับชำระ
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPrintCardMemberId(r.id);
+                    setPrintCardOpen(true);
+                  }}
+                  className="rounded p-1.5 text-blue-700 hover:bg-blue-50"
+                  title="พิมพ์บัตรสมาชิก"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                </button>
                 <button
                   type="button"
                   onClick={() => openEdit(r)}
@@ -933,6 +963,17 @@ export default function ShopMembersPage() {
         generateBytes={pdfPreview?.generateBytes ?? (async () => new Uint8Array())}
         onClose={() => setPdfPreview(null)}
       />
+      {printCardOpen && (
+        <Suspense fallback={null}>
+          <QuickPrintMemberCardModal
+            open={printCardOpen}
+            members={members}
+            shopName={settings?.shop_name ?? "ร้านค้ากองทุนหมู่บ้าน"}
+            initialMemberId={printCardMemberId}
+            onClose={() => setPrintCardOpen(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

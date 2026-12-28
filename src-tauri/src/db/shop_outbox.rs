@@ -627,6 +627,10 @@ pub fn enqueue_all_shop_snapshot(tx: &Transaction<'_>) -> AppResult<usize> {
         enqueue_shop_template(tx, "shop_price_tag_templates", id, "upsert")?;
         count += 1;
     }
+    for id in collect_ids(tx, "shop_member_card_templates")? {
+        enqueue_shop_template(tx, "shop_member_card_templates", id, "upsert")?;
+        count += 1;
+    }
     for id in collect_ids(tx, "shop_sales")? {
         enqueue_shop_sale(tx, id, "upsert")?;
         count += 1;

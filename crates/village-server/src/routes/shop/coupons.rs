@@ -880,3 +880,63 @@ pub async fn delete_price_tag_template(
     tx.commit().await?;
     Ok(Json(()))
 }
+
+pub async fn list_member_card_templates(
+    State(state): State<ServerState>,
+    ctx: AuthContext,
+) -> ApiResult<Json<Vec<ShopCardTemplateDto>>> {
+    ctx.require_any_permission(&["shop.members.view", "shop.members.manage"])?;
+    let tid = ctx.tenant_id.to_string();
+    Ok(Json(
+        list_templates_table(&state.pool, &tid, "shop_member_card_templates").await?,
+    ))
+}
+
+pub async fn save_member_card_template(
+    State(state): State<ServerState>,
+    ctx: AuthContext,
+    Json(input): Json<SaveCardTemplateInput>,
+) -> ApiResult<Json<ShopCardTemplateDto>> {
+    ctx.ensure_web_write_allowed(state.config.web_write_enabled)?;
+    ctx.require_permission("shop.members.manage")?;
+    Ok(Json(
+        save_template_table(
+            &state,
+            &ctx,
+            "shop_member_card_templates",
+            "UPSERT_MEMBER_CARD_TEMPLATE",
+            "กรุณาระบุชื่อแม่แบบบัตรสมาชิก",
+            input,
+        )
+        .await?,
+    ))
+}
+
+pub async fn delete_member_card_template(
+    State(state): State<ServerState>,
+    ctx: AuthContext,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<()>> {
+    ctx.ensure_web_write_allowed(state.config.web_write_enabled)?;
+    ctx.require_permission("shop.members.manage")?;
+    let tid = ctx.tenant_id.to_string();
+    let mut tx = state.pool.begin().await?;
+    sqlx::query("DELETE FROM shop_member_card_templates WHERE id = $1 AND tenant_id = $2")
+        .bind(id)
+        .bind(&tid)
+        .execute(&mut *tx)
+        .await?;
+    write_audit_log(
+        &mut tx,
+        ctx.tenant_id,
+        &ctx.username,
+        "DELETE_MEMBER_CARD_TEMPLATE",
+        "shop_member_card_templates",
+        &id.to_string(),
+        None,
+        None,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(()))
+}

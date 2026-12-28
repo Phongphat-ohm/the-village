@@ -13,6 +13,8 @@ interface PdfDocumentModalProps {
   subtitle?: string;
   filename: string;
   generateBytes: () => Promise<Uint8Array>;
+  /** Optional key to explicitly force PDF regeneration while modal stays open. */
+  refreshKey?: string | number;
   celebrateStamp?: boolean;
   stampLabelTh?: string;
   stampLabelEn?: string;
@@ -48,6 +50,7 @@ export function PdfDocumentModal({
   subtitle,
   filename,
   generateBytes,
+  refreshKey,
   celebrateStamp = false,
   stampLabelTh = "รับรองถูกต้อง",
   stampLabelEn = "CERTIFIED",
@@ -62,47 +65,71 @@ export function PdfDocumentModal({
   const [showStampOverlay, setShowStampOverlay] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
+  // Keep latest callbacks in refs so inline arrow functions from parent
+  // re-renders never tear down the active PDF preview or trigger reload loops.
+  const generateBytesRef = useRef(generateBytes);
+  const onCloseRef = useRef(onClose);
+  const blobUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    generateBytesRef.current = generateBytes;
+  }, [generateBytes]);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    return () => {
+      if (blobUrlRef.current) {
+        URL.revokeObjectURL(blobUrlRef.current);
+        blobUrlRef.current = null;
+      }
+    };
+  }, []);
+
   useEffect(() => {
     if (!open) {
       setBytes(null);
-      setBlobUrl((prev) => {
-        if (prev) URL.revokeObjectURL(prev);
-        return null;
-      });
+      if (blobUrlRef.current) {
+        URL.revokeObjectURL(blobUrlRef.current);
+        blobUrlRef.current = null;
+      }
+      setBlobUrl(null);
       setShowStampOverlay(false);
       return;
     }
+
     let cancelled = false;
-    let currentUrl: string | null = null;
     setLoading(true);
 
     const timer = setTimeout(async () => {
       try {
-        const pdfBytes = await generateBytes();
+        const pdfBytes = await generateBytesRef.current();
         if (cancelled) return;
-        setBytes(pdfBytes);
         const blob = new Blob([new Uint8Array(pdfBytes)], { type: "application/pdf" });
-        currentUrl = URL.createObjectURL(blob);
-        setBlobUrl((prev) => {
-          if (prev) URL.revokeObjectURL(prev);
-          return currentUrl;
-        });
+        const nextUrl = URL.createObjectURL(blob);
+        if (blobUrlRef.current) {
+          URL.revokeObjectURL(blobUrlRef.current);
+        }
+        blobUrlRef.current = nextUrl;
+        setBytes(pdfBytes);
+        setBlobUrl(nextUrl);
       } catch (err) {
         if (!cancelled) {
           swal.alertError("สร้างไฟล์ PDF ไม่สำเร็จ", extractErrorMessage(err));
-          onClose();
+          onCloseRef.current();
         }
       } finally {
         if (!cancelled) setLoading(false);
       }
-    }, 180);
+    }, 120);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
-      if (currentUrl) URL.revokeObjectURL(currentUrl);
     };
-  }, [open, generateBytes, onClose]);
+  }, [open, filename, title, subtitle, refreshKey]);
 
   async function handleDirectPrint() {
     try {

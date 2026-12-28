@@ -4,6 +4,27 @@
 
 ---
 
+## [1.3.2] — 2026-12-28
+
+เพิ่ม **ระบบออกแบบและพิมพ์บัตรสมาชิก 2 หน้า (CR80 หน้า–หลัง + Duplex Mirror A4)** พร้อมซิงก์ Desktop ↔ Web/Cloud และแก้ไขปัญหาหน้าต่าง **PDF Preview โหลดซ้ำ**
+
+### เพิ่มใหม่ (Added)
+- **ระบบออกแบบและพิมพ์บัตรสมาชิก 2 หน้า (`MemberCardDesignerModal`, `QuickPrintMemberCardModal`, `pdfMemberCardDomSheet.tsx`, `shop_member_card_templates`)**:
+  - รองรับขนาดมาตรฐานบัตร **CR80 (85.6 × 54 มม.)** วาง 2×5 (10 ใบ/หน้า A4) และปรับขนาด/ระยะห่าง/เส้นประตัดได้ในสตูดิโอ
+  - ออกแบบ **ด้านหน้า** และ **ด้านหลัง** แยกอิสระด้วยแท็บสลับบนแคนวาส พร้อมตัวแปรข้อมูลสมาชิก 12 ฟิลด์ และบาร์โค้ด Code128 / QR Code (`SHM-xxxx`) สแกนผูกสมาชิกที่หน้าขาย POS โหมด `F4` ได้ทันที
+  - ส่งออก PDF A4 100% WYSIWYG รองรับโหมด **2 หน้า (สลับซ้าย–ขวา / Horizontal Mirror อัตโนมัติสำหรับพลิกกระดาษด้านยาว)**, เฉพาะด้านหน้า, และเฉพาะด้านหลัง
+  - เพิ่มตาราง `shop_member_card_templates` (SQLite + PostgreSQL migration `0011`), REST API `/api/v1/shop/member-card-templates`, และซิงก์สองทิศทางครบวงจร
+  - รวมประเภท **"บัตรสมาชิก"** ใน `ShopStudioPage` และเพิ่มปุ่ม **"พิมพ์บัตรสมาชิก"** + ปุ่มพิมพ์รายคนบนหน้า `ShopMembersPage`
+
+### ปรับปรุงและแก้ไข (Changed & Fixed)
+- **แก้ไขบั๊กหน้าต่าง PDF Preview โหลดซ้ำ (`PdfDocumentModal.tsx`, `WaterReceiptModal.tsx`)**:
+  - ย้าย `generateBytes` และ `onClose` เข้า `useRef` และจัดการ `blobUrl` ด้วย `blobUrlRef` เพื่อไม่ให้ parent re-render รีเซ็ต iframe และขึ้นหน้าโหลดซ้ำอีก
+  - เพิ่ม prop `refreshKey` แบบ optional ให้ `WaterReceiptModal` อัปเดตพรีวิวสดเมื่อปรับตำแหน่งตราประทับ X/Y ได้ตามเดิม
+- **แก้ไขหน้าสตูดิโอออกแบบ (`ShopStudioPage.tsx`)**:
+  - เพิ่มปุ่ม **`สร้างบัตรสมาชิก`** ในกล่อง Empty State ให้ครบทั้ง 3 ประเภท และปรับข้อความหัวข้อให้ตรงตามตัวกรองที่เลือก
+
+---
+
 ## [1.3.1] — 2026-12-27
 
 เพิ่มการรองรับ **ระบบกองทุนร้านค้าประจำหมู่บ้านครบวงจรบน Web View**, **ซิงก์ข้อมูลร้านค้าสองทิศทาง (Desktop ↔ Cloud Server)** แบบสมบูรณ์ครบทั้ง 14 ตาราง พร้อมปรับปรุงความเสถียรการเริ่มต้น Docker PostgreSQL

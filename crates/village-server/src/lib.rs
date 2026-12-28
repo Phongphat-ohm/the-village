@@ -309,6 +309,15 @@ pub fn build_router(state: ServerState) -> Router {
             delete(routes::shop::coupons::delete_price_tag_template),
         )
         .route(
+            "/api/v1/shop/member-card-templates",
+            get(routes::shop::coupons::list_member_card_templates)
+                .post(routes::shop::coupons::save_member_card_template),
+        )
+        .route(
+            "/api/v1/shop/member-card-templates/{id}",
+            delete(routes::shop::coupons::delete_member_card_template),
+        )
+        .route(
             "/api/v1/shop/sales/checkout",
             post(routes::shop::sales::checkout_sale),
         )

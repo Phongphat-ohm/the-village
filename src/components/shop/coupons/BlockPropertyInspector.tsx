@@ -94,12 +94,14 @@ export function BlockInspectorPanel({
   block,
   fonts = [],
   paletteColors,
+  variables,
   onChange,
   onSelectChildBlock,
 }: {
   block: CardBlock | null;
   fonts?: DesignerFontOption[];
   paletteColors?: DesignerColorPalette["colors"];
+  variables?: Array<{ token: string; label: string }>;
   onChange: (updated: CardBlock) => void;
   onSelectChildBlock?: (id: string) => void;
 }) {
@@ -212,10 +214,10 @@ export function BlockInspectorPanel({
           )}
           <div>
             <div className="text-xs font-medium text-slate-500 mb-1.5">
-              กดเพื่อแทรกข้อมูลคูปองอัตโนมัติ:
+              กดเพื่อแทรกข้อมูลอัตโนมัติ:
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {TEMPLATE_VARIABLES.map((v) => (
+              {(variables ?? TEMPLATE_VARIABLES).map((v) => (
                 <button
                   key={v.token}
                   type="button"

@@ -29,6 +29,10 @@ interface CouponCardRendererProps {
   isDragging?: boolean;
   activeDropTarget?: DropTargetSpec | null;
   onStartPointerDrag?: (e: ReactPointerEvent, payload: DragPayload) => void;
+  /** Optional override for token interpolation (e.g. Member Card variables). */
+  resolveText?: (raw: string) => string;
+  /** Optional override for Code128/QR value (e.g. Member code SHM-xxxx). */
+  barcodeValue?: string;
 }
 
 function Code128Svg({
@@ -155,7 +159,12 @@ export function CouponCardRenderer({
   isDragging = false,
   activeDropTarget = null,
   onStartPointerDrag,
+  resolveText,
+  barcodeValue,
 }: CouponCardRendererProps) {
+  const interp = (raw: string) =>
+    resolveText ? resolveText(raw) : resolveCouponTemplateText(raw, coupon, shopName);
+  const scanCode = barcodeValue ?? coupon.code;
   const { container, blocks } = template;
   const interactive = Boolean(onSelectBlock);
   const dndEnabled = Boolean(onStartPointerDrag);
@@ -221,7 +230,7 @@ export function CouponCardRenderer({
         </div>
       );
     } else if (blk.kind === "text") {
-      const resolved = resolveCouponTemplateText(blk.text, coupon, shopName);
+      const resolved = interp(blk.text);
       const textWidthCss =
         blk.widthMode === "auto"
           ? "fit-content"
@@ -277,7 +286,7 @@ export function CouponCardRenderer({
         </div>
       );
     } else if (blk.kind === "badge") {
-      const resolved = resolveCouponTemplateText(blk.text, coupon, shopName);
+      const resolved = interp(blk.text);
       const badgeWidthCss =
         blk.widthMode === "full"
           ? "100%"
@@ -366,14 +375,14 @@ export function CouponCardRenderer({
         <div style={blockWrapperStyle(blk)}>
           {blk.format === "qr" ? (
             <QrCodeBox
-              code={coupon.code}
+              code={scanCode}
               sizePx={blk.heightPx}
               color={blk.foregroundColor}
               showText={blk.showCodeText}
             />
           ) : (
             <Code128Svg
-              code={coupon.code}
+              code={scanCode}
               heightPx={blk.heightPx}
               color={blk.foregroundColor}
               showText={blk.showCodeText}

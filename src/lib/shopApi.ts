@@ -677,4 +677,41 @@ export const shopApi = {
       invalidateShopCache(["price_tag_templates"]);
       return d;
     }),
+
+  // Member Card Templates (Phase 33)
+  listMemberCardTemplates: () =>
+    (isTauriRuntime()
+      ? invoke<ShopCardTemplateDto[]>("list_shop_member_card_templates")
+      : apiFetch<ShopCardTemplateDto[]>("/api/v1/shop/member-card-templates")
+    ).then((d) => setShopCache("member_card_templates", d)),
+
+  saveMemberCardTemplate: (input: {
+    id?: number | null;
+    name: string;
+    description?: string;
+    template_json: string;
+    print_config_json: string;
+    is_default?: boolean;
+  }) =>
+    (isTauriRuntime()
+      ? invoke<ShopCardTemplateDto>("save_shop_member_card_template", { input })
+      : apiFetch<ShopCardTemplateDto>("/api/v1/shop/member-card-templates", {
+          method: "POST",
+          body: JSON.stringify(input),
+        })
+    ).then((d) => {
+      invalidateShopCache(["member_card_templates"]);
+      return d;
+    }),
+
+  deleteMemberCardTemplate: (id: number) =>
+    (isTauriRuntime()
+      ? invoke<void>("delete_shop_member_card_template", { id })
+      : apiFetch<void>(`/api/v1/shop/member-card-templates/${id}`, {
+          method: "DELETE",
+        })
+    ).then((d) => {
+      invalidateShopCache(["member_card_templates"]);
+      return d;
+    }),
 };

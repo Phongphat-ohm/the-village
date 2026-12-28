@@ -388,7 +388,7 @@ pub async fn apply_shop_event_to_pg(
             .await?;
             Ok(true)
         }
-        "shop_card_templates" | "shop_price_tag_templates" => {
+        "shop_card_templates" | "shop_price_tag_templates" | "shop_member_card_templates" => {
             let table = ev.entity_type.as_str();
             if ev.operation == "delete" {
                 let sql = format!("DELETE FROM {table} WHERE uuid = $1 AND tenant_id = $2");

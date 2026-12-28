@@ -7,6 +7,7 @@ pub mod role_cmd;
 pub mod setup_cmd;
 pub mod shop_coupon_cmd;
 pub mod shop_dividend_cmd;
+pub mod shop_member_card_cmd;
 pub mod shop_member_cmd;
 pub mod shop_pos_cmd;
 pub mod shop_price_tag_cmd;

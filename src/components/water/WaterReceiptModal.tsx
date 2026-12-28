@@ -186,6 +186,7 @@ export function WaterReceiptModal({ open, onClose, bill, branding }: Props) {
           : "water_receipt.pdf"
       }
       generateBytes={generateBytes}
+      refreshKey={`${effectiveMode}-${offset.xMm}-${offset.yMm}-${offset.includeReceiver}`}
       celebrateStamp={isPaid && effectiveMode === "full"}
       stampLabelTh="ชำระแล้ว"
       stampLabelEn="PAID"

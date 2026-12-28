@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import {
+  CreditCard,
   Edit3,
   Palette,
   Plus,
@@ -14,9 +15,18 @@ import type {
   ShopCardTemplateDto,
   ShopCategoryDto,
   ShopCouponDto,
+  ShopMemberDto,
   ShopProductDto,
   ShopSettings,
 } from "../types/shop";
+import {
+  createSampleMember,
+  DEFAULT_MEMBER_CARD_A4_CONFIG,
+  normalizeMemberCardA4Config,
+  normalizeMemberCardTemplate,
+  type MemberCardA4Config,
+  type MemberCardTemplate,
+} from "../types/memberCard";
 import {
   DEFAULT_A4_PRINT_CONFIG,
   normalizeCardTemplate,
@@ -39,6 +49,7 @@ import { getAllDesignerFonts } from "../lib/designerFonts";
 import { swal } from "../lib/swal";
 import { PriceTagRenderer } from "../components/shop/pricetags/PriceTagRenderer";
 import { CouponCardRenderer } from "../components/shop/coupons/CouponCardRenderer";
+import { MemberCardRenderer } from "../components/shop/members/MemberCardRenderer";
 
 const PriceTagDesignerModal = lazy(() =>
   import("../components/shop/pricetags/PriceTagDesignerModal").then((m) => ({
@@ -50,8 +61,13 @@ const CouponCardDesignerModal = lazy(() =>
     default: m.CouponCardDesignerModal,
   }))
 );
+const MemberCardDesignerModal = lazy(() =>
+  import("../components/shop/members/MemberCardDesignerModal").then((m) => ({
+    default: m.MemberCardDesignerModal,
+  }))
+);
 
-type TemplateKind = "price_tag" | "coupon";
+type TemplateKind = "price_tag" | "coupon" | "member_card";
 type FilterKind = "all" | TemplateKind;
 
 interface UnifiedTemplateItem {
@@ -61,6 +77,8 @@ interface UnifiedTemplateItem {
   parsedPriceTagCfg?: PriceTagA4Config;
   parsedCoupon?: CouponCardTemplate;
   parsedCouponCfg?: A4PrintConfig;
+  parsedMemberCard?: MemberCardTemplate;
+  parsedMemberCardCfg?: MemberCardA4Config;
 }
 
 const SAMPLE_COUPON: ShopCouponDto = {
@@ -88,6 +106,12 @@ export default function ShopStudioPage() {
   );
   const [couponTemplates, setCouponTemplates] = useState<ShopCardTemplateDto[]>(
     () => getShopCache<ShopCardTemplateDto[]>("card_templates") ?? []
+  );
+  const [memberCardTemplates, setMemberCardTemplates] = useState<ShopCardTemplateDto[]>(
+    () => getShopCache<ShopCardTemplateDto[]>("member_card_templates") ?? []
+  );
+  const [members, setMembers] = useState<ShopMemberDto[]>(
+    () => getShopCache<ShopMemberDto[]>("members") ?? []
   );
   const [products, setProducts] = useState<ShopProductDto[]>(
     () => getShopCache<ShopProductDto[]>("products_all") ?? []
@@ -123,21 +147,30 @@ export default function ShopStudioPage() {
     startAsNew: boolean;
   }>({ open: false, templateId: null, startAsNew: false });
 
+  const [memberCardModal, setMemberCardModal] = useState<{
+    open: boolean;
+    templateId: number | null;
+    startAsNew: boolean;
+  }>({ open: false, templateId: null, startAsNew: false });
+
   const loadAll = useCallback(async () => {
     const hasCache =
       getShopCache<ShopCardTemplateDto[]>("price_tag_templates") !== null ||
-      getShopCache<ShopCardTemplateDto[]>("card_templates") !== null;
+      getShopCache<ShopCardTemplateDto[]>("card_templates") !== null ||
+      getShopCache<ShopCardTemplateDto[]>("member_card_templates") !== null;
     if (!hasCache) setLoading(true);
     try {
       // Ensure uploaded custom fonts are synced into <head> so live preview cards render them
       getAllDesignerFonts();
-      const [ptTpls, cpnTpls, settings] = await Promise.all([
+      const [ptTpls, cpnTpls, mcTpls, settings] = await Promise.all([
         shopApi.listPriceTagTemplates().catch(() => [] as ShopCardTemplateDto[]),
         shopApi.listCardTemplates().catch(() => [] as ShopCardTemplateDto[]),
+        shopApi.listMemberCardTemplates().catch(() => [] as ShopCardTemplateDto[]),
         shopApi.getSettings().catch(() => null),
       ]);
       setPriceTagTemplates(ptTpls);
       setCouponTemplates(cpnTpls);
+      setMemberCardTemplates(mcTpls);
       if (settings?.shop_name) setShopName(settings.shop_name);
     } catch (err) {
       swal.alertError("โหลดข้อมูลไม่สำเร็จ", String(err));
@@ -172,6 +205,21 @@ export default function ShopStudioPage() {
       .then(setCoupons)
       .catch(() => {});
   }, [couponModal.open, coupons.length]);
+
+  // Lazy-load members only when the Member Card Designer modal is opened
+  useEffect(() => {
+    if (!memberCardModal.open) return;
+    if (members.length > 0) return;
+    shopApi
+      .listMembers()
+      .then(setMembers)
+      .catch(() => {});
+  }, [memberCardModal.open, members.length]);
+
+  const sampleMember = useMemo(
+    () => members.find((m) => m.status === "active") ?? members[0] ?? createSampleMember(),
+    [members]
+  );
 
   const sampleProduct = useMemo(
     () => products.find((p) => p.is_active) ?? products[0] ?? createSampleProduct(),
@@ -218,11 +266,27 @@ export default function ShopStudioPage() {
       }
     }
 
+    for (const dto of memberCardTemplates) {
+      try {
+        items.push({
+          kind: "member_card",
+          dto,
+          parsedMemberCard: normalizeMemberCardTemplate(dto.template_json),
+          parsedMemberCardCfg: {
+            ...DEFAULT_MEMBER_CARD_A4_CONFIG,
+            ...normalizeMemberCardA4Config(dto.print_config_json),
+          },
+        });
+      } catch {
+        // skip corrupted JSON
+      }
+    }
+
     return items.sort((a, b) => {
       if (a.dto.is_default !== b.dto.is_default) return a.dto.is_default ? -1 : 1;
       return (b.dto.updated_at || "").localeCompare(a.dto.updated_at || "");
     });
-  }, [priceTagTemplates, couponTemplates]);
+  }, [priceTagTemplates, couponTemplates, memberCardTemplates]);
 
   const visibleItems = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -240,6 +304,15 @@ export default function ShopStudioPage() {
     try {
       if (item.kind === "price_tag") {
         await shopApi.savePriceTagTemplate({
+          id: item.dto.id,
+          name: item.dto.name,
+          description: item.dto.description,
+          template_json: item.dto.template_json,
+          print_config_json: item.dto.print_config_json,
+          is_default: true,
+        });
+      } else if (item.kind === "member_card") {
+        await shopApi.saveMemberCardTemplate({
           id: item.dto.id,
           name: item.dto.name,
           description: item.dto.description,
@@ -275,6 +348,8 @@ export default function ShopStudioPage() {
     try {
       if (item.kind === "price_tag") {
         await shopApi.deletePriceTagTemplate(item.dto.id);
+      } else if (item.kind === "member_card") {
+        await shopApi.deleteMemberCardTemplate(item.dto.id);
       } else {
         await shopApi.deleteCardTemplate(item.dto.id);
       }
@@ -295,7 +370,7 @@ export default function ShopStudioPage() {
             สตูดิโอออกแบบ & แม่แบบทั้งหมด
           </h1>
           <p className="text-sm text-slate-500">
-            รวมแม่แบบป้ายราคาสินค้าและบัตรคูปองส่วนลดทั้งหมดพร้อมตัวอย่างจริง คลิกสร้างใหม่หรือแก้ไขได้ทันที
+            รวมแม่แบบป้ายราคาสินค้า บัตรคูปองส่วนลด และบัตรสมาชิกทั้งหมดพร้อมตัวอย่างจริง คลิกสร้างใหม่หรือแก้ไขได้ทันที
           </p>
         </div>
 
@@ -320,6 +395,16 @@ export default function ShopStudioPage() {
             <Plus className="h-4 w-4" />
             สร้างแม่แบบบัตรคูปองใหม่
           </button>
+          <button
+            type="button"
+            onClick={() =>
+              setMemberCardModal({ open: true, templateId: null, startAsNew: true })
+            }
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-sm font-bold text-white shadow-xs hover:bg-slate-800"
+          >
+            <Plus className="h-4 w-4" />
+            สร้างบัตรสมาชิก
+          </button>
         </div>
       </div>
 
@@ -331,6 +416,7 @@ export default function ShopStudioPage() {
               ["all", `ทั้งหมด (${unifiedList.length})`],
               ["price_tag", `ป้ายราคาสินค้า (${priceTagTemplates.length})`],
               ["coupon", `บัตรคูปองส่วนลด (${couponTemplates.length})`],
+              ["member_card", `บัตรสมาชิก (${memberCardTemplates.length})`],
             ] as Array<[FilterKind, string]>
           ).map(([id, label]) => (
             <button
@@ -392,10 +478,16 @@ export default function ShopStudioPage() {
             <h2 className="text-base font-bold text-slate-900">
               {search.trim()
                 ? "ไม่พบแม่แบบที่ตรงกับคำค้นหา"
-                : "ยังไม่มีแม่แบบที่บันทึกไว้ในระบบ"}
+                : filterKind === "member_card"
+                  ? "ยังไม่มีแม่แบบบัตรสมาชิกที่บันทึกไว้"
+                  : filterKind === "price_tag"
+                    ? "ยังไม่มีแม่แบบป้ายราคาสินค้าที่บันทึกไว้"
+                    : filterKind === "coupon"
+                      ? "ยังไม่มีแม่แบบบัตรคูปองที่บันทึกไว้"
+                      : "ยังไม่มีแม่แบบที่บันทึกไว้ในระบบ"}
             </h2>
             <p className="mt-1 text-sm text-slate-500">
-              เริ่มสร้างแม่แบบป้ายราคาสินค้าหรือบัตรคูปองส่วนลดใบแรกของคุณได้เลย
+              เริ่มสร้างแม่แบบป้ายราคาสินค้า บัตรคูปองส่วนลด หรือบัตรสมาชิกใบแรกของคุณได้เลย
             </p>
           </div>
           <div className="flex flex-wrap justify-center gap-2.5">
@@ -419,19 +511,34 @@ export default function ShopStudioPage() {
               <TicketPercent className="h-4 w-4" />
               สร้างแม่แบบบัตรคูปอง
             </button>
+            <button
+              type="button"
+              onClick={() =>
+                setMemberCardModal({ open: true, templateId: null, startAsNew: true })
+              }
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-sm font-bold text-white hover:bg-slate-800"
+            >
+              <CreditCard className="h-4 w-4" />
+              สร้างบัตรสมาชิก
+            </button>
           </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {visibleItems.map((item) => {
             const isPriceTag = item.kind === "price_tag";
+            const isMemberCard = item.kind === "member_card";
             const colsLabel = isPriceTag
               ? `${item.parsedPriceTagCfg?.columns ?? 3} คอลัมน์ • A4 ${
                   item.parsedPriceTagCfg?.orientation === "landscape" ? "แนวนอน" : "แนวตั้ง"
                 }`
-              : `${item.parsedCouponCfg?.columns ?? 2} คอลัมน์ • A4 ${
-                  item.parsedCouponCfg?.orientation === "landscape" ? "แนวนอน" : "แนวตั้ง"
-                }`;
+              : isMemberCard
+                ? `CR80 ${item.parsedMemberCardCfg?.cardWidthMm ?? 85.6}×${
+                    item.parsedMemberCardCfg?.cardHeightMm ?? 54
+                  } mm • ${item.parsedMemberCard?.enableBackSide ? "2 หน้า" : "1 หน้า"}`
+                : `${item.parsedCouponCfg?.columns ?? 2} คอลัมน์ • A4 ${
+                    item.parsedCouponCfg?.orientation === "landscape" ? "แนวนอน" : "แนวตั้ง"
+                  }`;
 
             return (
               <div
@@ -443,6 +550,12 @@ export default function ShopStudioPage() {
                   onClick={() => {
                     if (isPriceTag) {
                       setPriceTagModal({
+                        open: true,
+                        templateId: item.dto.id,
+                        startAsNew: false,
+                      });
+                    } else if (isMemberCard) {
+                      setMemberCardModal({
                         open: true,
                         templateId: item.dto.id,
                         startAsNew: false,
@@ -463,15 +576,23 @@ export default function ShopStudioPage() {
                       className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold shadow-2xs ${
                         isPriceTag
                           ? "bg-emerald-600 text-white"
-                          : "bg-blue-700 text-white"
+                          : isMemberCard
+                            ? "bg-slate-900 text-white"
+                            : "bg-blue-700 text-white"
                       }`}
                     >
                       {isPriceTag ? (
                         <Tag className="h-3 w-3" />
+                      ) : isMemberCard ? (
+                        <CreditCard className="h-3 w-3" />
                       ) : (
                         <TicketPercent className="h-3 w-3" />
                       )}
-                      {isPriceTag ? "ป้ายราคาสินค้า" : "บัตรคูปองส่วนลด"}
+                      {isPriceTag
+                        ? "ป้ายราคาสินค้า"
+                        : isMemberCard
+                          ? "บัตรสมาชิก (CR80)"
+                          : "บัตรคูปองส่วนลด"}
                     </span>
                     {item.dto.is_default && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 border border-amber-300 px-2 py-0.5 text-[11px] font-bold text-amber-800">
@@ -581,6 +702,47 @@ export default function ShopStudioPage() {
                         </>
                       );
                     }
+                    if (isMemberCard && item.parsedMemberCard && item.parsedMemberCardCfg) {
+                      const cfg = item.parsedMemberCardCfg;
+                      const realW = cfg.cardWidthMm * MM_TO_PX;
+                      const realH = cfg.cardHeightMm * MM_TO_PX;
+                      const scale = Math.min(1, maxBoxW / realW, maxBoxH / realH);
+                      return (
+                        <>
+                          <div
+                            style={{
+                              width: `${realW * scale}px`,
+                              height: `${realH * scale}px`,
+                            }}
+                            className="relative flex items-center justify-center pointer-events-none transition-transform duration-200 group-hover:scale-[1.03]"
+                          >
+                            <div
+                              style={{
+                                width: `${cfg.cardWidthMm}mm`,
+                                height: `${cfg.cardHeightMm}mm`,
+                                transform: `scale(${scale})`,
+                                transformOrigin: "top left",
+                                position: "absolute",
+                                top: 0,
+                                left: 0,
+                              }}
+                              className="shadow-sm overflow-hidden rounded-lg"
+                            >
+                              <MemberCardRenderer
+                                template={item.parsedMemberCard}
+                                side="front"
+                                member={sampleMember}
+                                shopName={shopName}
+                                fixedHeightMm={cfg.cardHeightMm}
+                              />
+                            </div>
+                          </div>
+                          <span className="absolute bottom-2 right-2.5 rounded bg-white/90 border border-slate-200 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-slate-600 shadow-2xs">
+                            {cfg.cardWidthMm} × {cfg.cardHeightMm} mm
+                          </span>
+                        </>
+                      );
+                    }
                     return null;
                   })()}
                 </div>
@@ -608,6 +770,12 @@ export default function ShopStudioPage() {
                       onClick={() => {
                         if (isPriceTag) {
                           setPriceTagModal({
+                            open: true,
+                            templateId: item.dto.id,
+                            startAsNew: false,
+                          });
+                        } else if (isMemberCard) {
+                          setMemberCardModal({
                             open: true,
                             templateId: item.dto.id,
                             startAsNew: false,
@@ -684,6 +852,24 @@ export default function ShopStudioPage() {
               setCouponModal({ open: false, templateId: null, startAsNew: false });
               loadAll();
             }}
+          />
+        </Suspense>
+      )}
+
+      {/* Member Card Studio Modal */}
+      {memberCardModal.open && (
+        <Suspense fallback={null}>
+          <MemberCardDesignerModal
+            open={memberCardModal.open}
+            members={members}
+            shopName={shopName}
+            initialTemplateId={memberCardModal.templateId}
+            startAsNew={memberCardModal.startAsNew}
+            onClose={() => {
+              setMemberCardModal({ open: false, templateId: null, startAsNew: false });
+              loadAll();
+            }}
+            onTemplatesChanged={loadAll}
           />
         </Suspense>
       )}
