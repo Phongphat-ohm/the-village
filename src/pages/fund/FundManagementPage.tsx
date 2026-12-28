@@ -298,7 +298,19 @@ export function FundManagementPage({ user }: FundManagementPageProps) {
       header: "ประเภท / เหตุผล",
       render: (r) => (
         <div>
-          <div className="font-medium text-slate-900">ลด/ถอนทุนกองทุน</div>
+          <div className="font-medium text-slate-900">
+            {r.request_type === "capital_withdrawal"
+              ? "ลด/ถอนทุนกองทุน"
+              : r.request_type === "deposit_withdrawal"
+                ? "ถอนเงินฝากเกินเพดาน"
+                : r.request_type === "deposit_closure"
+                  ? "ปิดบัญชีเงินฝาก"
+                  : r.request_type === "interest_run"
+                    ? "จ่ายดอกเบี้ยเงินฝากประจำงวด"
+                    : r.request_type === "tx_reversal"
+                      ? "ขอกลับรายการธุรกรรม (Reversal)"
+                      : r.request_type}
+          </div>
           <div className="text-xs text-slate-500">{r.reason}</div>
         </div>
       ),

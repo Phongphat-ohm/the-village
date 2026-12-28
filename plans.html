@@ -389,8 +389,8 @@
         id: "PF7",
         name: "Phase F7: Loan Repayment, Aging/NPL & Maker-Checker Reversals",
         tasks: [
-          { id: "PF7-01", title: "Repayment Waterfall, Advance Installment, Early Settlement & LIFO Reversal", layer: "Tauri IPC", desc: "รับชำระ 3 ช่องทาง, ตัดยอด ค่าปรับ->ดอกเบี้ย->เงินต้น, พักยอดเกินเป็น Advance Installment, ปิดบัญชีก่อนกำหนด, จัดชั้น Aging/NPL และกลับรายการ LIFO ผ่าน Maker-Checker", files: ["src-tauri/src/commands/fund/fund_repayment_cmd.rs", "src-tauri/src/commands/fund/fund_approval_cmd.rs"], status: "pending" },
-          { id: "PF7-02", title: "FundApprovalsPage, LoanRepaymentModal & ReversalRequestModal", layer: "UI/UX", desc: "คิวอนุมัติ Maker-Checker กลาง (ถอนเงินเกินเพดาน, ลดทุน, ดอกเบี้ย, สินเชื่อ, กลับรายการ) และหน้าต่างรับชำระ/ปิดบัญชีก่อนกำหนด", files: ["src/pages/fund/FundApprovalsPage.tsx", "src/components/fund/LoanRepaymentModal.tsx", "src/components/fund/ReversalRequestModal.tsx"], status: "pending" }
+          { id: "PF7-01", title: "Repayment Waterfall, Advance Installment, Early Settlement & LIFO Reversal", layer: "Tauri IPC", desc: "รับชำระ 3 ช่องทาง, ตัดยอด ค่าปรับ->ดอกเบี้ย->เงินต้น, พักยอดเกินเป็น Advance Installment, ปิดบัญชีก่อนกำหนด, จัดชั้น Aging/NPL และกลับรายการ LIFO ผ่าน Maker-Checker", files: ["src-tauri/src/commands/fund/fund_repayment_cmd.rs", "src-tauri/src/commands/fund/fund_admin_cmd.rs"], status: "done" },
+          { id: "PF7-02", title: "FundLoansPage Repayment History, Early Quote & Approval Labels", layer: "UI/UX", desc: "หน้าต่างรับชำระ/คำนวณปิดบัญชีก่อนกำหนด, ปุ่มอัปเดต Aging/NPL, ประวัติรับชำระและส่งคำขอกลับรายการ LIFO", files: ["src/components/fund/LoanRepaymentModal.tsx", "src/pages/fund/FundLoansPage.tsx", "src/pages/fund/FundManagementPage.tsx"], status: "done" }
         ]
       },
       {

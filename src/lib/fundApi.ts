@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { isTauriRuntime } from "./transport/runtime";
 import type {
+  AgingRefreshSummaryDto,
+  EarlySettlementQuote,
   FundApprovalRequestDto,
   FundCashAccountDto,
   FundCashAccountInput,
@@ -20,6 +22,7 @@ import type {
   FundResidentCandidateDto,
   InterestPreviewDto,
   InterestRunDto,
+  LoanRepaymentDto,
   WithdrawOutcomeDto,
 } from "../types/fund";
 
@@ -329,5 +332,40 @@ export const fundApi = {
   async getLoanSchedules(contractId: number): Promise<FundLoanScheduleDto[]> {
     if (!isTauriRuntime()) return [];
     return invoke<FundLoanScheduleDto[]>("get_fund_loan_schedules", { contractId });
+  },
+  async recordLoanRepayment(input: {
+    contract_id: number;
+    payment_date: string;
+    channel: "cash" | "bank" | "deposit_account";
+    cash_account_id?: number | null;
+    source_deposit_account_id?: number | null;
+    amount_satang: number;
+    note?: string;
+    idempotency_key: string;
+  }): Promise<string> {
+    ensureDesktop();
+    return invoke<string>("record_fund_loan_repayment", { input });
+  },
+  async quoteEarlySettlement(
+    contractId: number,
+    settlementDate: string
+  ): Promise<EarlySettlementQuote> {
+    ensureDesktop();
+    return invoke<EarlySettlementQuote>("quote_fund_early_settlement", {
+      contractId,
+      settlementDate,
+    });
+  },
+  async refreshLoanAging(fundId: number, asOfDate: string): Promise<AgingRefreshSummaryDto> {
+    ensureDesktop();
+    return invoke<AgingRefreshSummaryDto>("refresh_fund_loan_aging", { fundId, asOfDate });
+  },
+  async listLoanRepayments(contractId: number): Promise<LoanRepaymentDto[]> {
+    if (!isTauriRuntime()) return [];
+    return invoke<LoanRepaymentDto[]>("list_fund_loan_repayments", { contractId });
+  },
+  async requestRepaymentReversal(repaymentId: number, reason: string): Promise<string> {
+    ensureDesktop();
+    return invoke<string>("request_fund_loan_repayment_reversal", { repaymentId, reason });
   },
 };

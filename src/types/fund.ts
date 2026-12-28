@@ -324,3 +324,38 @@ export interface FundLoanScheduleDto {
   remaining_principal_after_satang: number;
   status: "upcoming" | "partial" | "paid" | "waived";
 }
+
+export interface LoanRepaymentDto {
+  id: number;
+  contract_id: number;
+  receipt_no: string;
+  payment_date: string;
+  payment_type: "regular" | "early_settlement" | "reversal";
+  channel: string;
+  total_paid_satang: number;
+  alloc_penalty_satang: number;
+  alloc_interest_satang: number;
+  alloc_principal_satang: number;
+  alloc_advance_satang: number;
+  is_reversed: boolean;
+  created_by: string;
+  approved_by: string | null;
+  note: string;
+  created_at: string;
+}
+
+export interface EarlySettlementQuote {
+  principal_satang: number;
+  accrued_interest_satang: number;
+  flat_interest_rebate_satang: number;
+  penalty_satang: number;
+  advance_credit_applied_satang: number;
+  net_payoff_satang: number;
+}
+
+export interface AgingRefreshSummaryDto {
+  checked_count: number;
+  active_count: number;
+  overdue_count: number;
+  defaulted_count: number;
+}
