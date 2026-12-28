@@ -350,8 +350,8 @@
         id: "PF2",
         name: "Phase F2: DB Migrations, RBAC & Multi-Fund Capital Management",
         tasks: [
-          { id: "PF2-01", title: "20 Community Fund SQLite Tables & fund.* RBAC Permissions", layer: "Tauri IPC", desc: "เพิ่ม additive migration 20 ตาราง fund_* (พร้อม sync metadata และ idempotency_key) + สิทธิ์ fund.* 18 รายการ + แม่แบบบทบาทกองทุน 6 บทบาท", files: ["src-tauri/src/db/migrations.rs", "crates/village-core/src/auth.rs"], status: "pending" },
-          { id: "PF2-02", title: "Multi-Fund CRUD, Cash/Bank Accounts, Capital Tx (Maker-Checker) & UI", layer: "UI/UX", desc: "คำสั่ง fund_admin_cmd.rs + หน้า FundManagementPage, FundFormModal, CapitalTxModal พร้อมตรวจเงินสำรองสภาพคล่องขั้นต่ำและลงบัญชีคู่อัตโนมัติ", files: ["src-tauri/src/commands/fund/fund_admin_cmd.rs", "src/pages/fund/FundManagementPage.tsx", "src/components/fund/FundFormModal.tsx", "src/components/fund/CapitalTxModal.tsx"], status: "pending" }
+          { id: "PF2-01", title: "20 Community Fund SQLite Tables & fund.* RBAC Permissions", layer: "Tauri IPC", desc: "เพิ่ม additive migration 20 ตาราง fund_* (พร้อม sync metadata และ idempotency_key) + สิทธิ์ fund.* 19 รายการ + แม่แบบบทบาทกองทุน 6 บทบาท", files: ["src-tauri/src/db/fund_migrations.rs", "src-tauri/src/db/migrations.rs", "crates/village-core/src/auth.rs"], status: "done" },
+          { id: "PF2-02", title: "Multi-Fund CRUD, Cash/Bank Accounts, Capital Tx (Maker-Checker) & UI", layer: "UI/UX", desc: "คำสั่ง fund_admin_cmd.rs + ledger_repo.rs + หน้า FundManagementPage, FundFormModal, CashAccountModal, CapitalTxModal พร้อมตรวจเงินสำรองสภาพคล่องขั้นต่ำและลงบัญชีคู่อัตโนมัติ", files: ["src-tauri/src/commands/fund/fund_admin_cmd.rs", "src-tauri/src/commands/fund/ledger_repo.rs", "src/pages/fund/FundManagementPage.tsx", "src/components/fund/FundFormModal.tsx", "src/components/fund/CashAccountModal.tsx", "src/components/fund/CapitalTxModal.tsx"], status: "done" }
         ]
       },
       {

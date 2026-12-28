@@ -164,6 +164,20 @@ pub fn run() {
             commands::shop_dividend_cmd::approve_shop_dividend_period,
             commands::shop_dividend_cmd::pay_shop_dividend_payout,
             commands::shop_report_cmd::get_shop_report_summary,
+            commands::fund::fund_admin_cmd::list_funds,
+            commands::fund::fund_admin_cmd::create_fund,
+            commands::fund::fund_admin_cmd::update_fund,
+            commands::fund::fund_admin_cmd::list_fund_periods,
+            commands::fund::fund_admin_cmd::create_fund_period,
+            commands::fund::fund_admin_cmd::close_fund_period,
+            commands::fund::fund_admin_cmd::list_fund_cash_accounts,
+            commands::fund::fund_admin_cmd::create_fund_cash_account,
+            commands::fund::fund_admin_cmd::record_fund_capital_injection,
+            commands::fund::fund_admin_cmd::transfer_fund_cash,
+            commands::fund::fund_admin_cmd::request_fund_capital_withdrawal,
+            commands::fund::fund_admin_cmd::list_fund_approval_requests,
+            commands::fund::fund_admin_cmd::decide_fund_approval_request,
+            commands::fund::fund_admin_cmd::list_fund_journal_entries,
         ])
         .run(tauri::generate_context!())
         .expect("error while running The Village desktop application");

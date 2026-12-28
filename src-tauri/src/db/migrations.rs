@@ -776,6 +776,7 @@ pub fn run_migrations(conn: &Connection) -> AppResult<()> {
     ensure_shop_measure_columns(conn)?;
     ensure_shop_coupon_studio_columns(conn)?;
     ensure_default_rows(conn)?;
+    super::fund_migrations::run_fund_migrations(conn)?;
     Ok(())
 }
 

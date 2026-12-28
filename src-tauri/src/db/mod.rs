@@ -1,3 +1,4 @@
+pub mod fund_migrations;
 pub mod migrations;
 pub mod outbox;
 pub mod shop_outbox;
@@ -254,7 +255,7 @@ mod tests {
         let role_count: i64 = conn
             .query_row("SELECT COUNT(*) FROM roles", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(role_count, 5);
+        assert_eq!(role_count, 11);
 
         // Zero seeded users
         let user_count: i64 = conn

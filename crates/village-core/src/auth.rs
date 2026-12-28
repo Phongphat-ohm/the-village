@@ -435,6 +435,178 @@ pub const PERMISSIONS: &[PermissionDef] = &[
         default_village_head: false,
         default_registrar: false,
     },
+    // --- Community Fund Management (Phase F2) ---
+    PermissionDef {
+        key: "fund.view",
+        group: "fund",
+        group_label: "กองทุนชุมชน (ออมทรัพย์/สินเชื่อ)",
+        label: "ดูภาพรวมกองทุนชุมชน",
+        description: "เข้าดูข้อมูลกองทุน รอบปีบัญชี และยอดสภาพคล่อง",
+        default_village_head: true,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "fund.manage",
+        group: "fund",
+        group_label: "กองทุนชุมชน (ออมทรัพย์/สินเชื่อ)",
+        label: "จัดการกองทุน รอบบัญชี และบัญชีเงินสด/ธนาคาร",
+        description: "สร้าง/แก้ไขกองทุน เปิด/ปิดรอบบัญชี จัดการบัญชีเงินสด/ธนาคาร และเพิ่มทุน/โอนย้ายเงิน",
+        default_village_head: false,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "fund.members.view",
+        group: "fund",
+        group_label: "กองทุนชุมชน (ออมทรัพย์/สินเชื่อ)",
+        label: "ดูทะเบียนสมาชิกกองทุน",
+        description: "ค้นหาและดูรายชื่อสมาชิกกองทุน (ปิดบังเลขบัตรประชาชนตาม PDPA)",
+        default_village_head: true,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "fund.members.manage",
+        group: "fund",
+        group_label: "กองทุนชุมชน (ออมทรัพย์/สินเชื่อ)",
+        label: "รับสมัคร/แก้ไข/ลาออกสมาชิกกองทุน",
+        description: "สมัครสมาชิกจากทะเบียนลูกบ้าน แนบเอกสาร และปรับสถานะสมาชิก",
+        default_village_head: false,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "fund.deposits.view",
+        group: "fund",
+        group_label: "กองทุนชุมชน (ออมทรัพย์/สินเชื่อ)",
+        label: "ดูบัญชีเงินฝากและรายการเดินบัญชี",
+        description: "ดูประเภทบัญชี ยอดคงเหลือ และประวัติฝาก-ถอน",
+        default_village_head: true,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "fund.deposits.transact",
+        group: "fund",
+        group_label: "กองทุนชุมชน (ออมทรัพย์/สินเชื่อ)",
+        label: "เปิดบัญชีและทำรายการฝาก-ถอน",
+        description: "เปิดบัญชีเงินฝาก บันทึกฝาก-ถอน และส่งคำขอปิดบัญชี",
+        default_village_head: false,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "fund.deposits.products.manage",
+        group: "fund",
+        group_label: "กองทุนชุมชน (ออมทรัพย์/สินเชื่อ)",
+        label: "จัดการประเภทบัญชีและอัตราดอกเบี้ยเงินฝาก",
+        description: "ตั้งค่าประเภทเงินฝาก เงื่อนไขถอน และประวัติอัตราดอกเบี้ยตามวันที่มีผล",
+        default_village_head: false,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "fund.deposits.interest.run",
+        group: "fund",
+        group_label: "กองทุนชุมชน (ออมทรัพย์/สินเชื่อ)",
+        label: "คำนวณและส่งอนุมัติจ่ายดอกเบี้ยเงินฝาก",
+        description: "พรีวิวและรันคำนวณดอกเบี้ยเงินฝากประจำงวด",
+        default_village_head: false,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "fund.loans.view",
+        group: "fund",
+        group_label: "กองทุนชุมชน (ออมทรัพย์/สินเชื่อ)",
+        label: "ดูสินเชื่อ คำขอกู้ และสัญญาเงินกู้",
+        description: "ดูรายการคำขอกู้ สัญญา ตารางผ่อน และสถานะค้างชำระ",
+        default_village_head: true,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "fund.loans.products.manage",
+        group: "fund",
+        group_label: "กองทุนชุมชน (ออมทรัพย์/สินเชื่อ)",
+        label: "จัดการผลิตภัณฑ์สินเชื่อและนโยบาย",
+        description: "สร้างและแก้ไขเงื่อนไขสินเชื่อ อัตราดอกเบี้ย ค่าปรับ และเกณฑ์ผู้ค้ำ",
+        default_village_head: false,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "fund.loans.apply",
+        group: "fund",
+        group_label: "กองทุนชุมชน (ออมทรัพย์/สินเชื่อ)",
+        label: "ยื่นคำขอกู้และจัดทำสัญญา",
+        description: "บันทึกคำขอกู้ ตรวจคุณสมบัติ พิมพ์สัญญา PDF และยืนยันการลงนาม",
+        default_village_head: false,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "fund.loans.approve",
+        group: "fund",
+        group_label: "กองทุนชุมชน (ออมทรัพย์/สินเชื่อ)",
+        label: "อนุมัติ/ปฏิเสธคำขอกู้ (Checker)",
+        description: "พิจารณาอนุมัติเต็มจำนวน อนุมัติบางส่วน หรือปฏิเสธคำขอกู้",
+        default_village_head: false,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "fund.loans.disburse",
+        group: "fund",
+        group_label: "กองทุนชุมชน (ออมทรัพย์/สินเชื่อ)",
+        label: "เบิกจ่ายเงินกู้ตามสัญญา",
+        description: "จ่ายเงินกู้ที่ลงนามแล้วผ่านเงินสด โอนธนาคาร หรือเข้าบัญชีเงินฝาก",
+        default_village_head: false,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "fund.loans.repay",
+        group: "fund",
+        group_label: "กองทุนชุมชน (ออมทรัพย์/สินเชื่อ)",
+        label: "รับชำระค่างวดและปิดบัญชีก่อนกำหนด",
+        description: "บันทึกรับชำระหนี้ตามลำดับตัดยอดและปิดสัญญาก่อนกำหนด",
+        default_village_head: false,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "fund.approvals.act",
+        group: "fund",
+        group_label: "กองทุนชุมชน (ออมทรัพย์/สินเชื่อ)",
+        label: "อนุมัติคิวคำขอ Maker-Checker",
+        description: "อนุมัติหรือปฏิเสธคำขอลดทุน ถอนเกินเพดาน ปิดบัญชี ดอกเบี้ย และกลับรายการ",
+        default_village_head: false,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "fund.transactions.reverse",
+        group: "fund",
+        group_label: "กองทุนชุมชน (ออมทรัพย์/สินเชื่อ)",
+        label: "ขอกลับรายการธุรกรรม (Reversal)",
+        description: "สร้างคำขอกลับรายการธุรกรรมที่บันทึกผิดพลาดเพื่อเข้าคิวอนุมัติ",
+        default_village_head: false,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "fund.accounting.reconcile",
+        group: "fund",
+        group_label: "กองทุนชุมชน (ออมทรัพย์/สินเชื่อ)",
+        label: "สมุดบัญชีคู่ ค่าใช้จ่าย และกระทบยอด",
+        description: "บันทึกค่าใช้จ่ายดำเนินงาน ตรวจนับเงินสด/ธนาคาร และกระทบยอด",
+        default_village_head: false,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "fund.reports.view",
+        group: "fund",
+        group_label: "กองทุนชุมชน (ออมทรัพย์/สินเชื่อ)",
+        label: "ดูรายงานทางการเงินกองทุน",
+        description: "ดูรายงานสมาชิก เงินฝาก สินเชื่อ Aging/NPL และงบรายรับ-รายจ่าย",
+        default_village_head: true,
+        default_registrar: false,
+    },
+    PermissionDef {
+        key: "fund.reports.export",
+        group: "fund",
+        group_label: "กองทุนชุมชน (ออมทรัพย์/สินเชื่อ)",
+        label: "ส่งออกรายงานและเอกสาร PDF/Excel กองทุน",
+        description: "พิมพ์ใบเสร็จ สัญญากู้ Statement และส่งออกรายงาน PDF/.xlsx",
+        default_village_head: true,
+        default_registrar: false,
+    },
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -520,6 +692,100 @@ pub fn default_shop_staff_permissions() -> Vec<&'static str> {
         "shop.products.view",
         "shop.sales.view",
         "shop.credit.collect",
+    ]
+}
+
+pub fn default_fund_admin_permissions() -> Vec<&'static str> {
+    PERMISSIONS
+        .iter()
+        .filter(|p| p.key == "dashboard.view" || p.key == "residents.view" || p.key.starts_with("fund."))
+        .map(|p| p.key)
+        .collect()
+}
+
+pub fn default_fund_manager_permissions() -> Vec<&'static str> {
+    vec![
+        "dashboard.view",
+        "residents.view",
+        "fund.view",
+        "fund.manage",
+        "fund.members.view",
+        "fund.members.manage",
+        "fund.deposits.view",
+        "fund.deposits.products.manage",
+        "fund.deposits.interest.run",
+        "fund.loans.view",
+        "fund.loans.products.manage",
+        "fund.loans.approve",
+        "fund.approvals.act",
+        "fund.transactions.reverse",
+        "fund.accounting.reconcile",
+        "fund.reports.view",
+        "fund.reports.export",
+    ]
+}
+
+pub fn default_fund_treasurer_permissions() -> Vec<&'static str> {
+    vec![
+        "dashboard.view",
+        "residents.view",
+        "fund.view",
+        "fund.members.view",
+        "fund.deposits.view",
+        "fund.deposits.transact",
+        "fund.deposits.interest.run",
+        "fund.loans.view",
+        "fund.loans.disburse",
+        "fund.loans.repay",
+        "fund.transactions.reverse",
+        "fund.accounting.reconcile",
+        "fund.reports.view",
+        "fund.reports.export",
+    ]
+}
+
+pub fn default_fund_officer_permissions() -> Vec<&'static str> {
+    vec![
+        "dashboard.view",
+        "residents.view",
+        "fund.view",
+        "fund.members.view",
+        "fund.members.manage",
+        "fund.deposits.view",
+        "fund.deposits.transact",
+        "fund.loans.view",
+        "fund.loans.apply",
+        "fund.loans.repay",
+        "fund.reports.view",
+        "fund.reports.export",
+    ]
+}
+
+pub fn default_fund_committee_permissions() -> Vec<&'static str> {
+    vec![
+        "dashboard.view",
+        "residents.view",
+        "fund.view",
+        "fund.members.view",
+        "fund.deposits.view",
+        "fund.loans.view",
+        "fund.loans.approve",
+        "fund.approvals.act",
+        "fund.reports.view",
+        "fund.reports.export",
+    ]
+}
+
+pub fn default_fund_auditor_permissions() -> Vec<&'static str> {
+    vec![
+        "dashboard.view",
+        "residents.view",
+        "fund.view",
+        "fund.members.view",
+        "fund.deposits.view",
+        "fund.loans.view",
+        "fund.reports.view",
+        "fund.reports.export",
     ]
 }
 

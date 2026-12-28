@@ -43,6 +43,7 @@ const ShopStudioPage = lazy(() => import("./pages/ShopStudioPage"));
 const ShopSalesPage = lazy(() => import("./pages/ShopSalesPage"));
 const ShopDividendsPage = lazy(() => import("./pages/ShopDividendsPage"));
 const ShopReportsPage = lazy(() => import("./pages/ShopReportsPage"));
+const FundManagementPage = lazy(() => import("./pages/fund/FundManagementPage"));
 
 const SHORTCUT_TABS: Record<string, AppTab> = {
   "1": "dashboard",
@@ -74,6 +75,7 @@ const TAB_LABELS: Record<AppTab, string> = {
   shop_sales: "ประวัติขาย / คืนสินค้า / เงินเชื่อ",
   shop_dividends: "ปันผลและเฉลี่ยคืนร้านค้า",
   shop_reports: "รายงานและกราฟร้านค้า",
+  fund_manage: "บริหารกองทุนชุมชนและทุนกองทุน",
   reports: "รายงานและส่งออก",
   zones: "ข้อมูลคุ้ม / โซน",
   access: "ผู้ใช้และสิทธิ์ (RBAC)",
@@ -317,6 +319,10 @@ export default function App() {
           ) : activeTab === "shop_reports" ? (
             <Suspense fallback={<PageLoader label="กำลังโหลดรายงานและกราฟร้านค้า..." />}>
               <ShopReportsPage />
+            </Suspense>
+          ) : activeTab === "fund_manage" ? (
+            <Suspense fallback={<PageLoader label="กำลังโหลดระบบบริหารกองทุนชุมชน..." />}>
+              <FundManagementPage user={user} />
             </Suspense>
           ) : activeTab === "reports" ? (
             <Suspense fallback={<PageLoader label="กำลังโหลดรายงานสถิติ..." />}>

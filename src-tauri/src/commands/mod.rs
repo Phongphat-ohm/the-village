@@ -1,5 +1,6 @@
 pub mod auth_cmd;
 pub mod certificate_cmd;
+pub mod fund;
 pub mod household_cmd;
 pub mod report_cmd;
 pub mod resident_cmd;

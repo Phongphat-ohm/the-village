@@ -650,6 +650,7 @@ export type AppTab =
   | "shop_sales"
   | "shop_dividends"
   | "shop_reports"
+  | "fund_manage"
   | "reports"
   | "zones"
   | "access"
