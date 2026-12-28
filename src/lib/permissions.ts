@@ -19,6 +19,7 @@ export const TAB_PERMISSION_MAP: Record<AppTab, string[]> = {
   shop_dividends: ["shop.dividends.manage"],
   shop_reports: ["shop.reports.view"],
   fund_manage: ["fund.view", "fund.manage"],
+  fund_members: ["fund.members.view", "fund.members.manage"],
   reports: ["reports.view", "water.reports.export"],
   zones: ["zones.view"],
   access: ["settings.users", "settings.roles"],

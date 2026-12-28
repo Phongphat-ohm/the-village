@@ -358,8 +358,8 @@
         id: "PF3",
         name: "Phase F3: Fund Member Management (Linked to Residents)",
         tasks: [
-          { id: "PF3-01", title: "Fund Members Backend, Entry Fee Ledger & Clear-Before-Exit Guard", layer: "Tauri IPC", desc: "บังคับผูก resident_id NOT NULL (UNIQUE(fund_id, resident_id)), บันทึกค่าธรรมเนียมแรกเข้า, บล็อกลาออกเมื่อมีเงินฝาก/หนี้/ภาระค้ำประกัน, แนบเอกสารใน vault/", files: ["src-tauri/src/commands/fund/fund_member_cmd.rs"], status: "pending" },
-          { id: "PF3-02", title: "FundMembersPage & Member Enrollment / Status Modals", layer: "UI/UX", desc: "หน้าจัดการสมาชิกกองทุน (Autocomplete เลือกจาก residents, PDPA masked ID + On-Demand Reveal, แนบเอกสาร, เปลี่ยนสถานะ)", files: ["src/pages/fund/FundMembersPage.tsx", "src/components/fund/FundMemberModal.tsx"], status: "pending" }
+          { id: "PF3-01", title: "Fund Members Backend, Entry Fee Ledger & Clear-Before-Exit Guard", layer: "Tauri IPC", desc: "บังคับผูก resident_id NOT NULL (UNIQUE(fund_id, resident_id)), บันทึกค่าธรรมเนียมแรกเข้า, บล็อกลาออกเมื่อมีเงินฝาก/หนี้/ภาระค้ำประกัน, Integration tests", files: ["src-tauri/src/commands/fund/fund_member_cmd.rs"], status: "done" },
+          { id: "PF3-02", title: "FundMembersPage & Member Enrollment / Status Modals", layer: "UI/UX", desc: "หน้าจัดการสมาชิกกองทุน (Autocomplete เลือกจาก residents, PDPA masked ID + On-Demand Reveal, เปลี่ยนสถานะ)", files: ["src/pages/fund/FundMembersPage.tsx", "src/components/fund/FundMemberModal.tsx"], status: "done" }
         ]
       },
       {

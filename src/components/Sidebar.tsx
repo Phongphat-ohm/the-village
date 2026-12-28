@@ -85,6 +85,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: "กองทุนชุมชน (ออมทรัพย์/กู้)",
     items: [
       { tab: "fund_manage", label: "บริหารกองทุนและทุน", shortcut: "FND", Icon: WalletCards },
+      { tab: "fund_members", label: "สมาชิกกองทุน", shortcut: "FMB", Icon: Users },
     ],
   },
   {

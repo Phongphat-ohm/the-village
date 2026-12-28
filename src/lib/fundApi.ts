@@ -7,8 +7,10 @@ import type {
   FundEntityDto,
   FundEntityInput,
   FundJournalEntryDto,
+  FundMemberDto,
   FundPeriodDto,
   FundPeriodInput,
+  FundResidentCandidateDto,
 } from "../types/fund";
 
 function ensureDesktop() {
@@ -122,5 +124,37 @@ export const fundApi = {
   async listJournalEntries(fundId: number): Promise<FundJournalEntryDto[]> {
     if (!isTauriRuntime()) return [];
     return invoke<FundJournalEntryDto[]>("list_fund_journal_entries", { fundId });
+  },
+  async listResidentCandidates(fundId: number): Promise<FundResidentCandidateDto[]> {
+    if (!isTauriRuntime()) return [];
+    return invoke<FundResidentCandidateDto[]>("list_fund_resident_candidates", { fundId });
+  },
+  async listMembers(fundId: number): Promise<FundMemberDto[]> {
+    if (!isTauriRuntime()) return [];
+    return invoke<FundMemberDto[]>("list_fund_members", { fundId });
+  },
+  async enrollMember(input: {
+    fund_id: number;
+    resident_id: number;
+    joined_date: string;
+    cash_account_id?: number | null;
+    note?: string;
+    idempotency_key?: string;
+  }): Promise<string> {
+    ensureDesktop();
+    return invoke<string>("enroll_fund_member", { input });
+  },
+  async updateMemberNote(memberId: number, note: string): Promise<void> {
+    ensureDesktop();
+    return invoke<void>("update_fund_member_note", { memberId, note });
+  },
+  async changeMemberStatus(input: {
+    member_id: number;
+    status: "active" | "suspended" | "resigned" | "deceased";
+    exit_date?: string;
+    reason?: string;
+  }): Promise<void> {
+    ensureDesktop();
+    return invoke<void>("change_fund_member_status", { input });
   },
 };

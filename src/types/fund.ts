@@ -108,3 +108,35 @@ export interface FundJournalEntryDto {
   created_by: string;
   created_at: string;
 }
+
+export interface FundResidentCandidateDto {
+  resident_id: number;
+  resident_code: string;
+  full_name: string;
+  house_no: string;
+  national_id_masked: string;
+  phone: string;
+}
+
+export interface FundMemberDto {
+  id: number;
+  uuid: string;
+  fund_id: number;
+  resident_id: number;
+  resident_code: string;
+  member_no: string;
+  full_name: string;
+  house_no: string;
+  national_id_masked: string;
+  phone: string;
+  joined_date: string;
+  status: "active" | "suspended" | "resigned" | "deceased";
+  exit_date: string | null;
+  exit_reason: string;
+  note: string;
+  deposit_account_count: number;
+  total_deposit_satang: number;
+  active_loan_count: number;
+  active_guarantee_count: number;
+  created_at: string;
+}

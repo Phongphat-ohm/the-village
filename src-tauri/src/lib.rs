@@ -178,6 +178,11 @@ pub fn run() {
             commands::fund::fund_admin_cmd::list_fund_approval_requests,
             commands::fund::fund_admin_cmd::decide_fund_approval_request,
             commands::fund::fund_admin_cmd::list_fund_journal_entries,
+            commands::fund::fund_member_cmd::list_fund_resident_candidates,
+            commands::fund::fund_member_cmd::list_fund_members,
+            commands::fund::fund_member_cmd::enroll_fund_member,
+            commands::fund::fund_member_cmd::update_fund_member_note,
+            commands::fund::fund_member_cmd::change_fund_member_status,
         ])
         .run(tauri::generate_context!())
         .expect("error while running The Village desktop application");
