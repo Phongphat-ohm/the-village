@@ -353,3 +353,37 @@ export interface ShopReportSummary {
   by_payment_method: PaymentMethodPoint[];
   top_products: TopProductPoint[];
 }
+
+export interface BulkImportProductRowInput {
+  barcode?: string | null;
+  name: string;
+  description?: string;
+  category_name?: string;
+  sale_mode?: "unit" | "weight_kg";
+  measure_group?: "unit" | "weight" | "volume" | "length";
+  base_unit?: "unit" | "kg" | "kheed" | "g" | "l" | "ml" | "m" | "cm";
+  unit_name?: string;
+  cost_price?: number;
+  sale_price: number;
+  initial_stock?: number;
+  min_stock?: number;
+  stale_days_override?: number | null;
+}
+
+export interface BulkImportProductsInput {
+  rows: BulkImportProductRowInput[];
+  duplicate_mode: "skip" | "update";
+  default_category_id: number;
+  auto_create_categories: boolean;
+  add_stock_on_update: boolean;
+}
+
+export interface BulkImportProductsResult {
+  inserted_count: number;
+  updated_count: number;
+  skipped_duplicate_count: number;
+  skipped_invalid_count: number;
+  created_categories_count: number;
+  created_category_names: string[];
+  errors: string[];
+}

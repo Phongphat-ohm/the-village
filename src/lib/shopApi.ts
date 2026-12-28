@@ -4,6 +4,8 @@ import { apiFetch } from "./transport/httpTransport";
 import { isTauriRuntime } from "./transport/runtime";
 import { lookupUuid, registerOptionalUuid, registerUuid } from "./transport/uuidRegistry";
 import type {
+  BulkImportProductsInput,
+  BulkImportProductsResult,
   CouponValidationResult,
   GenerateCouponBatchResult,
   ShopCardTemplateDto,
@@ -272,6 +274,18 @@ export const shopApi = {
     (isTauriRuntime()
       ? invoke<ShopProductDto>("save_shop_product", { input })
       : apiFetch<ShopProductDto>("/api/v1/shop/products", {
+          method: "POST",
+          body: JSON.stringify(input),
+        })
+    ).then((d) => {
+      invalidateShopCache(["products", "categories", "movements"]);
+      return d;
+    }),
+
+  bulkImportProducts: (input: BulkImportProductsInput) =>
+    (isTauriRuntime()
+      ? invoke<BulkImportProductsResult>("bulk_import_shop_products", { input })
+      : apiFetch<BulkImportProductsResult>("/api/v1/shop/products/import", {
           method: "POST",
           body: JSON.stringify(input),
         })

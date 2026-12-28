@@ -132,6 +132,7 @@ pub fn run() {
             commands::shop_product_cmd::list_shop_products,
             commands::shop_product_cmd::lookup_shop_product_by_barcode,
             commands::shop_product_cmd::save_shop_product,
+            commands::shop_product_cmd::bulk_import_shop_products,
             commands::shop_product_cmd::toggle_shop_product_active,
             commands::shop_product_cmd::record_shop_stock_movement,
             commands::shop_product_cmd::list_shop_stock_movements,

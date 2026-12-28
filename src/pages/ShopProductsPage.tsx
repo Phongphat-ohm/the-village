@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ArrowDownUp, Droplets, Edit3, Package, Plus, Printer, Ruler, Scale, Tag, Tags } from "lucide-react";
+import { AlertTriangle, ArrowDownUp, Droplets, Edit3, Package, Plus, Printer, Ruler, Scale, Tag, Tags, Upload } from "lucide-react";
 import type {
   ShopCategoryDto,
   ShopProductDto,
@@ -24,6 +24,12 @@ import { ShopModalFooter } from "../components/shop/ShopModalFooter";
 const QuickPrintPriceTagModal = lazy(() =>
   import("../components/shop/pricetags/QuickPrintPriceTagModal").then((m) => ({
     default: m.QuickPrintPriceTagModal,
+  }))
+);
+
+const ProductImportModal = lazy(() =>
+  import("../components/shop/products/ProductImportModal").then((m) => ({
+    default: m.ProductImportModal,
   }))
 );
 
@@ -52,6 +58,7 @@ export default function ShopProductsPage() {
   );
   const [priceTagOpen, setPriceTagOpen] = useState(false);
   const [priceTagInitialProduct, setPriceTagInitialProduct] = useState<ShopProductDto | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
 
   const [catModal, setCatModal] = useState(false);
   const [catForm, setCatForm] = useState<{ id: number | null; code: string; name: string; description: string }>({ id: null, code: "", name: "", description: "" });
@@ -234,6 +241,16 @@ export default function ShopProductsPage() {
           </button>
           <button type="button" onClick={() => { setCatForm({ id: null, code: "", name: "", description: "" }); setCatModal(true); }} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
             <Tags className="h-4 w-4" /> เพิ่มหมวดหมู่
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (categories.length === 0) return swal.alertError("ยังไม่มีหมวดหมู่", "กรุณาสร้างหมวดหมู่สินค้าอย่างน้อย 1 หมวดก่อน");
+              setImportOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            <Upload className="h-4 w-4" /> นำเข้าสินค้า (Excel/CSV)
           </button>
           <button
             type="button"
@@ -567,6 +584,18 @@ export default function ShopProductsPage() {
             initialProduct={priceTagInitialProduct}
             shopName={shopName}
             onClose={() => setPriceTagOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {importOpen && (
+        <Suspense fallback={null}>
+          <ProductImportModal
+            open={importOpen}
+            products={products}
+            categories={categories}
+            onClose={() => setImportOpen(false)}
+            onImported={load}
           />
         </Suspense>
       )}

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Barcode,
+  ChevronLeft,
+  ChevronRight,
   CreditCard,
   Droplets,
   Keyboard,
@@ -84,10 +86,13 @@ export default function ShopPosPage() {
   const [scanInput, setScanInput] = useState("");
   const [selectedCat, setSelectedCat] = useState<number | "all">("all");
   const [searchText, setSearchText] = useState("");
+  const [productPage, setProductPage] = useState(1);
+  const PRODUCT_PAGE_SIZE = 12;
 
   const scanRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const billDiscRef = useRef<HTMLInputElement>(null);
+  const cartScrollRef = useRef<HTMLDivElement>(null);
 
   const [cart, setCart] = useState<CartLine[]>([]);
   const [selectedCartIdx, setSelectedCartIdx] = useState<number>(0);
@@ -157,14 +162,17 @@ export default function ShopPosPage() {
     setCart((prev) => {
       const idx = prev.findIndex((x) => x.product.id === product.id);
       if (idx >= 0) {
-        const next = [...prev];
-        next[idx] = { ...next[idx], qty: Math.round((next[idx].qty + qty) * 1000) / 1000 };
-        setSelectedCartIdx(idx);
-        return next;
+        const updatedLine: CartLine = {
+          ...prev[idx],
+          qty: Math.round((prev[idx].qty + qty) * 1000) / 1000,
+        };
+        const rest = prev.filter((_, i) => i !== idx);
+        return [updatedLine, ...rest];
       }
-      setSelectedCartIdx(prev.length);
-      return [...prev, { product, qty, discount_type: "none", discount_value: 0 }];
+      return [{ product, qty, discount_type: "none", discount_value: 0 }, ...prev];
     });
+    setSelectedCartIdx(0);
+    cartScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
   const calcLineDiscount = (line: CartLine) => {
@@ -468,6 +476,17 @@ export default function ShopPosPage() {
     });
   }, [products, selectedCat, searchText]);
 
+  const totalProductPages = Math.max(1, Math.ceil(filteredProducts.length / PRODUCT_PAGE_SIZE));
+  const safeProductPage = Math.min(productPage, totalProductPages);
+  const paginatedProducts = useMemo(() => {
+    const start = (safeProductPage - 1) * PRODUCT_PAGE_SIZE;
+    return filteredProducts.slice(start, start + PRODUCT_PAGE_SIZE);
+  }, [filteredProducts, safeProductPage]);
+
+  useEffect(() => {
+    setProductPage(1);
+  }, [selectedCat, searchText]);
+
   const handleCheckout = async () => {
     if (cart.length === 0) return;
     setSaving(true);
@@ -682,7 +701,7 @@ export default function ShopPosPage() {
           </div>
 
           {/* Scrollable Cashier Table */}
-          <div className="flex-1 overflow-y-auto">
+          <div ref={cartScrollRef} className="flex-1 overflow-y-auto">
             {cart.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center p-8 text-center text-slate-400">
                 <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 mb-3">
@@ -720,11 +739,16 @@ export default function ShopPosPage() {
                         }`}
                       >
                         <td className="py-2.5 pl-3 text-center font-mono-num text-xs font-bold text-slate-400">
-                          {idx + 1}
+                          {cart.length - idx}
                         </td>
                         <td className="py-2.5 px-2">
-                          <div className="font-bold text-slate-900 leading-snug">
-                            {line.product.name}
+                          <div className="flex items-center gap-1.5 font-bold text-slate-900 leading-snug">
+                            <span>{line.product.name}</span>
+                            {idx === 0 && (
+                              <span className="shrink-0 rounded bg-blue-700 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                                ล่าสุด
+                              </span>
+                            )}
                           </div>
                           <div className="flex items-center gap-1.5 font-mono-num text-[11px] text-slate-400">
                             <span>{line.product.sku}</span>
@@ -983,7 +1007,7 @@ export default function ShopPosPage() {
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-2 overflow-y-auto pr-0.5 flex-1 content-start">
-              {filteredProducts.map((p) => {
+              {paginatedProducts.map((p) => {
                 const isMeasured = p.measure_group !== "unit" || p.sale_mode === "weight_kg";
                 return (
                   <button
@@ -1031,7 +1055,45 @@ export default function ShopPosPage() {
                   </button>
                 );
               })}
+              {paginatedProducts.length === 0 && (
+                <div className="col-span-full py-8 text-center text-xs text-slate-400">
+                  ไม่พบสินค้าที่ตรงกับคำค้นหา
+                </div>
+              )}
             </div>
+
+            {filteredProducts.length > 0 && (
+              <div className="flex items-center justify-between border-t border-slate-100 pt-2 text-[11px] text-slate-500 shrink-0">
+                <span className="font-mono-num">
+                  {(safeProductPage - 1) * PRODUCT_PAGE_SIZE + 1}–
+                  {Math.min(safeProductPage * PRODUCT_PAGE_SIZE, filteredProducts.length)} จาก{" "}
+                  {filteredProducts.length}
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={safeProductPage <= 1}
+                    onClick={() => setProductPage((p) => Math.max(1, p - 1))}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                    aria-label="หน้าก่อนหน้า"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                  </button>
+                  <span className="min-w-[44px] text-center font-mono-num font-bold text-slate-700">
+                    {safeProductPage}/{totalProductPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safeProductPage >= totalProductPages}
+                    onClick={() => setProductPage((p) => Math.min(totalProductPages, p + 1))}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                    aria-label="หน้าถัดไป"
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Pinned Giant Checkout Button */}

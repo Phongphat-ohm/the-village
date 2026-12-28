@@ -874,3 +874,484 @@ pub async fn get_stock_alerts(
         stale_stock,
     }))
 }
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct BulkImportProductRowInput {
+    pub barcode: Option<String>,
+    pub name: String,
+    pub description: Option<String>,
+    pub category_name: Option<String>,
+    pub sale_mode: Option<String>,
+    pub measure_group: Option<String>,
+    pub base_unit: Option<String>,
+    pub unit_name: Option<String>,
+    pub cost_price: Option<f64>,
+    pub sale_price: f64,
+    pub initial_stock: Option<f64>,
+    pub min_stock: Option<f64>,
+    pub stale_days_override: Option<i64>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct BulkImportProductsInput {
+    pub rows: Vec<BulkImportProductRowInput>,
+    pub duplicate_mode: String,
+    pub default_category_id: i64,
+    pub auto_create_categories: bool,
+    pub add_stock_on_update: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BulkImportProductsResult {
+    pub inserted_count: i64,
+    pub updated_count: i64,
+    pub skipped_duplicate_count: i64,
+    pub skipped_invalid_count: i64,
+    pub created_categories_count: i64,
+    pub created_category_names: Vec<String>,
+    pub errors: Vec<String>,
+}
+
+fn resolve_measure_fields(row: &BulkImportProductRowInput) -> (String, String, String, String) {
+    let measure_group = row
+        .measure_group
+        .as_deref()
+        .map(str::trim)
+        .filter(|g| ["unit", "weight", "volume", "length"].contains(g))
+        .unwrap_or_else(|| {
+            if row.sale_mode.as_deref() == Some("weight_kg") {
+                "weight"
+            } else {
+                "unit"
+            }
+        })
+        .to_string();
+
+    let default_base = match measure_group.as_str() {
+        "weight" => "kg",
+        "volume" => "l",
+        "length" => "m",
+        _ => "unit",
+    };
+    let base_unit = row
+        .base_unit
+        .as_deref()
+        .map(str::trim)
+        .filter(|u| {
+            village_core::shop::measure_unit_factor(u)
+                .map(|(grp, _)| grp == measure_group)
+                .unwrap_or(false)
+        })
+        .unwrap_or(default_base)
+        .to_string();
+
+    let sale_mode = if measure_group == "unit" {
+        "unit".to_string()
+    } else {
+        "weight_kg".to_string()
+    };
+
+    let unit_name = row
+        .unit_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| match base_unit.as_str() {
+            "kg" => "กก.".to_string(),
+            "kheed" => "ขีด".to_string(),
+            "g" => "กรัม".to_string(),
+            "l" => "ลิตร".to_string(),
+            "ml" => "มล.".to_string(),
+            "m" => "เมตร".to_string(),
+            "cm" => "ซม.".to_string(),
+            _ => "ชิ้น".to_string(),
+        });
+
+    (measure_group, base_unit, sale_mode, unit_name)
+}
+
+pub async fn bulk_import_products(
+    State(state): State<ServerState>,
+    ctx: AuthContext,
+    Json(input): Json<BulkImportProductsInput>,
+) -> ApiResult<Json<BulkImportProductsResult>> {
+    ctx.ensure_web_write_allowed(state.config.web_write_enabled)?;
+    ctx.require_permission("shop.products.manage")?;
+
+    if input.rows.is_empty() {
+        return Err(ApiError::bad_request("ไม่พบรายการสินค้าสำหรับนำเข้า"));
+    }
+    if input.duplicate_mode != "skip" && input.duplicate_mode != "update" {
+        return Err(ApiError::bad_request("โหมดจัดการสินค้าซ้ำไม่ถูกต้อง"));
+    }
+
+    let tid = ctx.tenant_id.to_string();
+    let now = Utc::now();
+    let mut tx = state.pool.begin().await?;
+
+    let default_cat_uuid: String = sqlx::query_scalar(
+        "SELECT uuid FROM shop_categories WHERE id = $1 AND tenant_id = $2",
+    )
+    .bind(input.default_category_id)
+    .bind(&tid)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| ApiError::not_found("ไม่พบหมวดหมู่ตั้งต้นที่เลือก"))?;
+
+    let mut cat_by_key: std::collections::HashMap<String, String> =
+        std::collections::HashMap::new();
+    let cat_rows = sqlx::query("SELECT uuid, code, name FROM shop_categories WHERE tenant_id = $1")
+        .bind(&tid)
+        .fetch_all(&mut *tx)
+        .await?;
+    for r in cat_rows {
+        let u: String = r.get("uuid");
+        let code: String = r.get("code");
+        let name: String = r.get("name");
+        cat_by_key.insert(code.trim().to_lowercase(), u.clone());
+        cat_by_key.insert(name.trim().to_lowercase(), u);
+    }
+
+    let mut prod_by_barcode: std::collections::HashMap<String, (i64, String)> =
+        std::collections::HashMap::new();
+    let mut prod_by_name: std::collections::HashMap<String, (i64, String)> =
+        std::collections::HashMap::new();
+    let prod_rows =
+        sqlx::query("SELECT id, uuid, barcode, name FROM shop_products WHERE tenant_id = $1")
+            .bind(&tid)
+            .fetch_all(&mut *tx)
+            .await?;
+    for r in prod_rows {
+        let id: i64 = r.get("id");
+        let uuid: String = r.get("uuid");
+        let bc: Option<String> = r.get("barcode");
+        let name: String = r.get("name");
+        if let Some(b) = bc.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+            prod_by_barcode.insert(b, (id, uuid.clone()));
+        }
+        prod_by_name.insert(name.trim().to_lowercase(), (id, uuid));
+    }
+
+    let (_, settings) = fetch_settings_tx(&mut tx, &tid).await?;
+    let mut inserted_count = 0i64;
+    let mut updated_count = 0i64;
+    let mut skipped_duplicate_count = 0i64;
+    let mut skipped_invalid_count = 0i64;
+    let mut created_category_names: Vec<String> = Vec::new();
+    let mut errors: Vec<String> = Vec::new();
+    let mut last_seq: Option<i64> = None;
+
+    for (idx, row) in input.rows.iter().enumerate() {
+        let row_no = idx + 1;
+        let name = row.name.trim().to_string();
+        if name.is_empty() {
+            skipped_invalid_count += 1;
+            errors.push(format!("แถว {row_no}: ไม่มีชื่อสินค้า"));
+            continue;
+        }
+        if !row.sale_price.is_finite() || row.sale_price < 0.0 {
+            skipped_invalid_count += 1;
+            errors.push(format!("แถว {row_no} ({name}): ราคาขายไม่ถูกต้อง"));
+            continue;
+        }
+        let cost_price = row.cost_price.unwrap_or(0.0);
+        let min_stock = row.min_stock.unwrap_or(5.0);
+        let initial_stock = row.initial_stock.unwrap_or(0.0);
+        if !cost_price.is_finite() || cost_price < 0.0 || !min_stock.is_finite() || min_stock < 0.0 {
+            skipped_invalid_count += 1;
+            errors.push(format!("แถว {row_no} ({name}): ราคาทุนหรือสต็อกขั้นต่ำไม่ถูกต้อง"));
+            continue;
+        }
+        if !initial_stock.is_finite() || initial_stock < 0.0 {
+            skipped_invalid_count += 1;
+            errors.push(format!("แถว {row_no} ({name}): จำนวนสต็อกต้องไม่ติดลบ"));
+            continue;
+        }
+
+        let barcode = row
+            .barcode
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+        let description = row
+            .description
+            .as_deref()
+            .map(str::trim)
+            .unwrap_or("")
+            .to_string();
+        let (measure_group, base_unit, sale_mode, unit_name) = resolve_measure_fields(row);
+
+        let category_uuid = if let Some(cat_raw) = row
+            .category_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            let key = cat_raw.to_lowercase();
+            if let Some(cu) = cat_by_key.get(&key) {
+                cu.clone()
+            } else if input.auto_create_categories {
+                let code = next_shop_running_code(
+                    &mut tx,
+                    &tid,
+                    "shop_categories",
+                    "code",
+                    "CAT",
+                    false,
+                    4,
+                )
+                .await?;
+                let cu = Uuid::now_v7();
+                let cu_str = cu.to_string();
+                sqlx::query(
+                    "INSERT INTO shop_categories (
+                        uuid, tenant_id, origin_device_id, version, code, name, description,
+                        is_active, created_at, updated_at
+                     ) VALUES ($1, $2, 'CLOUD', 1, $3, $4, '', TRUE, $5, $5)",
+                )
+                .bind(&cu_str)
+                .bind(&tid)
+                .bind(&code)
+                .bind(cat_raw)
+                .bind(now)
+                .execute(&mut *tx)
+                .await?;
+                cat_by_key.insert(code.to_lowercase(), cu_str.clone());
+                cat_by_key.insert(key, cu_str.clone());
+                created_category_names.push(cat_raw.to_string());
+                let cat_payload = serde_json::json!({
+                    "code": code,
+                    "name": cat_raw,
+                    "description": "",
+                    "is_active": true,
+                    "created_at": now.to_rfc3339(),
+                    "updated_at": now.to_rfc3339(),
+                });
+                last_seq = Some(
+                    emit_sync_event(&mut tx, ctx.tenant_id, "shop_categories", cu, "upsert", &cat_payload)
+                        .await?,
+                );
+                cu_str
+            } else {
+                default_cat_uuid.clone()
+            }
+        } else {
+            default_cat_uuid.clone()
+        };
+
+        let dup = barcode
+            .as_deref()
+            .and_then(|b| prod_by_barcode.get(b).cloned())
+            .or_else(|| prod_by_name.get(&name.to_lowercase()).cloned());
+
+        if let Some((existing_id, existing_uuid)) = dup {
+            if input.duplicate_mode == "skip" {
+                skipped_duplicate_count += 1;
+                continue;
+            }
+            let cur_row = sqlx::query(
+                "SELECT stock_qty, cost_price FROM shop_products WHERE id = $1 AND tenant_id = $2",
+            )
+            .bind(existing_id)
+            .bind(&tid)
+            .fetch_one(&mut *tx)
+            .await?;
+            let cur_qty: f64 = cur_row.get("stock_qty");
+            let cur_cost: f64 = cur_row.get("cost_price");
+            let add_qty = if input.add_stock_on_update && initial_stock > 0.0 {
+                round3(initial_stock)
+            } else {
+                0.0
+            };
+            let new_qty = round3(cur_qty + add_qty);
+            let new_cost = if add_qty > 0.0 && cost_price > 0.0 {
+                calculate_weighted_average_cost(cur_qty, cur_cost, add_qty, round2(cost_price))?
+            } else if row.cost_price.is_some() {
+                round2(cost_price)
+            } else {
+                cur_cost
+            };
+
+            sqlx::query(
+                "UPDATE shop_products
+                 SET barcode = COALESCE($1, barcode),
+                     name = $2,
+                     description = CASE WHEN $3 <> '' THEN $3 ELSE description END,
+                     category_uuid = $4,
+                     sale_mode = $5,
+                     measure_group = $6,
+                     base_unit = $7,
+                     unit_name = $8,
+                     cost_price = $9,
+                     sale_price = $10,
+                     stock_qty = $11,
+                     min_stock = $12,
+                     stale_days_override = COALESCE($13, stale_days_override),
+                     version = version + 1,
+                     updated_at = $14
+                 WHERE id = $15 AND tenant_id = $16",
+            )
+            .bind(&barcode)
+            .bind(&name)
+            .bind(&description)
+            .bind(&category_uuid)
+            .bind(&sale_mode)
+            .bind(&measure_group)
+            .bind(&base_unit)
+            .bind(&unit_name)
+            .bind(new_cost)
+            .bind(round2(row.sale_price))
+            .bind(new_qty)
+            .bind(round3(min_stock))
+            .bind(row.stale_days_override)
+            .bind(now)
+            .bind(existing_id)
+            .bind(&tid)
+            .execute(&mut *tx)
+            .await?;
+
+            if add_qty > 0.0 {
+                let mov_uuid = Uuid::now_v7();
+                sqlx::query(
+                    "INSERT INTO shop_stock_movements (
+                        uuid, tenant_id, origin_device_id, product_uuid, product_name_snapshot,
+                        movement_type, qty_change, qty_after, unit_cost, ref_type, ref_id,
+                        note, recorded_by, created_at
+                     ) VALUES ($1, $2, 'CLOUD', $3, $4, 'stock_in', $5, $6, $7, 'import', '', 'นำเข้าสต็อกเพิ่มจากไฟล์ Excel/CSV', $8, $9)",
+                )
+                .bind(mov_uuid.to_string())
+                .bind(&tid)
+                .bind(&existing_uuid)
+                .bind(&name)
+                .bind(add_qty)
+                .bind(new_qty)
+                .bind(round2(cost_price))
+                .bind(&ctx.username)
+                .bind(now)
+                .execute(&mut *tx)
+                .await?;
+            }
+
+            let dto = fetch_product_by_id_tx(&mut tx, &tid, existing_id, settings.stale_stock_days).await?;
+            if let Ok(u) = Uuid::parse_str(&dto.uuid) {
+                let mut payload = serde_json::to_value(&dto).unwrap_or_default();
+                if let Some(obj) = payload.as_object_mut() {
+                    obj.insert("category_uuid".into(), serde_json::Value::String(category_uuid.clone()));
+                }
+                last_seq = Some(
+                    emit_sync_event(&mut tx, ctx.tenant_id, "shop_products", u, "upsert", &payload)
+                        .await?,
+                );
+            }
+            if let Some(ref b) = barcode {
+                prod_by_barcode.insert(b.clone(), (existing_id, existing_uuid.clone()));
+            }
+            prod_by_name.insert(name.to_lowercase(), (existing_id, existing_uuid));
+            updated_count += 1;
+        } else {
+            let sku =
+                next_shop_running_code(&mut tx, &tid, "shop_products", "sku", "PRD", false, 4).await?;
+            let pu = Uuid::now_v7();
+            let pu_str = pu.to_string();
+            let init_qty = round3(initial_stock);
+            let new_id: i64 = sqlx::query_scalar(
+                "INSERT INTO shop_products (
+                    uuid, tenant_id, origin_device_id, version, sku, barcode, name, description,
+                    category_uuid, sale_mode, measure_group, base_unit, unit_name,
+                    cost_price, sale_price, stock_qty, min_stock, stale_days_override,
+                    is_active, created_at, updated_at
+                 ) VALUES (
+                    $1, $2, 'CLOUD', 1, $3, $4, $5, $6,
+                    $7, $8, $9, $10, $11,
+                    $12, $13, $14, $15, $16,
+                    TRUE, $17, $17
+                 ) RETURNING id",
+            )
+            .bind(&pu_str)
+            .bind(&tid)
+            .bind(&sku)
+            .bind(&barcode)
+            .bind(&name)
+            .bind(&description)
+            .bind(&category_uuid)
+            .bind(&sale_mode)
+            .bind(&measure_group)
+            .bind(&base_unit)
+            .bind(&unit_name)
+            .bind(round2(cost_price))
+            .bind(round2(row.sale_price))
+            .bind(init_qty)
+            .bind(round3(min_stock))
+            .bind(row.stale_days_override)
+            .bind(now)
+            .fetch_one(&mut *tx)
+            .await?;
+
+            if init_qty > 0.0 {
+                sqlx::query(
+                    "INSERT INTO shop_stock_movements (
+                        uuid, tenant_id, origin_device_id, product_uuid, product_name_snapshot,
+                        movement_type, qty_change, qty_after, unit_cost, ref_type, ref_id,
+                        note, recorded_by, created_at
+                     ) VALUES ($1, $2, 'CLOUD', $3, $4, 'stock_in', $5, $5, $6, 'import', '', 'ยอดสต็อกตั้งต้นจากการนำเข้าไฟล์', $7, $8)",
+                )
+                .bind(Uuid::now_v7().to_string())
+                .bind(&tid)
+                .bind(&pu_str)
+                .bind(&name)
+                .bind(init_qty)
+                .bind(round2(cost_price))
+                .bind(&ctx.username)
+                .bind(now)
+                .execute(&mut *tx)
+                .await?;
+            }
+
+            let dto = fetch_product_by_id_tx(&mut tx, &tid, new_id, settings.stale_stock_days).await?;
+            let mut payload = serde_json::to_value(&dto).unwrap_or_default();
+            if let Some(obj) = payload.as_object_mut() {
+                obj.insert("category_uuid".into(), serde_json::Value::String(category_uuid.clone()));
+            }
+            last_seq = Some(
+                emit_sync_event(&mut tx, ctx.tenant_id, "shop_products", pu, "upsert", &payload)
+                    .await?,
+            );
+            if let Some(ref b) = barcode {
+                prod_by_barcode.insert(b.clone(), (new_id, pu_str.clone()));
+            }
+            prod_by_name.insert(name.to_lowercase(), (new_id, pu_str));
+            inserted_count += 1;
+        }
+    }
+
+    let result = BulkImportProductsResult {
+        inserted_count,
+        updated_count,
+        skipped_duplicate_count,
+        skipped_invalid_count,
+        created_categories_count: created_category_names.len() as i64,
+        created_category_names,
+        errors,
+    };
+
+    let result_val = serde_json::to_value(&result).unwrap_or_default();
+    write_audit_log(
+        &mut tx,
+        ctx.tenant_id,
+        &ctx.username,
+        "BULK_IMPORT",
+        "shop_products",
+        "batch",
+        None,
+        Some(&result_val),
+    )
+    .await?;
+    tx.commit().await?;
+    if let Some(seq) = last_seq {
+        state.broadcaster.notify(ctx.tenant_id, seq, "CLOUD".into());
+    }
+
+    Ok(Json(result))
+}

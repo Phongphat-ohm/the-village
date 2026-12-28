@@ -12,11 +12,17 @@
 - **Village Shop Cloud REST API & Web Transport (`crates/village-server/src/routes/shop/*`, `0010_shop_web_api_support.sql`, `src/lib/shopApi.ts`)**:
   - เพิ่ม REST API `/api/v1/shop/*` ครบทุกโมดูล (ตั้งค่าร้านค้า, สมาชิกและหุ้น, หมวดหมู่/สินค้า/บาร์โค้ด/สต็อก/แจ้งเตือน, คูปองและชุดคูปอง, แม่แบบบัตรคูปองและป้ายราคา, ขาย POS/ยกเลิกบิล/คืนสินค้า/รับชำระหนี้เงินเชื่อ, ปันผลและเฉลี่ยคืน, รายงานสรุป) พร้อม RBAC, `audit_logs` และ SSE broadcast
   - อัปเดต `shopApi.ts` ให้ตรวจจับ `isTauriRuntime()` อัตโนมัติ เปลี่ยนไปเรียก HTTP API บน Browser Web View (แก้ปัญหา `TypeError: Cannot read properties of undefined (reading 'invoke')` ทุกหน้าในระบบขายบนเว็บ)
+- **ระบบนำเข้าข้อมูลสินค้าแบบจับคู่คอลัมน์อิสระ (Smart Product Import — `ProductImportModal.tsx`, `shopProductImport.ts`)**:
+  - รองรับ `.xlsx`, `.xls`, `.csv` (UTF-8 ภาษาไทย) โดยไม่ต้องใช้ไฟล์ต้นแบบ พร้อมคู่มือคอลัมน์ (จำเป็น/แนะนำ/เพิ่มเติม), เลือก Sheet, เดาจับคู่คอลัมน์อัตโนมัติ (Auto-Map ไทย/อังกฤษ) และสลับแถวแรกเป็นหัวตารางได้
+  - รองรับโหมดจัดการสินค้าซ้ำ (`ข้าม` / `อัปเดตทับ`), สร้างหมวดหมู่ใหม่อัตโนมัติ + หมวดหมู่ตั้งต้น, ตาราง Preview แยกแถวผ่าน/ซ้ำ/ผิดพลาด, และตัวเลือกบวกสต็อกเพิ่มเมื่ออัปเดต ใช้งานได้ครบทั้ง Desktop SQLite และ Web PostgreSQL พร้อม Sync อัตโนมัติ
 - **ระบบ Sync กองทุนร้านค้าสองทิศทาง (`src-tauri/src/db/shop_outbox.rs`, `src-tauri/src/sync/shop_apply.rs`, `crates/village-server/src/services/shop_sync.rs`)**:
   - เพิ่ม UUID-based outbox payload และ full-snapshot sync ครบทั้ง 14 ตาราง `shop_*` ตามลำดับ FK พร้อม backfill อัตโนมัติเมื่อกด **ซิงก์ทันที** บนเครื่องที่ต่อ Online อยู่แล้ว
   - เพิ่ม Server materialization ครบทุกตาราง `shop_*` พร้อม natural-key reconciliation ป้องกันข้อผิดพลาดรหัสซ้ำ และ Desktop pull-apply สำหรับดึงข้อมูลร้านค้าที่แก้ไขจาก Web หรือเครื่องอื่นกลับมาลง SQLite
 
 ### ปรับปรุงและแก้ไข (Changed & Fixed)
+- **ปรับปรุง UX หน้าขาย POS (`ShopPosPage.tsx`)**:
+  - แสดงสินค้าที่สแกน/เพิ่มล่าสุดไว้บนสุดของตะกร้าอัตโนมัติ พร้อมป้าย `ล่าสุด`, ลำดับแถวนับจากรายการล่าสุด และเลื่อน scroll ขึ้นบนสุดให้มองเห็นทันที
+  - แสดงรายการสินค้าด่วนด้านขวาแบบ Pagination หน้าละ 12 รายการ พร้อมปุ่มเปลี่ยนหน้าและรีเซ็ตกลับหน้า 1 อัตโนมัติเมื่อค้นหาหรือเปลี่ยนหมวดหมู่
 - **ความเสถียรของ Docker Compose & PostgreSQL (`docker-compose.yml`, `crates/village-server`)**:
   - โหลด `.env.docker` บนบริการ PostgreSQL และซิงก์รหัสผ่านอัตโนมัติเพื่อแก้ปัญหา `28P01` auth mismatch
   - เพิ่ม startup retry loop สำหรับการเชื่อมต่อฐานข้อมูลใน `village-server` และปรับจูน healthcheck

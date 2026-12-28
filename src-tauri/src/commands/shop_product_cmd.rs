@@ -729,3 +729,596 @@ pub fn get_shop_stock_alerts(state: State<'_, AppState>) -> AppResult<ShopStockA
         stale_stock,
     })
 }
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct BulkImportProductRowInput {
+    pub barcode: Option<String>,
+    pub name: String,
+    pub description: Option<String>,
+    pub category_name: Option<String>,
+    pub sale_mode: Option<String>,
+    pub measure_group: Option<String>,
+    pub base_unit: Option<String>,
+    pub unit_name: Option<String>,
+    pub cost_price: Option<f64>,
+    pub sale_price: f64,
+    pub initial_stock: Option<f64>,
+    pub min_stock: Option<f64>,
+    pub stale_days_override: Option<i64>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct BulkImportProductsInput {
+    pub rows: Vec<BulkImportProductRowInput>,
+    pub duplicate_mode: String,
+    pub default_category_id: i64,
+    pub auto_create_categories: bool,
+    pub add_stock_on_update: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BulkImportProductsResult {
+    pub inserted_count: i64,
+    pub updated_count: i64,
+    pub skipped_duplicate_count: i64,
+    pub skipped_invalid_count: i64,
+    pub created_categories_count: i64,
+    pub created_category_names: Vec<String>,
+    pub errors: Vec<String>,
+}
+
+fn resolve_measure_fields(row: &BulkImportProductRowInput) -> (String, String, String, String) {
+    let measure_group = row
+        .measure_group
+        .as_deref()
+        .map(str::trim)
+        .filter(|g| ["unit", "weight", "volume", "length"].contains(g))
+        .unwrap_or_else(|| {
+            if row.sale_mode.as_deref() == Some("weight_kg") {
+                "weight"
+            } else {
+                "unit"
+            }
+        })
+        .to_string();
+
+    let default_base = match measure_group.as_str() {
+        "weight" => "kg",
+        "volume" => "l",
+        "length" => "m",
+        _ => "unit",
+    };
+    let base_unit = row
+        .base_unit
+        .as_deref()
+        .map(str::trim)
+        .filter(|u| {
+            village_core::shop::measure_unit_factor(u)
+                .map(|(grp, _)| grp == measure_group)
+                .unwrap_or(false)
+        })
+        .unwrap_or(default_base)
+        .to_string();
+
+    let sale_mode = if measure_group == "unit" {
+        "unit".to_string()
+    } else {
+        "weight_kg".to_string()
+    };
+
+    let unit_name = row
+        .unit_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| match base_unit.as_str() {
+            "kg" => "กก.".to_string(),
+            "kheed" => "ขีด".to_string(),
+            "g" => "กรัม".to_string(),
+            "l" => "ลิตร".to_string(),
+            "ml" => "มล.".to_string(),
+            "m" => "เมตร".to_string(),
+            "cm" => "ซม.".to_string(),
+            _ => "ชิ้น".to_string(),
+        });
+
+    (measure_group, base_unit, sale_mode, unit_name)
+}
+
+fn bulk_import_products_in_tx(
+    conn: &mut Connection,
+    logs_dir: &std::path::Path,
+    actor_username: &str,
+    input: &BulkImportProductsInput,
+) -> AppResult<BulkImportProductsResult> {
+    if input.rows.is_empty() {
+        return Err(AppError::Validation("ไม่พบรายการสินค้าสำหรับนำเข้า".into()));
+    }
+    if input.duplicate_mode != "skip" && input.duplicate_mode != "update" {
+        return Err(AppError::Validation("โหมดจัดการสินค้าซ้ำไม่ถูกต้อง".into()));
+    }
+
+    let now = Utc::now().to_rfc3339();
+    with_transaction(
+        conn,
+        logs_dir,
+        "bulk_import_shop_products",
+        actor_username,
+        |tx| {
+            // Verify default category exists
+            let default_cat_exists: bool = tx
+                .query_row(
+                    "SELECT COUNT(*) FROM shop_categories WHERE id = ?1",
+                    params![input.default_category_id],
+                    |r| r.get::<_, i64>(0),
+                )
+                .map(|c| c > 0)
+                .unwrap_or(false);
+            if !default_cat_exists {
+                return Err(AppError::NotFound("ไม่พบหมวดหมู่ตั้งต้นที่เลือก".into()));
+            }
+
+            // Build lookup maps for categories (by lower code & lower name)
+            let mut cat_by_key: std::collections::HashMap<String, i64> =
+                std::collections::HashMap::new();
+            {
+                let mut stmt = tx.prepare("SELECT id, code, name FROM shop_categories")?;
+                let rows = stmt.query_map([], |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                    ))
+                })?;
+                for row in rows {
+                    let (id, code, name) = row?;
+                    cat_by_key.insert(code.trim().to_lowercase(), id);
+                    cat_by_key.insert(name.trim().to_lowercase(), id);
+                }
+            }
+
+            // Build lookup maps for existing products (by trimmed barcode & lower name)
+            let mut prod_by_barcode: std::collections::HashMap<String, i64> =
+                std::collections::HashMap::new();
+            let mut prod_by_name: std::collections::HashMap<String, i64> =
+                std::collections::HashMap::new();
+            {
+                let mut stmt =
+                    tx.prepare("SELECT id, barcode, name FROM shop_products")?;
+                let rows = stmt.query_map([], |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, Option<String>>(1)?,
+                        r.get::<_, String>(2)?,
+                    ))
+                })?;
+                for row in rows {
+                    let (id, bc, name) = row?;
+                    if let Some(b) = bc.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+                        prod_by_barcode.insert(b, id);
+                    }
+                    prod_by_name.insert(name.trim().to_lowercase(), id);
+                }
+            }
+
+            let mut inserted_count = 0i64;
+            let mut updated_count = 0i64;
+            let mut skipped_duplicate_count = 0i64;
+            let mut skipped_invalid_count = 0i64;
+            let mut created_category_names: Vec<String> = Vec::new();
+            let mut errors: Vec<String> = Vec::new();
+
+            for (idx, row) in input.rows.iter().enumerate() {
+                let row_no = idx + 1;
+                let name = row.name.trim().to_string();
+                if name.is_empty() {
+                    skipped_invalid_count += 1;
+                    errors.push(format!("แถว {row_no}: ไม่มีชื่อสินค้า"));
+                    continue;
+                }
+                if !row.sale_price.is_finite() || row.sale_price < 0.0 {
+                    skipped_invalid_count += 1;
+                    errors.push(format!("แถว {row_no} ({name}): ราคาขายไม่ถูกต้อง"));
+                    continue;
+                }
+
+                let cost_price = row.cost_price.unwrap_or(0.0);
+                let min_stock = row.min_stock.unwrap_or(5.0);
+                let initial_stock = row.initial_stock.unwrap_or(0.0);
+                if !cost_price.is_finite() || cost_price < 0.0 || !min_stock.is_finite() || min_stock < 0.0 {
+                    skipped_invalid_count += 1;
+                    errors.push(format!("แถว {row_no} ({name}): ราคาทุนหรือสต็อกขั้นต่ำไม่ถูกต้อง"));
+                    continue;
+                }
+                if !initial_stock.is_finite() || initial_stock < 0.0 {
+                    skipped_invalid_count += 1;
+                    errors.push(format!("แถว {row_no} ({name}): จำนวนสต็อกต้องไม่ติดลบ"));
+                    continue;
+                }
+
+                let barcode = row
+                    .barcode
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string);
+                let description = row
+                    .description
+                    .as_deref()
+                    .map(str::trim)
+                    .unwrap_or("")
+                    .to_string();
+                let (measure_group, base_unit, sale_mode, unit_name) = resolve_measure_fields(row);
+
+                // Resolve category
+                let category_id = if let Some(cat_raw) = row
+                    .category_name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    let key = cat_raw.to_lowercase();
+                    if let Some(&cid) = cat_by_key.get(&key) {
+                        cid
+                    } else if input.auto_create_categories {
+                        let mut code = next_running_code(tx, "CAT", false, 4)?;
+                        while cat_by_key.contains_key(&code.to_lowercase()) {
+                            code = next_running_code(tx, "CAT", false, 4)?;
+                        }
+                        let cat_uuid = Uuid::now_v7().to_string();
+                        tx.execute(
+                            "INSERT INTO shop_categories (uuid, code, name, description, is_active, created_at, updated_at)
+                             VALUES (?1, ?2, ?3, '', 1, ?4, ?4)",
+                            params![cat_uuid, code, cat_raw, now],
+                        )?;
+                        let new_cid = tx.last_insert_rowid();
+                        cat_by_key.insert(code.to_lowercase(), new_cid);
+                        cat_by_key.insert(key, new_cid);
+                        created_category_names.push(cat_raw.to_string());
+                        let _ = shop_outbox::enqueue_shop_category(tx, new_cid, "upsert");
+                        new_cid
+                    } else {
+                        input.default_category_id
+                    }
+                } else {
+                    input.default_category_id
+                };
+
+                // Detect duplicate by barcode first, then by name
+                let dup_id = barcode
+                    .as_deref()
+                    .and_then(|b| prod_by_barcode.get(b).copied())
+                    .or_else(|| prod_by_name.get(&name.to_lowercase()).copied());
+
+                if let Some(existing_id) = dup_id {
+                    if input.duplicate_mode == "skip" {
+                        skipped_duplicate_count += 1;
+                        continue;
+                    }
+
+                    // Update existing product
+                    let (cur_qty, cur_cost): (f64, f64) = tx.query_row(
+                        "SELECT stock_qty, cost_price FROM shop_products WHERE id = ?1",
+                        params![existing_id],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )?;
+
+                    let add_qty = if input.add_stock_on_update && initial_stock > 0.0 {
+                        round3(initial_stock)
+                    } else {
+                        0.0
+                    };
+                    let new_qty = round3(cur_qty + add_qty);
+                    let new_cost = if add_qty > 0.0 && cost_price > 0.0 {
+                        calculate_weighted_average_cost(cur_qty, cur_cost, add_qty, round2(cost_price))?
+                    } else if row.cost_price.is_some() {
+                        round2(cost_price)
+                    } else {
+                        cur_cost
+                    };
+
+                    tx.execute(
+                        "UPDATE shop_products
+                         SET barcode = COALESCE(?1, barcode),
+                             name = ?2,
+                             description = CASE WHEN ?3 <> '' THEN ?3 ELSE description END,
+                             category_id = ?4,
+                             sale_mode = ?5,
+                             measure_group = ?6,
+                             base_unit = ?7,
+                             unit_name = ?8,
+                             cost_price = ?9,
+                             sale_price = ?10,
+                             stock_qty = ?11,
+                             min_stock = ?12,
+                             stale_days_override = COALESCE(?13, stale_days_override),
+                             version = version + 1,
+                             updated_at = ?14
+                         WHERE id = ?15",
+                        params![
+                            barcode,
+                            name,
+                            description,
+                            category_id,
+                            sale_mode,
+                            measure_group,
+                            base_unit,
+                            unit_name,
+                            new_cost,
+                            round2(row.sale_price),
+                            new_qty,
+                            round3(min_stock),
+                            row.stale_days_override,
+                            now,
+                            existing_id,
+                        ],
+                    )?;
+
+                    if add_qty > 0.0 {
+                        tx.execute(
+                            "INSERT INTO shop_stock_movements (
+                                uuid, product_id, product_name_snapshot, movement_type,
+                                qty_change, qty_after, unit_cost, ref_type, ref_id, note, recorded_by, created_at
+                             ) VALUES (?1, ?2, ?3, 'stock_in', ?4, ?5, ?6, 'import', '', 'นำเข้าสต็อกเพิ่มจากไฟล์ Excel/CSV', ?7, ?8)",
+                            params![
+                                Uuid::now_v7().to_string(),
+                                existing_id,
+                                name,
+                                add_qty,
+                                new_qty,
+                                round2(cost_price),
+                                actor_username,
+                                now,
+                            ],
+                        )?;
+                        let mov_id = tx.last_insert_rowid();
+                        let _ = shop_outbox::enqueue_shop_stock_movement(tx, mov_id);
+                    }
+
+                    if let Some(ref b) = barcode {
+                        prod_by_barcode.insert(b.clone(), existing_id);
+                    }
+                    prod_by_name.insert(name.to_lowercase(), existing_id);
+                    let _ = shop_outbox::enqueue_shop_product(tx, existing_id, "upsert");
+                    updated_count += 1;
+                } else {
+                    // Insert new product
+                    let sku = next_running_code(tx, "PRD", false, 4)?;
+                    let uuid = Uuid::now_v7().to_string();
+                    let init_qty = round3(initial_stock);
+                    tx.execute(
+                        "INSERT INTO shop_products (
+                            uuid, sku, barcode, name, description, category_id, sale_mode, measure_group, base_unit, unit_name,
+                            cost_price, sale_price, stock_qty, min_stock, stale_days_override,
+                            is_active, created_at, updated_at
+                         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, 1, ?16, ?16)",
+                        params![
+                            uuid,
+                            sku,
+                            barcode,
+                            name,
+                            description,
+                            category_id,
+                            sale_mode,
+                            measure_group,
+                            base_unit,
+                            unit_name,
+                            round2(cost_price),
+                            round2(row.sale_price),
+                            init_qty,
+                            round3(min_stock),
+                            row.stale_days_override,
+                            now,
+                        ],
+                    )?;
+                    let new_id = tx.last_insert_rowid();
+                    if init_qty > 0.0 {
+                        tx.execute(
+                            "INSERT INTO shop_stock_movements (
+                                uuid, product_id, product_name_snapshot, movement_type,
+                                qty_change, qty_after, unit_cost, ref_type, ref_id, note, recorded_by, created_at
+                             ) VALUES (?1, ?2, ?3, 'stock_in', ?4, ?4, ?5, 'import', '', 'ยอดสต็อกตั้งต้นจากการนำเข้าไฟล์', ?6, ?7)",
+                            params![
+                                Uuid::now_v7().to_string(),
+                                new_id,
+                                name,
+                                init_qty,
+                                round2(cost_price),
+                                actor_username,
+                                now,
+                            ],
+                        )?;
+                        let mov_id = tx.last_insert_rowid();
+                        let _ = shop_outbox::enqueue_shop_stock_movement(tx, mov_id);
+                    }
+                    if let Some(ref b) = barcode {
+                        prod_by_barcode.insert(b.clone(), new_id);
+                    }
+                    prod_by_name.insert(name.to_lowercase(), new_id);
+                    let _ = shop_outbox::enqueue_shop_product(tx, new_id, "upsert");
+                    inserted_count += 1;
+                }
+            }
+
+            let result = BulkImportProductsResult {
+                inserted_count,
+                updated_count,
+                skipped_duplicate_count,
+                skipped_invalid_count,
+                created_categories_count: created_category_names.len() as i64,
+                created_category_names,
+                errors,
+            };
+
+            write_audit_log(
+                tx,
+                actor_username,
+                "BULK_IMPORT",
+                "shop_products",
+                "batch",
+                None,
+                Some(&serde_json::to_string(&result).unwrap_or_default()),
+            )?;
+
+            Ok(result)
+        },
+    )
+}
+
+#[tauri::command]
+pub fn bulk_import_shop_products(
+    state: State<'_, AppState>,
+    input: BulkImportProductsInput,
+) -> AppResult<BulkImportProductsResult> {
+    let mut conn = state
+        .conn
+        .lock()
+        .map_err(|_| AppError::Database("ไม่สามารถล็อกฐานข้อมูลได้".into()))?;
+    let user = require_permission(&state, &conn, "shop.products.manage")?;
+    bulk_import_products_in_tx(&mut conn, &state.paths.logs_dir, &user.username, &input)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::migrations::run_migrations;
+
+    #[test]
+    fn bulk_import_handles_categories_duplicates_and_stock() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        run_migrations(&conn).unwrap();
+        let tmp_logs = std::env::temp_dir().join(format!("village_import_test_{}", Uuid::now_v7()));
+        let _ = std::fs::create_dir_all(&tmp_logs);
+
+        let now = Utc::now().to_rfc3339();
+        conn.execute(
+            "INSERT INTO shop_categories (uuid, code, name, description, is_active, created_at, updated_at)
+             VALUES (?1, 'CAT-0001', 'ทั่วไป', '', 1, ?2, ?2)",
+            params![Uuid::now_v7().to_string(), now],
+        )
+        .unwrap();
+        let default_cat_id = conn.last_insert_rowid();
+
+        let res1 = bulk_import_products_in_tx(
+            &mut conn,
+            &tmp_logs,
+            "tester",
+            &BulkImportProductsInput {
+                rows: vec![
+                    BulkImportProductRowInput {
+                        barcode: Some("8850001".into()),
+                        name: "น้ำดื่ม 600 มล.".into(),
+                        description: Some("ขวดใส".into()),
+                        category_name: Some("เครื่องดื่ม".into()),
+                        sale_mode: None,
+                        measure_group: None,
+                        base_unit: None,
+                        unit_name: Some("ขวด".into()),
+                        cost_price: Some(5.0),
+                        sale_price: 10.0,
+                        initial_stock: Some(20.0),
+                        min_stock: Some(5.0),
+                        stale_days_override: None,
+                    },
+                    BulkImportProductRowInput {
+                        barcode: None,
+                        name: "   ".into(),
+                        description: None,
+                        category_name: None,
+                        sale_mode: None,
+                        measure_group: None,
+                        base_unit: None,
+                        unit_name: None,
+                        cost_price: None,
+                        sale_price: 10.0,
+                        initial_stock: None,
+                        min_stock: None,
+                        stale_days_override: None,
+                    },
+                ],
+                duplicate_mode: "skip".into(),
+                default_category_id: default_cat_id,
+                auto_create_categories: true,
+                add_stock_on_update: false,
+            },
+        )
+        .unwrap();
+
+        assert_eq!(res1.inserted_count, 1);
+        assert_eq!(res1.skipped_invalid_count, 1);
+        assert_eq!(res1.created_categories_count, 1);
+
+        // Second import in skip mode
+        let res2 = bulk_import_products_in_tx(
+            &mut conn,
+            &tmp_logs,
+            "tester",
+            &BulkImportProductsInput {
+                rows: vec![BulkImportProductRowInput {
+                    barcode: Some("8850001".into()),
+                    name: "น้ำดื่ม 600 มล.".into(),
+                    description: None,
+                    category_name: Some("เครื่องดื่ม".into()),
+                    sale_mode: None,
+                    measure_group: None,
+                    base_unit: None,
+                    unit_name: Some("ขวด".into()),
+                    cost_price: Some(6.0),
+                    sale_price: 12.0,
+                    initial_stock: Some(10.0),
+                    min_stock: Some(5.0),
+                    stale_days_override: None,
+                }],
+                duplicate_mode: "skip".into(),
+                default_category_id: default_cat_id,
+                auto_create_categories: true,
+                add_stock_on_update: false,
+            },
+        )
+        .unwrap();
+        assert_eq!(res2.skipped_duplicate_count, 1);
+        assert_eq!(res2.updated_count, 0);
+
+        // Third import in update mode with add_stock_on_update = true
+        let res3 = bulk_import_products_in_tx(
+            &mut conn,
+            &tmp_logs,
+            "tester",
+            &BulkImportProductsInput {
+                rows: vec![BulkImportProductRowInput {
+                    barcode: Some("8850001".into()),
+                    name: "น้ำดื่ม 600 มล.".into(),
+                    description: None,
+                    category_name: Some("เครื่องดื่ม".into()),
+                    sale_mode: None,
+                    measure_group: None,
+                    base_unit: None,
+                    unit_name: Some("ขวด".into()),
+                    cost_price: Some(8.0),
+                    sale_price: 12.0,
+                    initial_stock: Some(10.0),
+                    min_stock: Some(5.0),
+                    stale_days_override: None,
+                }],
+                duplicate_mode: "update".into(),
+                default_category_id: default_cat_id,
+                auto_create_categories: true,
+                add_stock_on_update: true,
+            },
+        )
+        .unwrap();
+        assert_eq!(res3.updated_count, 1);
+        let (price, stock): (f64, f64) = conn
+            .query_row(
+                "SELECT sale_price, stock_qty FROM shop_products WHERE barcode = '8850001'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(price, 12.0);
+        assert_eq!(stock, 30.0);
+
+        let _ = std::fs::remove_dir_all(&tmp_logs);
+    }
+}

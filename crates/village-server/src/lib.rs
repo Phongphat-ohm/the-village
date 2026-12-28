@@ -253,6 +253,10 @@ pub fn build_router(state: ServerState) -> Router {
             get(routes::shop::products::list_products).post(routes::shop::products::save_product),
         )
         .route(
+            "/api/v1/shop/products/import",
+            post(routes::shop::products::bulk_import_products),
+        )
+        .route(
             "/api/v1/shop/products/barcode",
             get(routes::shop::products::lookup_product_by_barcode),
         )
