@@ -10,6 +10,7 @@ base64 = "0.22"
 chrono = { version = "0.4", features = ["serde"] }
 hmac = "0.12"
 rand_core = { version = "0.6", features = ["getrandom"] }
+rust_decimal = { version = "1.43.0", features = ["maths", "serde-with-str"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

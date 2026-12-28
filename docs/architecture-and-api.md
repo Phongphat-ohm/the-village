@@ -8,6 +8,7 @@
   - `validation.rs`: ตรวจ Thai National ID 13-digit Mod-11 checksum, PDPA masking (`x-xxxx-xxxxx-12-3`), string/enum/date validation
   - `demographics.rs`: คำนวณอายุ, ช่วงวัย (0–5, 6–14, 15–59, 60+), สรุปสถิติตามคุ้ม/เพศ/กลุ่มเปราะบาง
   - `water.rs`: เครื่องคำนวณค่าน้ำประปา (คงที่ต่อหน่วย / เหมาจ่ายรายเดือน / ขั้นบันได Progressive + ขั้นต่ำ + ครบรอบมิเตอร์ + ปัดเศษ 2 ตำแหน่ง)
+  - `fund/`: เครื่องคำนวณกองทุนชุมชนแบบ Decimal-safe (`rust_decimal` + `i64` satang, ปราศจาก floating-point): `money.rs`, `models.rs`, `interest.rs` (ดอกเบี้ยเงินฝากรายวัน + ปีอธิกสุรทิน + Effective Date + WHT), `loan_math.rs` (Reducing PMT / Equal Principal / Flat Rate, ค่าปรับ, Waterfall, Advance Installment, Early Settlement, Aging/NPL), `eligibility.rs` (คุณสมบัติผู้กู้/ผู้ค้ำ/เงินสำรอง/Maker-Checker), `ledger.rs` (Double-Entry `Dr == Cr` + Reversal)
   - `sync_rules.rs`: State machines (`certificates`: `issued -> voided`, `water_bills`: `unpaid -> paid -> voided`) และ Hybrid Conflict Policy (`AppendOnly` / `StateMachine` / `LastWriteWins`)
   - `models.rs` & `error.rs`: Shared DTOs และ `CoreError` ข้อความภาษาไทย
 - **`src-tauri`**: Tauri v2 Desktop Backend
