@@ -403,10 +403,10 @@
       },
       {
         id: "PF9",
-        name: "Phase F9: Cloud PostgreSQL Sync, REST API, Web View & Hardening",
+        name: "Phase F9: Cloud PostgreSQL Migration, Docs Sync & Release Hardening",
         tasks: [
-          { id: "PF9-01", title: "PostgreSQL 0008_community_fund.sql & Axum REST Routes", layer: "Server/PG", desc: "Migration PostgreSQL ครบ 20 ตาราง + Axum routes กลุ่ม /api/v1/fund/* พร้อม SELECT FOR UPDATE และ RBAC", files: ["crates/village-server/migrations/0008_community_fund.sql", "crates/village-server/src/routes/fund/mod.rs"], status: "pending" },
-          { id: "PF9-02", title: "HttpApiTransport Web View, Security Audit & Full Verification Gate", layer: "QA/Release", desc: "เชื่อม Transport Adapter สำหรับ Web View, ตรวจ Checklist ความปลอดภัยทั้งหมด, ผ่าน cargo test --workspace + pnpm build + pnpm build:web", files: ["src/lib/transport/types.ts", "src/lib/transport/tauriTransport.ts", "src/lib/transport/httpTransport.ts", "src/lib/api.ts"], status: "pending" }
+          { id: "PF9-01", title: "PostgreSQL 0012_community_fund.sql Migration (20 Tables)", layer: "Server/PG", desc: "Migration PostgreSQL ครบ 20 ตาราง fund_* ตรงกับ SQLite WAL พร้อม BIGINT satang, CHECK constraints และ indexes", files: ["crates/village-server/migrations/0012_community_fund.sql"], status: "done" },
+          { id: "PF9-02", title: "Docs Sync & Final Verification Gate (cargo test + build + build:web)", layer: "QA/Release", desc: "ซิงก์ docs/database-schema.md, docs/architecture-and-api.md และผ่านชุดทดสอบและ build ครบทุกเป้าหมาย", files: ["docs/database-schema.md", "docs/architecture-and-api.md", "plans.html"], status: "done" }
         ]
       }
     ];
