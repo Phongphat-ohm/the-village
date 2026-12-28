@@ -903,6 +903,43 @@ pub fn execute_capital_withdrawal_approval(
         return Ok(None);
     }
 
+    if req_type == "deposit_withdrawal" || req_type == "deposit_closure" {
+        let payload: serde_json::Value = serde_json::from_str(&payload_json)
+            .map_err(|_| AppError::Database("ข้อมูลคำขอถอนเงินไม่ถูกต้อง".into()))?;
+        let account_id = payload["account_id"]
+            .as_i64()
+            .ok_or_else(|| AppError::Database("ไม่พบรหัสบัญชีเงินฝากในคำขอ".into()))?;
+        let cash_account_id = payload["cash_account_id"]
+            .as_i64()
+            .ok_or_else(|| AppError::Database("ไม่พบรหัสบัญชีเงินสด/ธนาคารในคำขอ".into()))?;
+        let tx_date = payload["tx_date"]
+            .as_str()
+            .ok_or_else(|| AppError::Database("ไม่พบวันที่ทำรายการในคำขอ".into()))?;
+        let is_closure = req_type == "deposit_closure";
+        let req_note = payload["note"].as_str().unwrap_or("");
+
+        let (tx_no, _) = super::fund_deposit_cmd::post_withdrawal_tx_inner(
+            tx,
+            fund_id,
+            account_id,
+            cash_account_id,
+            amount_satang,
+            tx_date,
+            is_closure,
+            req_note,
+            idempotency_key,
+            checker_username,
+            Some(checker_username),
+        )?;
+        tx.execute(
+            "UPDATE fund_approval_requests
+             SET status = 'approved', checker_user_id = ?1, checker_username = ?2, checker_note = ?3, decided_at = ?4, updated_at = ?4, version = version + 1
+             WHERE id = ?5",
+            params![checker_user_id, checker_username, note, now, request_id],
+        )?;
+        return Ok(Some(tx_no));
+    }
+
     if req_type != "capital_withdrawal" {
         return Err(AppError::Validation("ประเภทคำขอนี้จะรองรับในเฟสถัดไป".into()));
     }

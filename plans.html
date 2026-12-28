@@ -366,8 +366,8 @@
         id: "PF4",
         name: "Phase F4: Deposit Products, Accounts & Transactions",
         tasks: [
-          { id: "PF4-01", title: "Deposit Products, Rate History, Open/Deposit/Withdraw/Close Backend", layer: "Tauri IPC", desc: "รองรับออมทรัพย์ทั่วไปและออมทรัพย์พิเศษ/สัจจะ, ตรวจยอดขั้นต่ำ/จำนวนครั้งถอน/ล็อกวัน, ถอนเกินเพดานและปิดบัญชีผ่าน Maker-Checker, Idempotency Key", files: ["src-tauri/src/commands/fund/fund_deposit_cmd.rs"], status: "pending" },
-          { id: "PF4-02", title: "FundDepositsPage, DepositProductModal & DepositTxModal", layer: "UI/UX", desc: "หน้าจัดการประเภทบัญชี บัญชีเงินฝาก และทำรายการฝาก/ถอน/ปิดบัญชี/ทำเครื่องหมาย Dormant", files: ["src/pages/fund/FundDepositsPage.tsx", "src/components/fund/DepositProductModal.tsx", "src/components/fund/DepositTxModal.tsx"], status: "pending" }
+          { id: "PF4-01", title: "Deposit Products, Rate History, Open/Deposit/Withdraw/Close Backend", layer: "Tauri IPC", desc: "รองรับออมทรัพย์ทั่วไปและออมทรัพย์พิเศษ/สัจจะ, ตรวจยอดขั้นต่ำ/จำนวนครั้งถอน/ล็อกวัน, ถอนเกินเพดานและปิดบัญชีผ่าน Maker-Checker, Idempotency Key", files: ["src-tauri/src/commands/fund/fund_deposit_cmd.rs", "src-tauri/src/commands/fund/fund_admin_cmd.rs"], status: "done" },
+          { id: "PF4-02", title: "FundDepositsPage, DepositProductModal & DepositTxModal", layer: "UI/UX", desc: "หน้าจัดการประเภทบัญชี บัญชีเงินฝาก และทำรายการฝาก/ถอน/ปิดบัญชี/ทำเครื่องหมาย Dormant", files: ["src/pages/fund/FundDepositsPage.tsx", "src/components/fund/DepositProductModal.tsx", "src/components/fund/DepositTxModal.tsx"], status: "done" }
         ]
       },
       {

@@ -183,6 +183,15 @@ pub fn run() {
             commands::fund::fund_member_cmd::enroll_fund_member,
             commands::fund::fund_member_cmd::update_fund_member_note,
             commands::fund::fund_member_cmd::change_fund_member_status,
+            commands::fund::fund_deposit_cmd::list_fund_deposit_products,
+            commands::fund::fund_deposit_cmd::create_fund_deposit_product,
+            commands::fund::fund_deposit_cmd::add_fund_deposit_rate,
+            commands::fund::fund_deposit_cmd::list_fund_deposit_accounts,
+            commands::fund::fund_deposit_cmd::list_fund_deposit_transactions,
+            commands::fund::fund_deposit_cmd::open_fund_deposit_account,
+            commands::fund::fund_deposit_cmd::deposit_to_fund_account,
+            commands::fund::fund_deposit_cmd::withdraw_from_fund_account,
+            commands::fund::fund_deposit_cmd::set_fund_deposit_dormant,
         ])
         .run(tauri::generate_context!())
         .expect("error while running The Village desktop application");

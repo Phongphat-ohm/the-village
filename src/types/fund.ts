@@ -140,3 +140,65 @@ export interface FundMemberDto {
   active_guarantee_count: number;
   created_at: string;
 }
+
+export interface FundDepositProductDto {
+  id: number;
+  uuid: string;
+  fund_id: number;
+  code: string;
+  name: string;
+  archetype: "savings" | "special_commitment";
+  min_opening_satang: number;
+  min_balance_satang: number;
+  max_withdrawals_per_month: number | null;
+  lock_days: number;
+  interest_basis: "actual_365" | "actual_actual";
+  posting_cycle: "monthly" | "semi_annual" | "annual";
+  wht_rate_bps: number;
+  dormant_after_days: number;
+  current_rate_bps: number;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface FundDepositAccountDto {
+  id: number;
+  uuid: string;
+  fund_id: number;
+  member_id: number;
+  member_no: string;
+  member_name: string;
+  product_id: number;
+  product_code: string;
+  product_name: string;
+  account_no: string;
+  balance_satang: number;
+  status: "open" | "dormant" | "closed";
+  opened_date: string;
+  last_activity_date: string;
+  closed_date: string | null;
+}
+
+export interface FundDepositTxDto {
+  id: number;
+  account_id: number;
+  account_no: string;
+  member_name: string;
+  tx_no: string;
+  tx_date: string;
+  tx_type: "deposit" | "withdrawal" | "interest" | "wht" | "reversal";
+  channel: string;
+  amount_satang: number;
+  balance_after_satang: number;
+  reference_note: string;
+  created_by: string;
+  approved_by: string | null;
+  created_at: string;
+}
+
+export interface WithdrawOutcomeDto {
+  posted: boolean;
+  requires_approval: boolean;
+  reference_no: string;
+  balance_after_satang: number;
+}

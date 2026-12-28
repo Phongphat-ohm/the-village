@@ -4,6 +4,9 @@ import type {
   FundApprovalRequestDto,
   FundCashAccountDto,
   FundCashAccountInput,
+  FundDepositAccountDto,
+  FundDepositProductDto,
+  FundDepositTxDto,
   FundEntityDto,
   FundEntityInput,
   FundJournalEntryDto,
@@ -11,6 +14,7 @@ import type {
   FundPeriodDto,
   FundPeriodInput,
   FundResidentCandidateDto,
+  WithdrawOutcomeDto,
 } from "../types/fund";
 
 function ensureDesktop() {
@@ -156,5 +160,92 @@ export const fundApi = {
   }): Promise<void> {
     ensureDesktop();
     return invoke<void>("change_fund_member_status", { input });
+  },
+  async listDepositProducts(fundId: number): Promise<FundDepositProductDto[]> {
+    if (!isTauriRuntime()) return [];
+    return invoke<FundDepositProductDto[]>("list_fund_deposit_products", { fundId });
+  },
+  async createDepositProduct(input: {
+    fund_id: number;
+    code: string;
+    name: string;
+    archetype: "savings" | "special_commitment";
+    min_opening_satang: number;
+    min_balance_satang: number;
+    max_withdrawals_per_month: number | null;
+    lock_days: number;
+    interest_basis: "actual_365" | "actual_actual";
+    posting_cycle: "monthly" | "semi_annual" | "annual";
+    wht_rate_bps: number;
+    dormant_after_days: number;
+    initial_rate_bps: number;
+    rate_effective_date: string;
+  }): Promise<number> {
+    ensureDesktop();
+    return invoke<number>("create_fund_deposit_product", { input });
+  },
+  async addDepositRate(input: {
+    product_id: number;
+    annual_rate_bps: number;
+    effective_date: string;
+    note?: string;
+  }): Promise<void> {
+    ensureDesktop();
+    return invoke<void>("add_fund_deposit_rate", { input });
+  },
+  async listDepositAccounts(fundId: number): Promise<FundDepositAccountDto[]> {
+    if (!isTauriRuntime()) return [];
+    return invoke<FundDepositAccountDto[]>("list_fund_deposit_accounts", { fundId });
+  },
+  async listDepositTransactions(
+    fundId: number,
+    accountId?: number | null
+  ): Promise<FundDepositTxDto[]> {
+    if (!isTauriRuntime()) return [];
+    return invoke<FundDepositTxDto[]>("list_fund_deposit_transactions", {
+      fundId,
+      accountId: accountId ?? null,
+    });
+  },
+  async openDepositAccount(input: {
+    fund_id: number;
+    member_id: number;
+    product_id: number;
+    opened_date: string;
+    opening_amount_satang: number;
+    cash_account_id?: number | null;
+    idempotency_key?: string;
+  }): Promise<string> {
+    ensureDesktop();
+    return invoke<string>("open_fund_deposit_account", { input });
+  },
+  async depositToAccount(input: {
+    fund_id: number;
+    account_id: number;
+    cash_account_id: number;
+    amount_satang: number;
+    tx_date: string;
+    note?: string;
+    idempotency_key: string;
+  }): Promise<string> {
+    ensureDesktop();
+    return invoke<string>("deposit_to_fund_account", { input });
+  },
+  async withdrawFromAccount(input: {
+    fund_id: number;
+    account_id: number;
+    cash_account_id: number;
+    amount_satang: number;
+    tx_date: string;
+    is_closure: boolean;
+    note?: string;
+    idempotency_key: string;
+  }): Promise<WithdrawOutcomeDto> {
+    ensureDesktop();
+    return invoke<WithdrawOutcomeDto>("withdraw_from_fund_account", { input });
+  },
+  async setDepositDormant(accountId: number, dormant: boolean): Promise<void> {
+    ensureDesktop();
+    return invoke<void>("set_fund_deposit_dormant", { accountId, dormant });
   },
 };
