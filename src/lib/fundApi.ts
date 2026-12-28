@@ -14,6 +14,8 @@ import type {
   FundPeriodDto,
   FundPeriodInput,
   FundResidentCandidateDto,
+  InterestPreviewDto,
+  InterestRunDto,
   WithdrawOutcomeDto,
 } from "../types/fund";
 
@@ -247,5 +249,28 @@ export const fundApi = {
   async setDepositDormant(accountId: number, dormant: boolean): Promise<void> {
     ensureDesktop();
     return invoke<void>("set_fund_deposit_dormant", { accountId, dormant });
+  },
+  async previewDepositInterest(input: {
+    fund_id: number;
+    product_id: number;
+    period_start: string;
+    period_end: string;
+  }): Promise<InterestPreviewDto> {
+    ensureDesktop();
+    return invoke<InterestPreviewDto>("preview_fund_deposit_interest", { input });
+  },
+  async listInterestRuns(fundId: number): Promise<InterestRunDto[]> {
+    if (!isTauriRuntime()) return [];
+    return invoke<InterestRunDto[]>("list_fund_deposit_interest_runs", { fundId });
+  },
+  async requestInterestRun(input: {
+    fund_id: number;
+    product_id: number;
+    period_start: string;
+    period_end: string;
+    note?: string;
+  }): Promise<string> {
+    ensureDesktop();
+    return invoke<string>("request_fund_deposit_interest_run", { input });
   },
 };

@@ -192,6 +192,9 @@ pub fn run() {
             commands::fund::fund_deposit_cmd::deposit_to_fund_account,
             commands::fund::fund_deposit_cmd::withdraw_from_fund_account,
             commands::fund::fund_deposit_cmd::set_fund_deposit_dormant,
+            commands::fund::fund_interest_cmd::preview_fund_deposit_interest,
+            commands::fund::fund_interest_cmd::list_fund_deposit_interest_runs,
+            commands::fund::fund_interest_cmd::request_fund_deposit_interest_run,
         ])
         .run(tauri::generate_context!())
         .expect("error while running The Village desktop application");

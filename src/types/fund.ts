@@ -202,3 +202,43 @@ export interface WithdrawOutcomeDto {
   reference_no: string;
   balance_after_satang: number;
 }
+
+export interface InterestAccountBreakdown {
+  account_id: number;
+  account_no: string;
+  member_name: string;
+  gross_satang: number;
+  wht_satang: number;
+  net_satang: number;
+  segments_count: number;
+}
+
+export interface InterestPreviewDto {
+  product_id: number;
+  product_name: string;
+  period_start: string;
+  period_end: string;
+  accounts_count: number;
+  total_gross_satang: number;
+  total_wht_satang: number;
+  total_net_satang: number;
+  accounts: InterestAccountBreakdown[];
+}
+
+export interface InterestRunDto {
+  id: number;
+  fund_id: number;
+  product_id: number;
+  product_code: string;
+  product_name: string;
+  period_start: string;
+  period_end: string;
+  total_gross_satang: number;
+  total_wht_satang: number;
+  total_net_satang: number;
+  accounts_count: number;
+  status: "pending" | "posted" | "rejected";
+  created_by: string;
+  approved_by: string | null;
+  created_at: string;
+}

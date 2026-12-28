@@ -374,7 +374,7 @@
         id: "PF5",
         name: "Phase F5: Deposit Interest Calculation & Batch Posting",
         tasks: [
-          { id: "PF5-01", title: "Deposit Interest Preview, Maker-Checker Batch Run & Closure Accrual", layer: "Tauri IPC", desc: "คำนวณและบันทึกดอกเบี้ยเงินฝากแบบ batch พร้อม breakdown JSON, ภาษีหัก ณ ที่จ่าย (optional) และป้องกันการรันซ้ำรอบเดียวกัน", files: ["src-tauri/src/commands/fund/fund_deposit_cmd.rs", "src/components/fund/InterestRunModal.tsx"], status: "pending" }
+          { id: "PF5-01", title: "Deposit Interest Preview, Maker-Checker Batch Run & Closure Accrual", layer: "Tauri IPC", desc: "คำนวณและบันทึกดอกเบี้ยเงินฝากแบบ batch พร้อม breakdown JSON, ภาษีหัก ณ ที่จ่าย (optional) และป้องกันการรันซ้ำรอบเดียวกัน", files: ["src-tauri/src/commands/fund/fund_interest_cmd.rs", "src-tauri/src/commands/fund/fund_admin_cmd.rs", "src/components/fund/InterestRunModal.tsx", "src/pages/fund/FundDepositsPage.tsx"], status: "done" }
         ]
       },
       {

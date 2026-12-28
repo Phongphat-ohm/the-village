@@ -940,6 +940,27 @@ pub fn execute_capital_withdrawal_approval(
         return Ok(Some(tx_no));
     }
 
+    if req_type == "interest_run" {
+        let payload: serde_json::Value = serde_json::from_str(&payload_json)
+            .map_err(|_| AppError::Database("ข้อมูลคำขอดอกเบี้ยไม่ถูกต้อง".into()))?;
+        let run_id = payload["run_id"]
+            .as_i64()
+            .ok_or_else(|| AppError::Database("ไม่พบรหัสรอบคำนวณดอกเบี้ย".into()))?;
+        let jv_no = super::fund_interest_cmd::execute_interest_run_posting_tx(
+            tx,
+            run_id,
+            checker_username,
+            idempotency_key,
+        )?;
+        tx.execute(
+            "UPDATE fund_approval_requests
+             SET status = 'approved', checker_user_id = ?1, checker_username = ?2, checker_note = ?3, decided_at = ?4, updated_at = ?4, version = version + 1
+             WHERE id = ?5",
+            params![checker_user_id, checker_username, note, now, request_id],
+        )?;
+        return Ok(Some(jv_no));
+    }
+
     if req_type != "capital_withdrawal" {
         return Err(AppError::Validation("ประเภทคำขอนี้จะรองรับในเฟสถัดไป".into()));
     }

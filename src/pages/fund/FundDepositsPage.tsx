@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowDownLeft, ArrowUpRight, Landmark, Plus } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Calculator, Landmark, Plus } from "lucide-react";
 import { DataTable, type ColumnDef } from "../../components/DataTable";
 import { TableSkeleton } from "../../components/Loading";
 import { DepositProductModal } from "../../components/fund/DepositProductModal";
 import { DepositTxModal, type DepositTxMode } from "../../components/fund/DepositTxModal";
+import { InterestRunModal } from "../../components/fund/InterestRunModal";
 import { formatThaiDate } from "../../lib/format";
 import { formatSatang, fundApi } from "../../lib/fundApi";
 import { hasPermission } from "../../lib/permissions";
@@ -15,6 +16,7 @@ import type {
   FundDepositTxDto,
   FundEntityDto,
   FundMemberDto,
+  InterestRunDto,
 } from "../../types/fund";
 import type { SessionUser } from "../../types/models";
 
@@ -22,11 +24,12 @@ interface FundDepositsPageProps {
   user: SessionUser;
 }
 
-type SubTab = "accounts" | "products" | "history";
+type SubTab = "accounts" | "products" | "history" | "interest";
 
 export function FundDepositsPage({ user }: FundDepositsPageProps) {
   const canTransact = hasPermission(user, "fund.deposits.transact");
   const canManageProducts = hasPermission(user, "fund.deposits.products.manage");
+  const canRunInterest = hasPermission(user, "fund.deposits.interest.run");
 
   const [loading, setLoading] = useState(true);
   const [funds, setFunds] = useState<FundEntityDto[]>([]);
@@ -38,8 +41,10 @@ export function FundDepositsPage({ user }: FundDepositsPageProps) {
   const [txs, setTxs] = useState<FundDepositTxDto[]>([]);
   const [members, setMembers] = useState<FundMemberDto[]>([]);
   const [cashAccounts, setCashAccounts] = useState<FundCashAccountDto[]>([]);
+  const [interestRuns, setInterestRuns] = useState<InterestRunDto[]>([]);
 
   const [productModalOpen, setProductModalOpen] = useState(false);
+  const [interestModalOpen, setInterestModalOpen] = useState(false);
   const [txMode, setTxMode] = useState<DepositTxMode | null>(null);
   const [txTarget, setTxTarget] = useState<FundDepositAccountDto | null>(null);
 
@@ -61,18 +66,20 @@ export function FundDepositsPage({ user }: FundDepositsPageProps) {
 
   const loadAll = useCallback(async (fundId: number) => {
     try {
-      const [prods, accs, hist, mems, cash] = await Promise.all([
+      const [prods, accs, hist, mems, cash, runs] = await Promise.all([
         fundApi.listDepositProducts(fundId),
         fundApi.listDepositAccounts(fundId),
         fundApi.listDepositTransactions(fundId),
         fundApi.listMembers(fundId),
         fundApi.listCashAccounts(fundId),
+        fundApi.listInterestRuns(fundId),
       ]);
       setProducts(prods);
       setAccounts(accs);
       setTxs(hist);
       setMembers(mems);
       setCashAccounts(cash);
+      setInterestRuns(runs);
     } catch (err) {
       swal.toastError(err instanceof Error ? err.message : String(err));
     }
@@ -303,6 +310,63 @@ export function FundDepositsPage({ user }: FundDepositsPageProps) {
     },
   ];
 
+  const interestColumns: ColumnDef<InterestRunDto>[] = [
+    {
+      key: "product",
+      header: "ประเภทบัญชี",
+      searchValue: (r) => `${r.product_code} ${r.product_name}`,
+      render: (r) => (
+        <div>
+          <div className="font-mono-num font-semibold text-blue-700">{r.product_code}</div>
+          <div className="text-xs text-slate-500">{r.product_name}</div>
+        </div>
+      ),
+    },
+    {
+      key: "period",
+      header: "ช่วงคำนวณ",
+      sortValue: (r) => r.period_end,
+      render: (r) => (
+        <span className="font-mono-num text-xs text-slate-700">
+          {formatThaiDate(r.period_start)} – {formatThaiDate(r.period_end)}
+        </span>
+      ),
+    },
+    {
+      key: "accounts",
+      header: "จำนวนบัญชี",
+      align: "right",
+      render: (r) => <span className="font-mono-num">{r.accounts_count}</span>,
+    },
+    {
+      key: "net",
+      header: "ดอกเบี้ยสุทธิ (บาท)",
+      align: "right",
+      render: (r) => (
+        <span className="font-mono-num font-semibold text-emerald-700">
+          {formatSatang(r.total_net_satang)}
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      header: "สถานะ",
+      render: (r) => (
+        <span
+          className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+            r.status === "posted"
+              ? "bg-emerald-100 text-emerald-800"
+              : r.status === "pending"
+                ? "bg-amber-100 text-amber-800"
+                : "bg-red-100 text-red-700"
+          }`}
+        >
+          {r.status === "posted" ? "จ่ายแล้ว" : r.status === "pending" ? "รออนุมัติ" : "ปฏิเสธแล้ว"}
+        </span>
+      ),
+    },
+  ];
+
   return (
     <div className="mx-auto max-w-7xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -312,7 +376,16 @@ export function FundDepositsPage({ user }: FundDepositsPageProps) {
             จัดการประเภทบัญชี ออมทรัพย์ทั่วไป/สัจจะ เปิดบัญชี ฝาก-ถอน และปิดบัญชี (Maker-Checker)
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {canRunInterest && selectedFund && products.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setInterestModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-100"
+            >
+              <Calculator className="h-4 w-4" /> คำนวณดอกเบี้ย
+            </button>
+          )}
           {canManageProducts && selectedFund && (
             <button
               type="button"
@@ -392,6 +465,7 @@ export function FundDepositsPage({ user }: FundDepositsPageProps) {
                 ["accounts", `บัญชีเงินฝาก (${accounts.length})`],
                 ["products", `ประเภทบัญชีและดอกเบี้ย (${products.length})`],
                 ["history", `ประวัติฝาก-ถอนล่าสุด (${txs.length})`],
+                ["interest", `รอบจ่ายดอกเบี้ย (${interestRuns.length})`],
               ] as const
             ).map(([k, label]) => (
               <button
@@ -434,6 +508,14 @@ export function FundDepositsPage({ user }: FundDepositsPageProps) {
                 emptyText="ยังไม่มีรายการฝาก-ถอน"
               />
             )}
+            {subTab === "interest" && (
+              <DataTable
+                data={interestRuns}
+                columns={interestColumns}
+                rowKey={(r) => r.id}
+                emptyText="ยังไม่มีรอบการคำนวณดอกเบี้ย"
+              />
+            )}
           </div>
         </>
       )}
@@ -454,6 +536,13 @@ export function FundDepositsPage({ user }: FundDepositsPageProps) {
         cashAccounts={cashAccounts}
         onClose={() => setTxMode(null)}
         onSaved={() => selectedFund?.id && loadAll(selectedFund.id)}
+      />
+      <InterestRunModal
+        open={interestModalOpen}
+        fundId={selectedFund?.id ?? null}
+        products={products}
+        onClose={() => setInterestModalOpen(false)}
+        onSubmitted={() => selectedFund?.id && loadAll(selectedFund.id)}
       />
     </div>
   );
