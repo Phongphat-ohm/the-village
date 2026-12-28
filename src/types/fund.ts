@@ -242,3 +242,85 @@ export interface InterestRunDto {
   approved_by: string | null;
   created_at: string;
 }
+
+export interface FundLoanProductDto {
+  id: number;
+  fund_id: number;
+  code: string;
+  name: string;
+  interest_method: "reducing_pmt" | "reducing_equal_principal" | "flat_rate";
+  annual_rate_bps: number;
+  interest_basis: "actual_365" | "actual_actual";
+  min_amount_satang: number;
+  max_amount_satang: number;
+  min_term: number;
+  max_term: number;
+  min_membership_days: number;
+  max_deposit_multiplier_bps: number | null;
+  max_active_contracts_per_member: number;
+  required_guarantors: number;
+  max_guarantees_per_member: number;
+  grace_period_days: number;
+  penalty_type: "none" | "percent_per_annum" | "fixed_per_installment";
+  penalty_value: number;
+  early_rebate_bps: number;
+  is_active: boolean;
+}
+
+export interface FundLoanApplicationDto {
+  id: number;
+  fund_id: number;
+  app_no: string;
+  member_id: number;
+  member_no: string;
+  member_name: string;
+  product_id: number;
+  product_name: string;
+  requested_amount_satang: number;
+  requested_term: number;
+  repayment_frequency: string;
+  purpose: string;
+  eligibility_snapshot_json: string;
+  status: "draft" | "submitted" | "approved" | "partially_approved" | "rejected";
+  approved_amount_satang: number | null;
+  approved_term: number | null;
+  decision_reason: string;
+  created_by: string;
+  decided_by: string | null;
+  has_contract: boolean;
+  created_at: string;
+}
+
+export interface FundLoanContractDto {
+  id: number;
+  fund_id: number;
+  contract_no: string;
+  application_id: number;
+  member_id: number;
+  member_no: string;
+  member_name: string;
+  product_id: number;
+  product_name: string;
+  principal_satang: number;
+  outstanding_principal_satang: number;
+  advance_credit_satang: number;
+  status: "pending_signature" | "signed" | "active" | "overdue" | "defaulted" | "closed";
+  signed_date: string | null;
+  disbursed_date: string | null;
+  maturity_date: string | null;
+  closed_date: string | null;
+  created_at: string;
+}
+
+export interface FundLoanScheduleDto {
+  id: number;
+  installment_no: number;
+  due_date: string;
+  principal_due_satang: number;
+  interest_due_satang: number;
+  paid_principal_satang: number;
+  paid_interest_satang: number;
+  paid_penalty_satang: number;
+  remaining_principal_after_satang: number;
+  status: "upcoming" | "partial" | "paid" | "waived";
+}

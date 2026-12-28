@@ -10,6 +10,10 @@ import type {
   FundEntityDto,
   FundEntityInput,
   FundJournalEntryDto,
+  FundLoanApplicationDto,
+  FundLoanContractDto,
+  FundLoanProductDto,
+  FundLoanScheduleDto,
   FundMemberDto,
   FundPeriodDto,
   FundPeriodInput,
@@ -272,5 +276,58 @@ export const fundApi = {
   }): Promise<string> {
     ensureDesktop();
     return invoke<string>("request_fund_deposit_interest_run", { input });
+  },
+  async listLoanProducts(fundId: number): Promise<FundLoanProductDto[]> {
+    if (!isTauriRuntime()) return [];
+    return invoke<FundLoanProductDto[]>("list_fund_loan_products", { fundId });
+  },
+  async createLoanProduct(input: Record<string, unknown>): Promise<number> {
+    ensureDesktop();
+    return invoke<number>("create_fund_loan_product", { input });
+  },
+  async listLoanApplications(fundId: number): Promise<FundLoanApplicationDto[]> {
+    if (!isTauriRuntime()) return [];
+    return invoke<FundLoanApplicationDto[]>("list_fund_loan_applications", { fundId });
+  },
+  async submitLoanApplication(input: Record<string, unknown>): Promise<[string, string[]]> {
+    ensureDesktop();
+    return invoke<[string, string[]]>("submit_fund_loan_application", { input });
+  },
+  async decideLoanApplication(input: {
+    application_id: number;
+    decision: "approved" | "partially_approved" | "rejected";
+    approved_amount_satang?: number | null;
+    approved_term?: number | null;
+    reason: string;
+  }): Promise<void> {
+    ensureDesktop();
+    return invoke<void>("decide_fund_loan_application", { input });
+  },
+  async listLoanContracts(fundId: number): Promise<FundLoanContractDto[]> {
+    if (!isTauriRuntime()) return [];
+    return invoke<FundLoanContractDto[]>("list_fund_loan_contracts", { fundId });
+  },
+  async createLoanContract(applicationId: number, startDate: string): Promise<string> {
+    ensureDesktop();
+    return invoke<string>("create_fund_loan_contract", { applicationId, startDate });
+  },
+  async confirmContractSigned(contractId: number, signedDate: string): Promise<void> {
+    ensureDesktop();
+    return invoke<void>("confirm_fund_loan_contract_signed", { contractId, signedDate });
+  },
+  async disburseLoanContract(input: {
+    contract_id: number;
+    disbursed_date: string;
+    channel: "cash" | "bank" | "deposit_account";
+    cash_account_id?: number | null;
+    deposit_account_id?: number | null;
+    idempotency_key: string;
+  }): Promise<string> {
+    ensureDesktop();
+    return invoke<string>("disburse_fund_loan_contract", { input });
+  },
+  async getLoanSchedules(contractId: number): Promise<FundLoanScheduleDto[]> {
+    if (!isTauriRuntime()) return [];
+    return invoke<FundLoanScheduleDto[]>("get_fund_loan_schedules", { contractId });
   },
 };
