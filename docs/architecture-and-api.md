@@ -33,6 +33,7 @@
 | **รายงานและส่งออก** | `reports.view`, `reports.export` |
 | **ระบบประปาหมู่บ้าน** | `water.view`, `water.meters.manage`, `water.rates.manage`, `water.readings.create`, `water.bills.pay`, `water.bills.void`, `water.reports.export` |
 | **กองทุนร้านค้าหมู่บ้าน** | `shop.pos`, `shop.members.view`, `shop.members.manage`, `shop.products.view`, `shop.products.manage`, `shop.stock.adjust`, `shop.coupons.manage`, `shop.sales.view`, `shop.sales.void`, `shop.credit.collect`, `shop.dividends.manage`, `shop.reports.view`, `shop.reports.export`, `shop.settings` |
+| **กองทุนชุมชน (Phase F0–F9)** | `fund.view`, `fund.manage`, `fund.members.view`, `fund.members.manage`, `fund.deposits.view`, `fund.deposits.transact`, `fund.deposits.products.manage`, `fund.deposits.interest.run`, `fund.loans.view`, `fund.loans.products.manage`, `fund.loans.apply`, `fund.loans.approve`, `fund.loans.disburse`, `fund.loans.repay`, `fund.approvals.act`, `fund.transactions.reverse`, `fund.accounting.reconcile`, `fund.reports.view`, `fund.reports.export` |
 | **ตั้งค่าและระบบ** | `settings.general`, `settings.users`, `settings.roles`, `settings.audit`, `settings.backup`, `settings.sync`, `settings.reset` |
 
 ## 3. Tauri IPC Commands & Cloud REST API Inventory

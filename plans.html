@@ -330,6 +330,84 @@
           { id: "P16-01", title: "Refactor pdfWaterReceipt.ts & Add Batch A4 2-Up / A5 Landscape Generator", layer: "PDF/Reports", desc: "แยก buildSingleWaterReceiptBlocks และเพิ่ม buildWaterReceiptBatchPdfBytes รองรับเรียงตามคุ้ม/บ้านเลขที่, A4 2 ใบ/หน้า พร้อมเส้นประตัดกระดาษ และ A5 แนวนอน 1 ใบ/หน้า", files: ["src/lib/pdfWaterReceipt.ts"], status: "done" },
           { id: "P16-02", title: "Add WaterBatchPrintModal & Integrate into WaterBillsPage", layer: "UI/UX", desc: "สร้างหน้าต่างกรองพิมพ์ใบแจ้งหนี้ทั้งคุ้ม/ทั้งหมู่บ้าน หรือเลือกเฉพาะรายบุคคล พร้อมกรองสถานะ (ค่าเริ่มต้นรอชำระ) และรูปแบบกระดาษ", files: ["src/components/water/WaterBatchPrintModal.tsx", "src/pages/WaterBillsPage.tsx"], status: "done" }
         ]
+      },
+      {
+        id: "PF0",
+        name: "Phase F0: Community Fund Charter, BRS & Docs Sync",
+        tasks: [
+          { id: "PF0-01", title: "Community Fund BRS, Financial Rules & 18 Workflows Documentation", layer: "Docs", desc: "บันทึกผลการสัมภาษณ์ Q1–Q28, ขอบเขตทางกฎหมาย, สูตรการเงิน Decimal-safe, 18 Workflows และแผนพัฒนา Phase F0–F9 ลง docs/community-fund-brs.md และซิงก์ docs/", files: ["docs/community-fund-brs.md", "docs/README.md", "docs/database-schema.md", "docs/architecture-and-api.md", "plans.html"], status: "done" }
+        ]
+      },
+      {
+        id: "PF1",
+        name: "Phase F1: Rust Financial Engine (village-core/fund)",
+        tasks: [
+          { id: "PF1-01", title: "Decimal-Safe Money, Deposit Daily Interest & Rate History Engine", layer: "Core", desc: "สร้าง money.rs (i64 satang + rust_decimal Round Half Up) และ interest.rs (Daily Balance 6-dec accrual, Actual/365 & Actual/Actual leap year, effective-dated rates, optional WHT)", files: ["crates/village-core/Cargo.toml", "crates/village-core/src/fund/mod.rs", "crates/village-core/src/fund/money.rs", "crates/village-core/src/fund/interest.rs"], status: "pending" },
+          { id: "PF1-02", title: "Loan Amortization, Waterfall, Advance Installment & Double-Entry Validator", layer: "Core", desc: "สร้าง loan_math.rs (Reducing PMT, Equal Principal, Flat Rate, Penalty, Waterfall, Advance Installment, Early Settlement), eligibility.rs และ ledger.rs (Dr == Cr) พร้อม 40+ unit tests", files: ["crates/village-core/src/fund/loan_math.rs", "crates/village-core/src/fund/eligibility.rs", "crates/village-core/src/fund/ledger.rs", "crates/village-core/src/fund/models.rs"], status: "pending" }
+        ]
+      },
+      {
+        id: "PF2",
+        name: "Phase F2: DB Migrations, RBAC & Multi-Fund Capital Management",
+        tasks: [
+          { id: "PF2-01", title: "20 Community Fund SQLite Tables & fund.* RBAC Permissions", layer: "Tauri IPC", desc: "เพิ่ม additive migration 20 ตาราง fund_* (พร้อม sync metadata และ idempotency_key) + สิทธิ์ fund.* 18 รายการ + แม่แบบบทบาทกองทุน 6 บทบาท", files: ["src-tauri/src/db/migrations.rs", "crates/village-core/src/auth.rs"], status: "pending" },
+          { id: "PF2-02", title: "Multi-Fund CRUD, Cash/Bank Accounts, Capital Tx (Maker-Checker) & UI", layer: "UI/UX", desc: "คำสั่ง fund_admin_cmd.rs + หน้า FundManagementPage, FundFormModal, CapitalTxModal พร้อมตรวจเงินสำรองสภาพคล่องขั้นต่ำและลงบัญชีคู่อัตโนมัติ", files: ["src-tauri/src/commands/fund/fund_admin_cmd.rs", "src/pages/fund/FundManagementPage.tsx", "src/components/fund/FundFormModal.tsx", "src/components/fund/CapitalTxModal.tsx"], status: "pending" }
+        ]
+      },
+      {
+        id: "PF3",
+        name: "Phase F3: Fund Member Management (Linked to Residents)",
+        tasks: [
+          { id: "PF3-01", title: "Fund Members Backend, Entry Fee Ledger & Clear-Before-Exit Guard", layer: "Tauri IPC", desc: "บังคับผูก resident_id NOT NULL (UNIQUE(fund_id, resident_id)), บันทึกค่าธรรมเนียมแรกเข้า, บล็อกลาออกเมื่อมีเงินฝาก/หนี้/ภาระค้ำประกัน, แนบเอกสารใน vault/", files: ["src-tauri/src/commands/fund/fund_member_cmd.rs"], status: "pending" },
+          { id: "PF3-02", title: "FundMembersPage & Member Enrollment / Status Modals", layer: "UI/UX", desc: "หน้าจัดการสมาชิกกองทุน (Autocomplete เลือกจาก residents, PDPA masked ID + On-Demand Reveal, แนบเอกสาร, เปลี่ยนสถานะ)", files: ["src/pages/fund/FundMembersPage.tsx", "src/components/fund/FundMemberModal.tsx"], status: "pending" }
+        ]
+      },
+      {
+        id: "PF4",
+        name: "Phase F4: Deposit Products, Accounts & Transactions",
+        tasks: [
+          { id: "PF4-01", title: "Deposit Products, Rate History, Open/Deposit/Withdraw/Close Backend", layer: "Tauri IPC", desc: "รองรับออมทรัพย์ทั่วไปและออมทรัพย์พิเศษ/สัจจะ, ตรวจยอดขั้นต่ำ/จำนวนครั้งถอน/ล็อกวัน, ถอนเกินเพดานและปิดบัญชีผ่าน Maker-Checker, Idempotency Key", files: ["src-tauri/src/commands/fund/fund_deposit_cmd.rs"], status: "pending" },
+          { id: "PF4-02", title: "FundDepositsPage, DepositProductModal & DepositTxModal", layer: "UI/UX", desc: "หน้าจัดการประเภทบัญชี บัญชีเงินฝาก และทำรายการฝาก/ถอน/ปิดบัญชี/ทำเครื่องหมาย Dormant", files: ["src/pages/fund/FundDepositsPage.tsx", "src/components/fund/DepositProductModal.tsx", "src/components/fund/DepositTxModal.tsx"], status: "pending" }
+        ]
+      },
+      {
+        id: "PF5",
+        name: "Phase F5: Deposit Interest Calculation & Batch Posting",
+        tasks: [
+          { id: "PF5-01", title: "Deposit Interest Preview, Maker-Checker Batch Run & Closure Accrual", layer: "Tauri IPC", desc: "คำนวณและบันทึกดอกเบี้ยเงินฝากแบบ batch พร้อม breakdown JSON, ภาษีหัก ณ ที่จ่าย (optional) และป้องกันการรันซ้ำรอบเดียวกัน", files: ["src-tauri/src/commands/fund/fund_deposit_cmd.rs", "src/components/fund/InterestRunModal.tsx"], status: "pending" }
+        ]
+      },
+      {
+        id: "PF6",
+        name: "Phase F6: Loan Products & 4-Event Loan Origination",
+        tasks: [
+          { id: "PF6-01", title: "Loan Products, Application, Eligibility, Approval, Contract & Disbursement", layer: "Tauri IPC", desc: "แยก 4 เหตุการณ์ชัดเจน (Application -> Approval -> Contract -> Disbursement), ตรวจคุณสมบัติ/ผู้ค้ำ/เพดานดอกเบี้ย 15%/เงินสำรองขั้นต่ำ, เบิกจ่าย 3 ช่องทาง", files: ["src-tauri/src/commands/fund/fund_loan_cmd.rs"], status: "pending" },
+          { id: "PF6-02", title: "FundLoansPage & Origination Modals", layer: "UI/UX", desc: "หน้าจัดการผลิตภัณฑ์สินเชื่อ คำขอกู้ การอนุมัติ (เต็ม/บางส่วน/ปฏิเสธ) ยืนยันสัญญา และการเบิกจ่าย", files: ["src/pages/fund/FundLoansPage.tsx", "src/components/fund/LoanProductModal.tsx", "src/components/fund/LoanApplicationModal.tsx", "src/components/fund/LoanApprovalModal.tsx", "src/components/fund/LoanDisbursementModal.tsx"], status: "pending" }
+        ]
+      },
+      {
+        id: "PF7",
+        name: "Phase F7: Loan Repayment, Aging/NPL & Maker-Checker Reversals",
+        tasks: [
+          { id: "PF7-01", title: "Repayment Waterfall, Advance Installment, Early Settlement & LIFO Reversal", layer: "Tauri IPC", desc: "รับชำระ 3 ช่องทาง, ตัดยอด ค่าปรับ->ดอกเบี้ย->เงินต้น, พักยอดเกินเป็น Advance Installment, ปิดบัญชีก่อนกำหนด, จัดชั้น Aging/NPL และกลับรายการ LIFO ผ่าน Maker-Checker", files: ["src-tauri/src/commands/fund/fund_repayment_cmd.rs", "src-tauri/src/commands/fund/fund_approval_cmd.rs"], status: "pending" },
+          { id: "PF7-02", title: "FundApprovalsPage, LoanRepaymentModal & ReversalRequestModal", layer: "UI/UX", desc: "คิวอนุมัติ Maker-Checker กลาง (ถอนเงินเกินเพดาน, ลดทุน, ดอกเบี้ย, สินเชื่อ, กลับรายการ) และหน้าต่างรับชำระ/ปิดบัญชีก่อนกำหนด", files: ["src/pages/fund/FundApprovalsPage.tsx", "src/components/fund/LoanRepaymentModal.tsx", "src/components/fund/ReversalRequestModal.tsx"], status: "pending" }
+        ]
+      },
+      {
+        id: "PF8",
+        name: "Phase F8: Ledger, Reconciliation, Thai PDFs & Excel Reports",
+        tasks: [
+          { id: "PF8-01", title: "FundDashboardPage, FundLedgerPage, Reconciliation & Operating Expenses", layer: "UI/UX", desc: "แดชบอร์ดภาพรวมกองทุน, สมุดบัญชีคู่ Dr/Cr, บันทึกค่าใช้จ่ายดำเนินงาน และการกระทบยอดเงินสด/ธนาคาร", files: ["src-tauri/src/commands/fund/fund_report_cmd.rs", "src/pages/fund/FundDashboardPage.tsx", "src/pages/fund/FundLedgerPage.tsx", "src/components/fund/ReconciliationModal.tsx"], status: "pending" },
+          { id: "PF8-02", title: "A4 Thai PDFs (Receipt, Statement, Contract) & 10 Reports PDF/Excel", layer: "PDF/Reports", desc: "ใบเสร็จฝาก/ถอน/ชำระหนี้, Deposit Statement, สัญญากู้พร้อมตารางผ่อน และรายงาน 10 กลุ่มส่งออก PDF/.xlsx", files: ["src/lib/pdfFundReceipt.ts", "src/lib/pdfDepositStatement.ts", "src/lib/pdfLoanContract.ts", "src/lib/exportFundExcel.ts", "src/pages/fund/FundReportsPage.tsx"], status: "pending" }
+        ]
+      },
+      {
+        id: "PF9",
+        name: "Phase F9: Cloud PostgreSQL Sync, REST API, Web View & Hardening",
+        tasks: [
+          { id: "PF9-01", title: "PostgreSQL 0008_community_fund.sql & Axum REST Routes", layer: "Server/PG", desc: "Migration PostgreSQL ครบ 20 ตาราง + Axum routes กลุ่ม /api/v1/fund/* พร้อม SELECT FOR UPDATE และ RBAC", files: ["crates/village-server/migrations/0008_community_fund.sql", "crates/village-server/src/routes/fund/mod.rs"], status: "pending" },
+          { id: "PF9-02", title: "HttpApiTransport Web View, Security Audit & Full Verification Gate", layer: "QA/Release", desc: "เชื่อม Transport Adapter สำหรับ Web View, ตรวจ Checklist ความปลอดภัยทั้งหมด, ผ่าน cargo test --workspace + pnpm build + pnpm build:web", files: ["src/lib/transport/types.ts", "src/lib/transport/tauriTransport.ts", "src/lib/transport/httpTransport.ts", "src/lib/api.ts"], status: "pending" }
+        ]
       }
     ];
 

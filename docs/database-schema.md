@@ -100,3 +100,14 @@
 - **`shop_sale_returns`** & **`shop_sale_return_items`** (`AppendOnly`): การคืนสินค้าบางรายการพร้อมตีกลับสต็อก
 - **`shop_credit_payments`** (`AppendOnly`): การรับชำระหนี้เงินเชื่อสมาชิก (เต็มหรือบางส่วน)
 - **`shop_dividend_periods`** (`StateMachine`: `draft -> approved -> completed`) & **`shop_dividend_payouts`** (`unpaid -> paid`): ระบบปันผลตามหุ้นและเฉลี่ยคืนตามยอดซื้อประจำปี
+
+## 6. ระบบกองทุนชุมชน — เงินฝากและสินเชื่อ (Phase F0–F9: Community Fund Tables — Planned)
+
+> รายละเอียดกฎการเงินครบถ้วนดูที่ [community-fund-brs.md](./community-fund-brs.md) — เก็บยอดเงินทั้งหมดเป็นจำนวนเต็มสตางค์ (`INTEGER` / `BIGINT` satang) ปราศจาก floating-point และมีคอลัมน์ Sync มาตรฐานครบทุกตาราง
+
+กลุ่มตาราง 20 ตาราง (`fund_*`) ใน SQLite WAL (`src-tauri/src/db/migrations.rs`) และ PostgreSQL (`crates/village-server/migrations/0008_community_fund.sql`):
+- **โครงสร้างกองทุนและสภาพคล่อง**: `fund_entities` (Multi-Fund), `fund_accounting_periods`, `fund_cash_accounts` (`cash` | `bank`), `fund_operating_expenses`, `fund_reconciliations`
+- **สมาชิกกองทุน**: `fund_members` (`resident_id NOT NULL REFERENCES residents(id)`, `UNIQUE(fund_id, resident_id)`), `fund_member_documents` (เก็บไฟล์ใน `vault/`)
+- **ระบบเงินฝากและดอกเบี้ย**: `fund_deposit_products`, `fund_deposit_rate_history` (Effective-dated), `fund_deposit_accounts`, `fund_deposit_transactions` (`AppendOnly` + `idempotency_key`), `fund_deposit_interest_runs`
+- **ระบบสินเชื่อและการรับชำระ**: `fund_loan_products`, `fund_loan_applications`, `fund_loan_guarantors`, `fund_loan_collaterals`, `fund_loan_contracts` (`pending_signature -> signed -> active -> overdue -> defaulted -> closed`), `fund_loan_schedules`, `fund_loan_repayments` (`AppendOnly` + `idempotency_key`)
+- **การอนุมัติและบัญชีคู่**: `fund_approval_requests` (Maker-Checker queue), `fund_journal_entries` & `fund_journal_lines` (`AppendOnly`, บังคับ `SUM(debit_satang) == SUM(credit_satang)`)
