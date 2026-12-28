@@ -359,3 +359,55 @@ export interface AgingRefreshSummaryDto {
   overdue_count: number;
   defaulted_count: number;
 }
+
+export interface TrialBalanceRowDto {
+  account_code: string;
+  account_name: string;
+  debit_satang: number;
+  credit_satang: number;
+}
+
+export interface AgingSummaryDto {
+  current_satang: number;
+  days_1_30_satang: number;
+  days_31_60_satang: number;
+  days_61_90_satang: number;
+  over_90_satang: number;
+}
+
+export interface FundFinancialSummaryDto {
+  fund_id: number;
+  active_members: number;
+  total_cash_bank_satang: number;
+  total_deposits_satang: number;
+  total_loans_outstanding_satang: number;
+  total_income_satang: number;
+  total_expense_satang: number;
+  net_surplus_satang: number;
+  trial_balance_debit_satang: number;
+  trial_balance_credit_satang: number;
+  trial_balance: TrialBalanceRowDto[];
+  aging: AgingSummaryDto;
+}
+
+export interface OperatingExpenseDto {
+  id: number;
+  expense_no: string;
+  expense_date: string;
+  category: string;
+  description: string;
+  cash_account_name: string;
+  amount_satang: number;
+  created_by: string;
+}
+
+export interface ReconciliationDto {
+  id: number;
+  cash_account_name: string;
+  reconcile_date: string;
+  ledger_balance_satang: number;
+  counted_balance_satang: number;
+  variance_satang: number;
+  note: string;
+  created_by: string;
+}

@@ -210,6 +210,11 @@ pub fn run() {
             commands::fund::fund_repayment_cmd::refresh_fund_loan_aging,
             commands::fund::fund_repayment_cmd::list_fund_loan_repayments,
             commands::fund::fund_repayment_cmd::request_fund_loan_repayment_reversal,
+            commands::fund::fund_report_cmd::get_fund_financial_summary,
+            commands::fund::fund_report_cmd::record_fund_operating_expense,
+            commands::fund::fund_report_cmd::list_fund_operating_expenses,
+            commands::fund::fund_report_cmd::record_fund_reconciliation,
+            commands::fund::fund_report_cmd::list_fund_reconciliations,
         ])
         .run(tauri::generate_context!())
         .expect("error while running The Village desktop application");

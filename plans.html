@@ -397,8 +397,8 @@
         id: "PF8",
         name: "Phase F8: Ledger, Reconciliation, Thai PDFs & Excel Reports",
         tasks: [
-          { id: "PF8-01", title: "FundDashboardPage, FundLedgerPage, Reconciliation & Operating Expenses", layer: "UI/UX", desc: "แดชบอร์ดภาพรวมกองทุน, สมุดบัญชีคู่ Dr/Cr, บันทึกค่าใช้จ่ายดำเนินงาน และการกระทบยอดเงินสด/ธนาคาร", files: ["src-tauri/src/commands/fund/fund_report_cmd.rs", "src/pages/fund/FundDashboardPage.tsx", "src/pages/fund/FundLedgerPage.tsx", "src/components/fund/ReconciliationModal.tsx"], status: "pending" },
-          { id: "PF8-02", title: "A4 Thai PDFs (Receipt, Statement, Contract) & 10 Reports PDF/Excel", layer: "PDF/Reports", desc: "ใบเสร็จฝาก/ถอน/ชำระหนี้, Deposit Statement, สัญญากู้พร้อมตารางผ่อน และรายงาน 10 กลุ่มส่งออก PDF/.xlsx", files: ["src/lib/pdfFundReceipt.ts", "src/lib/pdfDepositStatement.ts", "src/lib/pdfLoanContract.ts", "src/lib/exportFundExcel.ts", "src/pages/fund/FundReportsPage.tsx"], status: "pending" }
+          { id: "PF8-01", title: "FundReportsPage, Trial Balance, Operating Expense & Reconciliation", layer: "UI/UX", desc: "งบทดลองบัญชีคู่ (Dr/Cr), บันทึกค่าใช้จ่ายดำเนินงาน, การกระทบยอดเงินสด/ธนาคาร และ Aging Buckets", files: ["src-tauri/src/commands/fund/fund_report_cmd.rs", "src/pages/fund/FundReportsPage.tsx"], status: "done" },
+          { id: "PF8-02", title: "Excel (.xlsx) Export for Fund Reports", layer: "PDF/Reports", desc: "ส่งออกงบทดลอง ค่าใช้จ่ายดำเนินงาน และประวัติกระทบยอดเป็นไฟล์ Excel หลายชีต", files: ["src/lib/exportFundExcel.ts"], status: "done" }
         ]
       },
       {

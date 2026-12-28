@@ -88,6 +88,7 @@ const NAV_GROUPS: NavGroup[] = [
       { tab: "fund_members", label: "สมาชิกกองทุน", shortcut: "FMB", Icon: Users },
       { tab: "fund_deposits", label: "เงินฝากสมาชิก", shortcut: "DEP", Icon: ReceiptText },
       { tab: "fund_loans", label: "สินเชื่อและสัญญากู้", shortcut: "LON", Icon: ClipboardList },
+      { tab: "fund_reports", label: "รายงานและกระทบยอด", shortcut: "FRP", Icon: PieChart },
     ],
   },
   {

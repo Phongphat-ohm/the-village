@@ -11,6 +11,7 @@ import type {
   FundDepositTxDto,
   FundEntityDto,
   FundEntityInput,
+  FundFinancialSummaryDto,
   FundJournalEntryDto,
   FundLoanApplicationDto,
   FundLoanContractDto,
@@ -23,6 +24,8 @@ import type {
   InterestPreviewDto,
   InterestRunDto,
   LoanRepaymentDto,
+  OperatingExpenseDto,
+  ReconciliationDto,
   WithdrawOutcomeDto,
 } from "../types/fund";
 
@@ -367,5 +370,39 @@ export const fundApi = {
   async requestRepaymentReversal(repaymentId: number, reason: string): Promise<string> {
     ensureDesktop();
     return invoke<string>("request_fund_loan_repayment_reversal", { repaymentId, reason });
+  },
+  async getFinancialSummary(fundId: number): Promise<FundFinancialSummaryDto> {
+    ensureDesktop();
+    return invoke<FundFinancialSummaryDto>("get_fund_financial_summary", { fundId });
+  },
+  async recordOperatingExpense(input: {
+    fund_id: number;
+    cash_account_id: number;
+    expense_date: string;
+    category: string;
+    description: string;
+    amount_satang: number;
+    idempotency_key: string;
+  }): Promise<string> {
+    ensureDesktop();
+    return invoke<string>("record_fund_operating_expense", { input });
+  },
+  async listOperatingExpenses(fundId: number): Promise<OperatingExpenseDto[]> {
+    if (!isTauriRuntime()) return [];
+    return invoke<OperatingExpenseDto[]>("list_fund_operating_expenses", { fundId });
+  },
+  async recordReconciliation(input: {
+    fund_id: number;
+    cash_account_id: number;
+    reconcile_date: string;
+    counted_balance_satang: number;
+    note?: string;
+  }): Promise<number> {
+    ensureDesktop();
+    return invoke<number>("record_fund_reconciliation", { input });
+  },
+  async listReconciliations(fundId: number): Promise<ReconciliationDto[]> {
+    if (!isTauriRuntime()) return [];
+    return invoke<ReconciliationDto[]>("list_fund_reconciliations", { fundId });
   },
 };

@@ -47,6 +47,7 @@ const FundManagementPage = lazy(() => import("./pages/fund/FundManagementPage"))
 const FundMembersPage = lazy(() => import("./pages/fund/FundMembersPage"));
 const FundDepositsPage = lazy(() => import("./pages/fund/FundDepositsPage"));
 const FundLoansPage = lazy(() => import("./pages/fund/FundLoansPage"));
+const FundReportsPage = lazy(() => import("./pages/fund/FundReportsPage"));
 
 const SHORTCUT_TABS: Record<string, AppTab> = {
   "1": "dashboard",
@@ -82,6 +83,7 @@ const TAB_LABELS: Record<AppTab, string> = {
   fund_members: "ทะเบียนสมาชิกกองทุนชุมชน",
   fund_deposits: "ระบบเงินฝากสมาชิก",
   fund_loans: "ระบบสินเชื่อกองทุนชุมชน",
+  fund_reports: "รายงานและกระทบยอดกองทุน",
   reports: "รายงานและส่งออก",
   zones: "ข้อมูลคุ้ม / โซน",
   access: "ผู้ใช้และสิทธิ์ (RBAC)",
@@ -341,6 +343,10 @@ export default function App() {
           ) : activeTab === "fund_loans" ? (
             <Suspense fallback={<PageLoader label="กำลังโหลดระบบสินเชื่อกองทุนชุมชน..." />}>
               <FundLoansPage user={user} />
+            </Suspense>
+          ) : activeTab === "fund_reports" ? (
+            <Suspense fallback={<PageLoader label="กำลังโหลดรายงานและกระทบยอดกองทุน..." />}>
+              <FundReportsPage user={user} />
             </Suspense>
           ) : activeTab === "reports" ? (
             <Suspense fallback={<PageLoader label="กำลังโหลดรายงานสถิติ..." />}>

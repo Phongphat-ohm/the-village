@@ -654,6 +654,7 @@ export type AppTab =
   | "fund_members"
   | "fund_deposits"
   | "fund_loans"
+  | "fund_reports"
   | "reports"
   | "zones"
   | "access"
