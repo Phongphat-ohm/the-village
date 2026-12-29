@@ -678,6 +678,9 @@ pub fn apply_remote_event(
         other if other.starts_with("shop_") => {
             crate::sync::shop_apply::apply_remote_shop_event(tx, ev)
         }
+        other if other.starts_with("fund_") || other == "user_fund_access" => {
+            crate::sync::fund_apply::apply_remote_fund_event(tx, ev)
+        }
         _ => Ok(false),
     }
 }

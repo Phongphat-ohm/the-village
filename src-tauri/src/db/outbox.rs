@@ -363,6 +363,9 @@ pub fn enqueue_all_local_snapshot(tx: &Transaction<'_>) -> AppResult<usize> {
     // Village Shop Fund entities in strict FK order
     count += crate::db::shop_outbox::enqueue_all_shop_snapshot(tx)?;
 
+    // Community Fund entities & Per-Fund RBAC scopes in strict FK order
+    count += crate::db::fund_outbox::enqueue_all_fund_snapshot(tx)?;
+
     Ok(count)
 }
 

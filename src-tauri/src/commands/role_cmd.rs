@@ -454,6 +454,7 @@ pub fn create_user(state: State<'_, AppState>, input: CreateUserInput) -> AppRes
                     )?;
                 }
             }
+            crate::db::fund_outbox::enqueue_user_fund_access(tx, uid)?;
             write_audit_log(
                 tx,
                 &actor.username,
@@ -562,6 +563,7 @@ pub fn update_user(state: State<'_, AppState>, id: i64, input: UpdateUserInput) 
                         )?;
                     }
                 }
+                crate::db::fund_outbox::enqueue_user_fund_access(tx, id)?;
             }
             write_audit_log(
                 tx,

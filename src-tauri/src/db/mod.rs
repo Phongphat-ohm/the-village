@@ -1,4 +1,5 @@
 pub mod fund_migrations;
+pub mod fund_outbox;
 pub mod migrations;
 pub mod outbox;
 pub mod shop_outbox;

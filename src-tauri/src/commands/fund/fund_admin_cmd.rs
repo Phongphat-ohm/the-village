@@ -337,8 +337,10 @@ pub fn create_fund(state: State<'_, AppState>, input: FundEntityInput) -> AppRes
             None,
             Some(&format!("{{\"code\":\"{}\",\"name\":\"{}\"}}", code, name)),
         )?;
+        crate::db::fund_outbox::enqueue_fund_entity(tx, fund_id, "upsert")?;
         Ok(fund_id)
     })?;
+    state.sync_notify.notify_one();
     Ok(id)
 }
 
@@ -389,8 +391,11 @@ pub fn update_fund(state: State<'_, AppState>, fund_id: i64, input: FundEntityIn
             None,
             Some(&format!("{{\"code\":\"{}\",\"name\":\"{}\"}}", code, name)),
         )?;
+        crate::db::fund_outbox::enqueue_fund_entity(tx, fund_id, "upsert")?;
         Ok(())
-    })
+    })?;
+    state.sync_notify.notify_one();
+    Ok(())
 }
 
 #[tauri::command]

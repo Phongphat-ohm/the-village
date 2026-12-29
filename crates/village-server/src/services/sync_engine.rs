@@ -672,6 +672,10 @@ pub async fn apply_event_to_pg(
             crate::services::shop_sync::apply_shop_event_to_pg(tx, tenant_id, origin_device_id, ev)
                 .await
         }
+        other if other.starts_with("fund_") || other == "user_fund_access" => {
+            crate::services::fund_sync::apply_fund_event_to_pg(tx, tenant_id, origin_device_id, ev)
+                .await
+        }
         _ => Ok(true),
     }
 }
