@@ -1,12 +1,12 @@
 # The Village — ระบบบริหารจัดการหมู่บ้าน
 
-[![Version v1.3.2](https://img.shields.io/badge/version-v1.3.2-1d4ed8)](./CHANGELOG.md)
+[![Version v1.4.0](https://img.shields.io/badge/version-v1.4.0-1d4ed8)](./CHANGELOG.md)
 
 แอปพลิเคชันบริหารจัดการข้อมูลหมู่บ้านครบวงจร (**ทะเบียนหมู่บ้าน • ประปา • ร้านค้าชุมชน • กองทุนชุมชน**) แบบ **Offline-First Desktop (Tauri v2 + Rust + SQLite WAL + React 19 + Tailwind CSS v4)** พร้อม **Hybrid Cloud Sync (Axum 0.8 + PostgreSQL 16 + SSE)** และ **Browser Web View (Full Read + Write)**
 
 ## ดาวน์โหลดตัวติดตั้งและประวัติเวอร์ชัน
 - **Releases**: [GitHub Releases](https://github.com/Phongphat-ohm/the-village/releases)
-- **ประวัติเวอร์ชันล่าสุด (`v1.3.2`)**: [CHANGELOG.md](./CHANGELOG.md)
+- **ประวัติเวอร์ชันล่าสุด (`v1.4.0`)**: [CHANGELOG.md](./CHANGELOG.md)
 
 ---
 

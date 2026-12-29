@@ -4,6 +4,44 @@
 
 ---
 
+## [1.4.0] — 2026-12-29
+
+เปิดตัว **ระบบกองทุนชุมชน (Community Fund — ออมทรัพย์และสินเชื่อ)** เต็มรูปแบบทั้ง **Offline-First Desktop** และ **Hybrid Cloud Sync / Browser Web View**, พร้อม **Per-Fund RBAC**, **Metro Tile Workspace + 2 เคาน์เตอร์ทำงานด่วน**, **คู่มือการใช้งาน 10 ขั้นตอนในหน้าเดียว**, และปรับปรุงหน้า **ล้างข้อมูลระบบ** + **Login UI**
+
+### เพิ่มใหม่ (Added)
+- **โมดูลกองทุนชุมชนครบวงจร (`crates/village-core/src/fund/*`, `src-tauri/src/commands/fund/*`, `src/pages/fund/*`)**:
+  - เครื่องยนต์คำนวณทางการเงินแบบ Decimal-safe (`rust_decimal` + `i64` satang — ไม่มี floating-point) พร้อมระบบบัญชีคู่ (Double-Entry Ledger `Dr = Cr`) และ `idempotency_key` ป้องกันรายการซ้ำ
+  - บริหารกองทุน ทุนตั้งต้น/บริจาค/โอนย้ายเงินสด-ธนาคาร รอบบัญชี และคิวอนุมัติ **Maker-Checker** (ห้ามผู้สร้างอนุมัติรายการตนเอง)
+  - ทะเบียนสมาชิกกองทุนผูกกับทะเบียนประชากร (`residents`), ปิดบังเลขบัตรประชาชน PDPA + On-Demand Reveal, ค่าธรรมเนียมแรกเข้า และกฎ Clear-Before-Exit
+  - ระบบเงินฝากและคำนวณดอกเบี้ยรายวัน (**Daily Balance**, ฐาน `Actual/365` & `Actual/Actual`, ประวัติอัตราดอกเบี้ยตามวันที่มีผล, ภาษีหัก ณ ที่จ่าย) พร้อม Maker-Checker
+  - ระบบสินเชื่อ **4 เหตุการณ์** (คำขอกู้ + ตรวจคุณสมบัติ/ผู้ค้ำ → อนุมัติ → สร้าง/ลงนามสัญญา & ตารางงวด → เบิกจ่าย 3 ช่องทาง), รับชำระแบบ Waterfall (`ค่าปรับ → ดอกเบี้ย → เงินต้น`) + Advance Installment, คำนวณปิดยอดก่อนกำหนด, Aging/NPL Buckets และ LIFO Reversal
+  - รายงานการเงิน งบทดลอง Dr/Cr ค่าใช้จ่ายดำเนินงาน การกระทบยอดเงินสด/ธนาคาร และส่งออก Excel (`.xlsx`)
+- **Per-Fund RBAC Access Control (`fund_access_mode: 'all' | 'selected'` + `user_fund_access`)**:
+  - กำหนดสิทธิ์รายกองทุนได้ในหน้าผู้ใช้และสิทธิ์ บังคับตรวจสิทธิ์ทั้ง Desktop และ Cloud Server (`require_fund_access`)
+- **UI Redesign กองทุนชุมชนแบบ Modern Refined Metro Tiles + เคาน์เตอร์ทำงานด่วน**:
+  - ยุบหมวดกองทุนใน Sidebar เหลือปุ่มหลัก `บริหารกองทุน` + ทางลัดกองทุนที่เข้าถึงได้สูงสุด 6 กองทุน
+  - หน้าเลือกกองทุน (`FundHubPage`) + พื้นที่ทำงานกองทุน (`FundWorkspacePage`) พร้อม `<FundBreadcrumbBar>` (`← ย้อนกลับ` + Breadcrumbs)
+  - **2 การ์ดเคาน์เตอร์ทำงานด่วนด้านหน้าสุดในกองทุน**: `ฝาก / ถอนเงินด่วน` (`FundQuickDepositPage`) และ `รับชำระเงินกู้ด่วน` (`FundQuickRepaymentPage`) พร้อมปุ่มจำนวนเงินด่วน, Preview ยอดคงเหลือเรียลไทม์, ตารางงวดถัดไป, กรอกเต็มงวด, ปิดยอดก่อนกำหนด และรายการล่าสุดด้านข้าง
+  - UI Primitive `<CurrencyInput>` คั่นจุลภาค (`,`) หลักพันอัตโนมัติขณะพิมพ์พร้อมรักษาตำแหน่ง cursor ครบทุกช่องกรอกจำนวนเงินในระบบกองทุน (11 ไฟล์)
+  - **คู่มือการใช้งานระบบกองทุน 10 ขั้นตอนในหน้าเดียว (`FundUserGuidePage`)** พร้อมปุ่มลัดข้ามขั้นตอน ลิงก์กระโดดไปทำงานจริง และตาราง Maker-Checker
+- **Hybrid Online Mode & Cloud Sync สำหรับกองทุนชุมชน (`crates/village-server/src/routes/fund/*`, `fund_outbox.rs`, `fund_sync.rs`, `fund_apply.rs`)**:
+  - เพิ่ม REST API `/api/v1/fund/*` ครบ **51 routes** และเชื่อม `fundApi.ts` รองรับ Browser Web View แบบ **Full Read + Write**
+  - เพิ่มระบบซิงก์สองทิศทางแบบ UUID-resolved (LWW สำหรับ Master/Config, Append-Only Idempotency สำหรับสมุดรายวัน และซิงก์ `user_fund_access`)
+
+### ปรับปรุงและแก้ไข (Changed & Fixed)
+- **Redesign หน้าตั้งค่า > ล้างข้อมูลระบบ (`SystemResetPanel.tsx`) & แก้ไข `reset_system` ฝั่ง Backend (`system_cmd.rs`)**:
+  - ออกแบบ UI ใหม่เป็นแถบรับรองความปลอดภัย 3 การ์ด, ตัวเลือกระดับ 1/2 แบบ 2 การ์ดคู่ และกล่องยืนยัน 2 ขั้นตอนพร้อมแสดง/ซ่อนรหัสผ่าน
+  - แก้ไข `reset_local_tables_in_tx` ให้ลบข้อมูลครบทุกโมดูล (ทะเบียน + ประปา + ร้านค้า 19 ตาราง + กองทุน 23 ตาราง) ตามลำดับ FK-safe พร้อมเคลียร์ self-FK ก่อนลบทั้ง Tier 1 และ Tier 2
+- **ปรับปรุงหน้า Login (`LoginPage.tsx`) และ `README.md`**: อัปเดตเนื้อหาและ Mockup Preview ให้ครอบคลุมครบทั้ง 4 โมดูล (ทะเบียน, ประปา, ร้านค้า POS, กองทุนชุมชน)
+- **แก้ไขความเสถียรระบบ Cloud Sync (`sync.rs`, `sync_engine.rs`, `shop_sync.rs`, `fund_sync.rs`)**:
+  - แก้ปัญหา `shop_settings_uuid_key` ซ้ำ, เพิ่ม FK parent guard ก่อน insert และเพิ่ม per-event `SAVEPOINT` ใน `push_batch` เพื่อไม่ให้ event เดี่ยวที่ผิดพลาดทำให้ทั้ง batch ล้มเหลว
+
+### ฐานข้อมูล (Database)
+- เพิ่ม SQLite migrations 20 ตาราง `fund_*` + `users.fund_access_mode` + `user_fund_access` และ 6 บทบาทกองทุนมาตรฐาน (รวม 11 บทบาทระบบ)
+- เพิ่ม PostgreSQL migrations `0012_community_fund.sql` (`residents(uuid)` / `users(id)` UUID FKs + Multi-Tenant `UNIQUE(tenant_id, code)`) และ `0013_fund_rbac_scope.sql`
+
+---
+
 ## [1.3.2] — 2026-12-28
 
 เพิ่ม **ระบบออกแบบและพิมพ์บัตรสมาชิก 2 หน้า (CR80 หน้า–หลัง + Duplex Mirror A4)** พร้อมซิงก์ Desktop ↔ Web/Cloud และแก้ไขปัญหาหน้าต่าง **PDF Preview โหลดซ้ำ**
