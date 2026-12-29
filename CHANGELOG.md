@@ -4,6 +4,20 @@
 
 ---
 
+## [1.4.1] — 2026-12-29
+
+แพตช์แก้ไขระบบซิงก์ข้อมูล **กองทุนชุมชนจาก Cloud Server → Desktop** ให้ครบถ้วนสมบูรณ์ พร้อมระบบเติมข้อมูลเดิมอัตโนมัติ (Auto-Backfill) และรีเฟรชหน้าจอ Desktop ทันทีหลังซิงก์
+
+### แก้ไข (Fixed)
+- **Cloud → Desktop Fund Sync (`crates/village-server/src/routes/fund/sync_emit.rs`, `admin.rs`, `members.rs`, `deposits.rs`, `helper.rs`, `rbac.rs`)**:
+  - เพิ่มการบันทึกเหตุการณ์ลง `sync_events` (`origin_device_id = 'CLOUD'`) และแจ้งเตือน SSE (`broadcaster.notify`) ทุกครั้งที่มีการสร้าง/แก้ไขกองทุน, บัญชีเงินสด/ธนาคาร, งวดบัญชี, สมาชิกกองทุน, ประเภทบัญชีเงินฝาก, บัญชีเงินฝาก, สมุดรายวัน และสิทธิ์เข้าถึงกองทุนผ่าน Web View
+  - เพิ่มกลไก **Auto-Backfill (`ensure_fund_sync_backfill`)** ใน `GET /api/v1/sync/pull` เพื่อให้ข้อมูลกองทุนที่สร้างไว้บน Cloud ก่อนหน้านี้ถูกเติมลง `sync_events` และซิงก์ลงเครื่อง Desktop อัตโนมัติทันที
+- **Desktop Fund Pull Apply & Auto-Refresh (`src-tauri/src/sync/fund_apply.rs`, `src/App.tsx`)**:
+  - เพิ่มตัวรับการซิงก์สำหรับ `fund_deposit_products` และ `fund_deposit_accounts` ลง SQLite บนเครื่อง Desktop
+  - เพิ่มการยิง event `the-village:funds-changed` เมื่อได้รับ `sync:status` เพื่อให้แถบเมนูด้านข้าง (Sidebar) และหน้ารวมกองทุนรีเฟรชข้อมูลใหม่โดยอัตโนมัติ
+
+---
+
 ## [1.4.0] — 2026-12-29
 
 เปิดตัว **ระบบกองทุนชุมชน (Community Fund — ออมทรัพย์และสินเชื่อ)** เต็มรูปแบบทั้ง **Offline-First Desktop** และ **Hybrid Cloud Sync / Browser Web View**, พร้อม **Per-Fund RBAC**, **Metro Tile Workspace + 2 เคาน์เตอร์ทำงานด่วน**, **คู่มือการใช้งาน 10 ขั้นตอนในหน้าเดียว**, และปรับปรุงหน้า **ล้างข้อมูลระบบ** + **Login UI**
