@@ -210,6 +210,97 @@ pub fn apply_remote_fund_event(tx: &Transaction<'_>, ev: &RemoteSyncEvent) -> Ap
             )?;
             Ok(true)
         }
+        "fund_deposit_products" => {
+            let fund_id: Option<i64> = tx
+                .query_row("SELECT id FROM fund_entities WHERE uuid = ?1", params![s(p, "fund_uuid")], |r| r.get(0))
+                .ok();
+            let Some(fund_id) = fund_id else { return Ok(false); };
+            if !should_apply_lww(tx, "fund_deposit_products", &ev.entity_uuid, &updated_ts, &ev.origin_device_id) {
+                return Ok(false);
+            }
+            tx.execute(
+                "INSERT INTO fund_deposit_products (
+                    uuid, origin_device_id, version, fund_id, code, name, archetype,
+                    min_opening_satang, min_balance_satang, max_withdrawals_per_month, lock_days,
+                    interest_basis, posting_cycle, wht_rate_bps, dormant_after_days,
+                    is_active, created_at, updated_at
+                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)
+                 ON CONFLICT(uuid) DO UPDATE SET
+                    name = excluded.name,
+                    is_active = excluded.is_active,
+                    version = excluded.version,
+                    updated_at = excluded.updated_at",
+                params![
+                    ev.entity_uuid,
+                    ev.origin_device_id,
+                    p.get("version").and_then(|v| v.as_i64()).unwrap_or(1),
+                    fund_id,
+                    s(p, "code"),
+                    s(p, "name"),
+                    opt_s(p, "archetype").unwrap_or_else(|| "savings".into()),
+                    p.get("min_opening_satang").and_then(|v| v.as_i64()).unwrap_or(0),
+                    p.get("min_balance_satang").and_then(|v| v.as_i64()).unwrap_or(0),
+                    p.get("max_withdrawals_per_month").and_then(|v| v.as_i64()),
+                    p.get("lock_days").and_then(|v| v.as_i64()).unwrap_or(0),
+                    opt_s(p, "interest_basis").unwrap_or_else(|| "actual_365".into()),
+                    opt_s(p, "posting_cycle").unwrap_or_else(|| "annual".into()),
+                    p.get("wht_rate_bps").and_then(|v| v.as_i64()).unwrap_or(0),
+                    p.get("dormant_after_days").and_then(|v| v.as_i64()).unwrap_or(365),
+                    if p.get("is_active").and_then(|v| v.as_bool()).unwrap_or(true) { 1 } else { 0 },
+                    created_ts,
+                    updated_ts,
+                ],
+            )?;
+            Ok(true)
+        }
+        "fund_deposit_accounts" => {
+            let fund_id: Option<i64> = tx
+                .query_row("SELECT id FROM fund_entities WHERE uuid = ?1", params![s(p, "fund_uuid")], |r| r.get(0))
+                .ok();
+            let member_id: Option<i64> = tx
+                .query_row("SELECT id FROM fund_members WHERE uuid = ?1", params![s(p, "member_uuid")], |r| r.get(0))
+                .ok();
+            let product_id: Option<i64> = tx
+                .query_row("SELECT id FROM fund_deposit_products WHERE uuid = ?1", params![s(p, "product_uuid")], |r| r.get(0))
+                .ok();
+            let (Some(fund_id), Some(member_id), Some(product_id)) = (fund_id, member_id, product_id) else {
+                return Ok(false);
+            };
+            if !should_apply_lww(tx, "fund_deposit_accounts", &ev.entity_uuid, &updated_ts, &ev.origin_device_id) {
+                return Ok(false);
+            }
+            tx.execute(
+                "INSERT INTO fund_deposit_accounts (
+                    uuid, origin_device_id, version, fund_id, member_id, product_id,
+                    account_no, balance_satang, status, opened_date, last_activity_date, closed_date,
+                    created_at, updated_at
+                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)
+                 ON CONFLICT(uuid) DO UPDATE SET
+                    balance_satang = excluded.balance_satang,
+                    status = excluded.status,
+                    last_activity_date = excluded.last_activity_date,
+                    closed_date = excluded.closed_date,
+                    version = excluded.version,
+                    updated_at = excluded.updated_at",
+                params![
+                    ev.entity_uuid,
+                    ev.origin_device_id,
+                    p.get("version").and_then(|v| v.as_i64()).unwrap_or(1),
+                    fund_id,
+                    member_id,
+                    product_id,
+                    s(p, "account_no"),
+                    p.get("balance_satang").and_then(|v| v.as_i64()).unwrap_or(0),
+                    opt_s(p, "status").unwrap_or_else(|| "open".into()),
+                    s(p, "opened_date"),
+                    s(p, "last_activity_date"),
+                    opt_s(p, "closed_date"),
+                    created_ts,
+                    updated_ts,
+                ],
+            )?;
+            Ok(true)
+        }
         "fund_journal_entries" => {
             let fund_id: Option<i64> = tx
                 .query_row("SELECT id FROM fund_entities WHERE uuid = ?1", params![s(p, "fund_uuid")], |r| r.get(0))

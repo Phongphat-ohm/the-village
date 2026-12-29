@@ -6,3 +6,4 @@ pub mod loans;
 pub mod members;
 pub mod repayments;
 pub mod reports;
+pub mod sync_emit;

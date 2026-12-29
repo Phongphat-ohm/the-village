@@ -503,6 +503,7 @@ pub async fn create_user(
         .await?;
     }
 
+    let seq = crate::routes::fund::sync_emit::emit_user_fund_access(&mut tx, ctx.tenant_id, user_id).await?;
     write_audit_log(
         &mut tx,
         ctx.tenant_id,
@@ -515,6 +516,7 @@ pub async fn create_user(
     )
     .await?;
     tx.commit().await?;
+    state.broadcaster.notify(ctx.tenant_id, seq, "CLOUD".into());
 
     Ok(Json(json!({ "uuid": user_id.to_string() })))
 }
@@ -629,6 +631,7 @@ pub async fn update_user(
         .await?;
     }
 
+    let seq = crate::routes::fund::sync_emit::emit_user_fund_access(&mut tx, ctx.tenant_id, user_uuid).await?;
     write_audit_log(
         &mut tx,
         ctx.tenant_id,
@@ -646,6 +649,7 @@ pub async fn update_user(
     )
     .await?;
     tx.commit().await?;
+    state.broadcaster.notify(ctx.tenant_id, seq, "CLOUD".into());
 
     Ok(Json(json!({ "ok": true })))
 }

@@ -202,7 +202,9 @@ pub async fn create_deposit_product(
     .bind(&now)
     .execute(&mut *tx)
     .await?;
+    let seq = super::sync_emit::emit_deposit_product(&mut tx, ctx.tenant_id, prod_id).await?;
     tx.commit().await?;
+    state.broadcaster.notify(ctx.tenant_id, seq, "CLOUD".into());
     Ok(Json(json!({ "id": prod_id })))
 }
 
@@ -487,7 +489,9 @@ pub async fn open_deposit_account(
         .await?;
     }
 
+    let seq = super::sync_emit::emit_deposit_account(&mut tx, ctx.tenant_id, account_id).await?;
     tx.commit().await?;
+    state.broadcaster.notify(ctx.tenant_id, seq, "CLOUD".into());
     Ok(Json(json!({ "account_no": acc_no })))
 }
 
@@ -607,7 +611,10 @@ pub async fn deposit_to_account(
     .execute(&mut *tx)
     .await?;
 
+    super::sync_emit::emit_deposit_account(&mut tx, ctx.tenant_id, input.account_id).await?;
+    let seq = super::sync_emit::emit_cash_account(&mut tx, ctx.tenant_id, input.cash_account_id).await?;
     tx.commit().await?;
+    state.broadcaster.notify(ctx.tenant_id, seq, "CLOUD".into());
     Ok(Json(json!({ "tx_no": tx_no })))
 }
 
@@ -807,7 +814,10 @@ pub async fn withdraw_from_account(
     .execute(&mut *tx)
     .await?;
 
+    super::sync_emit::emit_deposit_account(&mut tx, ctx.tenant_id, input.account_id).await?;
+    let seq = super::sync_emit::emit_cash_account(&mut tx, ctx.tenant_id, input.cash_account_id).await?;
     tx.commit().await?;
+    state.broadcaster.notify(ctx.tenant_id, seq, "CLOUD".into());
     Ok(Json(json!({
         "posted": true,
         "requires_approval": false,

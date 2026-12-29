@@ -232,7 +232,9 @@ pub async fn enroll_member(
         .await?;
     }
 
+    let seq = super::sync_emit::emit_member(&mut tx, ctx.tenant_id, member_id).await?;
     tx.commit().await?;
+    state.broadcaster.notify(ctx.tenant_id, seq, "CLOUD".into());
     Ok(Json(json!({ "member_no": member_no })))
 }
 
@@ -306,6 +308,8 @@ pub async fn change_member_status(
     .bind(input.member_id)
     .execute(&mut *tx)
     .await?;
+    let seq = super::sync_emit::emit_member(&mut tx, ctx.tenant_id, input.member_id).await?;
     tx.commit().await?;
+    state.broadcaster.notify(ctx.tenant_id, seq, "CLOUD".into());
     Ok(Json(json!({ "ok": true })))
 }

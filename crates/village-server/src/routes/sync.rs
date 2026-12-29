@@ -160,6 +160,9 @@ pub async fn pull_events(
     ctx: AuthContext,
     Query(q): Query<PullQuery>,
 ) -> ApiResult<Json<Vec<SyncEventDto>>> {
+    // Ensure any Community Fund rows created on Cloud before sync_emit existed are backfilled once
+    let _ = crate::routes::fund::sync_emit::ensure_fund_sync_backfill(&state.pool, ctx.tenant_id).await;
+
     let cursor = q.cursor.unwrap_or(0);
     let limit = q.limit.unwrap_or(200).clamp(1, 500);
 

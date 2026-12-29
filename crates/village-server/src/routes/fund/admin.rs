@@ -250,17 +250,18 @@ pub async fn create_fund(
     .await?;
 
     // Auto-create default cash account
-    sqlx::query(
+    let default_cash_id: i64 = sqlx::query_scalar(
         "INSERT INTO fund_cash_accounts (
             uuid, tenant_id, origin_device_id, version, fund_id, code, name,
             account_type, bank_name, account_no, balance_satang, is_active, created_at, updated_at
-         ) VALUES ($1, $2, 'CLOUD', 1, $3, 'CASH-01', 'เงินสดในมือกองทุน', 'cash', '', '', 0, TRUE, $4, $4)",
+         ) VALUES ($1, $2, 'CLOUD', 1, $3, 'CASH-01', 'เงินสดในมือกองทุน', 'cash', '', '', 0, TRUE, $4, $4)
+         RETURNING id",
     )
     .bind(Uuid::now_v7().to_string())
     .bind(&tenant_str)
     .bind(fund_id)
     .bind(&now)
-    .execute(&mut *tx)
+    .fetch_one(&mut *tx)
     .await?;
 
     // Auto-grant access to creator when creator is in 'selected' mode
@@ -271,6 +272,10 @@ pub async fn create_fund(
     .bind(fund_id)
     .execute(&mut *tx)
     .await?;
+
+    super::sync_emit::emit_fund_entity(&mut tx, ctx.tenant_id, fund_id).await?;
+    super::sync_emit::emit_cash_account(&mut tx, ctx.tenant_id, default_cash_id).await?;
+    let seq = super::sync_emit::emit_user_fund_access(&mut tx, ctx.tenant_id, ctx.user_id).await?;
 
     write_audit_log(
         &mut tx,
@@ -284,6 +289,7 @@ pub async fn create_fund(
     )
     .await?;
     tx.commit().await?;
+    state.broadcaster.notify(ctx.tenant_id, seq, "CLOUD".into());
     Ok(Json(json!({ "id": fund_id })))
 }
 
@@ -326,6 +332,7 @@ pub async fn update_fund(
     .execute(&mut *tx)
     .await?;
 
+    let seq = super::sync_emit::emit_fund_entity(&mut tx, ctx.tenant_id, fund_id).await?;
     write_audit_log(
         &mut tx,
         ctx.tenant_id,
@@ -338,6 +345,7 @@ pub async fn update_fund(
     )
     .await?;
     tx.commit().await?;
+    state.broadcaster.notify(ctx.tenant_id, seq, "CLOUD".into());
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -549,7 +557,9 @@ pub async fn record_capital_injection(
     .bind(input.cash_account_id)
     .execute(&mut *tx)
     .await?;
+    let seq = super::sync_emit::emit_cash_account(&mut tx, ctx.tenant_id, input.cash_account_id).await?;
     tx.commit().await?;
+    state.broadcaster.notify(ctx.tenant_id, seq, "CLOUD".into());
     Ok(Json(json!({ "entry_no": entry_no })))
 }
 
@@ -624,7 +634,10 @@ pub async fn transfer_cash(
     .bind(input.to_cash_account_id)
     .execute(&mut *tx)
     .await?;
+    super::sync_emit::emit_cash_account(&mut tx, ctx.tenant_id, input.from_cash_account_id).await?;
+    let seq = super::sync_emit::emit_cash_account(&mut tx, ctx.tenant_id, input.to_cash_account_id).await?;
     tx.commit().await?;
+    state.broadcaster.notify(ctx.tenant_id, seq, "CLOUD".into());
     Ok(Json(json!({ "entry_no": entry_no })))
 }
 

@@ -163,6 +163,7 @@ export default function App() {
     let unlisten: (() => void) | null = null;
     listen<PublicSyncStatus>("sync:status", (event) => {
       setSyncStatus(event.payload);
+      window.dispatchEvent(new CustomEvent("the-village:funds-changed"));
     })
       .then((fn) => {
         unlisten = fn;

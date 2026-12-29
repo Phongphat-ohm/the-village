@@ -237,6 +237,10 @@ pub async fn post_journal_entry_pg(
         .await?;
     }
 
+    if let Ok(tid) = Uuid::parse_str(tenant_str) {
+        let _ = super::sync_emit::emit_journal_entry(tx, tid, journal_id).await;
+    }
+
     Ok((journal_id, entry_no))
 }
 
