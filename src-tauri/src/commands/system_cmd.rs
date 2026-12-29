@@ -344,9 +344,47 @@ fn reset_local_tables_in_tx(
         params![tier],
     )?;
 
-    // Delete in strict child-to-parent order (including all waterworks tables) so FK constraints never fail.
+    // Delete in strict child-to-parent order across ALL modules (Community Fund, Village Shop, Waterworks, Registry)
+    // so PRAGMA foreign_keys = ON never fails.
     tx.execute_batch(
-        "DELETE FROM water_bills;
+        "UPDATE fund_loan_repayments SET reversed_repayment_id = NULL;
+         UPDATE fund_deposit_transactions SET reversed_tx_id = NULL;
+         UPDATE fund_journal_entries SET reversed_entry_id = NULL;
+
+         DELETE FROM fund_reconciliations;
+         DELETE FROM fund_operating_expenses;
+         DELETE FROM fund_approval_requests;
+         DELETE FROM fund_loan_repayments;
+         DELETE FROM fund_loan_schedules;
+         DELETE FROM fund_loan_collaterals;
+         DELETE FROM fund_loan_guarantors;
+         DELETE FROM fund_loan_contracts;
+         DELETE FROM fund_loan_applications;
+         DELETE FROM fund_deposit_interest_runs;
+         DELETE FROM fund_deposit_transactions;
+         DELETE FROM fund_deposit_accounts;
+         DELETE FROM fund_journal_lines;
+         DELETE FROM fund_journal_entries;
+         DELETE FROM fund_member_documents;
+         DELETE FROM fund_members;
+         UPDATE fund_cash_accounts SET balance_satang = 0;
+
+         DELETE FROM shop_dividend_payouts;
+         DELETE FROM shop_dividend_periods;
+         DELETE FROM shop_credit_payments;
+         DELETE FROM shop_sale_return_items;
+         DELETE FROM shop_sale_returns;
+         DELETE FROM shop_coupon_redemptions;
+         DELETE FROM shop_sale_items;
+         DELETE FROM shop_sales;
+         DELETE FROM shop_stock_movements;
+         DELETE FROM shop_share_transactions;
+         DELETE FROM shop_members;
+         DELETE FROM shop_coupons;
+         DELETE FROM shop_coupon_batches;
+         UPDATE shop_products SET stock_qty = 0, last_sold_at = NULL;
+
+         DELETE FROM water_bills;
          DELETE FROM water_meter_replacements;
          DELETE FROM water_meters;
          DELETE FROM certificates;
@@ -360,7 +398,22 @@ fn reset_local_tables_in_tx(
 
     if tier == "factory" {
         tx.execute_batch(
-            "DELETE FROM water_rate_plans;
+            "DELETE FROM user_fund_access;
+             DELETE FROM fund_loan_products;
+             DELETE FROM fund_deposit_rate_history;
+             DELETE FROM fund_deposit_products;
+             DELETE FROM fund_cash_accounts;
+             DELETE FROM fund_accounting_periods;
+             DELETE FROM fund_entities;
+
+             DELETE FROM shop_products;
+             DELETE FROM shop_categories;
+             DELETE FROM shop_card_templates;
+             DELETE FROM shop_price_tag_templates;
+             DELETE FROM shop_member_card_templates;
+             DELETE FROM shop_settings;
+
+             DELETE FROM water_rate_plans;
              DELETE FROM water_meter_sizes;
              DELETE FROM zones;
              DELETE FROM audit_logs;
@@ -395,6 +448,15 @@ fn reset_local_tables_in_tx(
     // Best-effort reset of AUTOINCREMENT counters for cleared tables
     let _ = tx.execute_batch(
         "DELETE FROM sqlite_sequence WHERE name IN (
+            'fund_reconciliations', 'fund_operating_expenses', 'fund_approval_requests',
+            'fund_loan_repayments', 'fund_loan_schedules', 'fund_loan_collaterals',
+            'fund_loan_guarantors', 'fund_loan_contracts', 'fund_loan_applications',
+            'fund_deposit_interest_runs', 'fund_deposit_transactions', 'fund_deposit_accounts',
+            'fund_journal_lines', 'fund_journal_entries', 'fund_member_documents', 'fund_members',
+            'shop_dividend_payouts', 'shop_dividend_periods', 'shop_credit_payments',
+            'shop_sale_return_items', 'shop_sale_returns', 'shop_coupon_redemptions',
+            'shop_sale_items', 'shop_sales', 'shop_stock_movements', 'shop_share_transactions',
+            'shop_members', 'shop_coupons', 'shop_coupon_batches',
             'water_bills', 'water_meter_replacements', 'water_meters',
             'certificates', 'resident_movements', 'residents', 'households',
             'sync_outbox', 'sync_conflicts'
@@ -403,6 +465,10 @@ fn reset_local_tables_in_tx(
     if tier == "factory" {
         let _ = tx.execute_batch(
             "DELETE FROM sqlite_sequence WHERE name IN (
+                'fund_loan_products', 'fund_deposit_rate_history', 'fund_deposit_products',
+                'fund_cash_accounts', 'fund_accounting_periods', 'fund_entities',
+                'shop_products', 'shop_categories', 'shop_card_templates',
+                'shop_price_tag_templates', 'shop_member_card_templates',
                 'water_rate_plans', 'water_meter_sizes', 'zones',
                 'audit_logs', 'error_logs', 'users'
              );",
@@ -584,5 +650,135 @@ mod tests {
         assert_eq!(hh_cnt, 0);
         assert_eq!(mtr_cnt, 0);
         assert_eq!(zone_cnt, 0);
+    }
+
+    #[test]
+    fn reset_handles_community_fund_and_shop_foreign_keys_for_both_tiers() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+        run_migrations(&conn).unwrap();
+
+        let now = Utc::now().to_rfc3339();
+        let super_role_id: i64 = conn
+            .query_row("SELECT id FROM roles WHERE code = 'super_admin'", [], |r| r.get(0))
+            .unwrap();
+        conn.execute(
+            "INSERT INTO users (uuid, username, password_hash, full_name, role_id, is_active, must_change_password, created_at, updated_at)
+             VALUES (?1, 'admin', 'hash', 'ผู้ดูแลระบบ', ?2, 1, 0, ?3, ?3)",
+            params![Uuid::now_v7().to_string(), super_role_id, now],
+        )
+        .unwrap();
+        let uid = conn.last_insert_rowid();
+
+        conn.execute(
+            "INSERT INTO zones (uuid, code, name, is_active, created_at, updated_at) VALUES (?1, 'Z01', 'คุ้ม 1', 1, ?2, ?2)",
+            params![Uuid::now_v7().to_string(), now],
+        )
+        .unwrap();
+        let zid = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO households (uuid, household_code, house_no, zone_id, house_type, is_active, created_at, updated_at) VALUES (?1, 'HH-0001', '1/1', ?2, 'owned', 1, ?3, ?3)",
+            params![Uuid::now_v7().to_string(), zid, now],
+        )
+        .unwrap();
+        let hhid = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO residents (uuid, resident_code, household_id, title_name, first_name, last_name, gender, birth_date, relation_to_head, status, created_at, updated_at)
+             VALUES (?1, 'RES-0001', ?2, 'นาย', 'ทดสอบ', 'ระบบ', 'male', '1990-01-01', 'head', 'active', ?3, ?3)",
+            params![Uuid::now_v7().to_string(), hhid, now],
+        )
+        .unwrap();
+        let rid = conn.last_insert_rowid();
+
+        // Populate Shop records referencing resident
+        conn.execute(
+            "INSERT INTO shop_categories (uuid, code, name, is_active, created_at, updated_at) VALUES (?1, 'CAT1', 'ของใช้', 1, ?2, ?2)",
+            params![Uuid::now_v7().to_string(), now],
+        )
+        .unwrap();
+        let cat_id = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO shop_products (uuid, sku, name, category_id, stock_qty, created_at, updated_at) VALUES (?1, 'SKU1', 'สบู่', ?2, 25.0, ?3, ?3)",
+            params![Uuid::now_v7().to_string(), cat_id, now],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO shop_members (uuid, member_code, resident_id, full_name, joined_date, created_at, updated_at) VALUES (?1, 'SM01', ?2, 'นายทดสอบ ระบบ', '2026-01-01', ?3, ?3)",
+            params![Uuid::now_v7().to_string(), rid, now],
+        )
+        .unwrap();
+
+        // Populate Community Fund records referencing resident, user, and self-FK journal
+        conn.execute(
+            "INSERT INTO fund_entities (uuid, code, name, created_at, updated_at) VALUES (?1, 'F01', 'กองทุนทดสอบ', ?2, ?2)",
+            params![Uuid::now_v7().to_string(), now],
+        )
+        .unwrap();
+        let fid = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO user_fund_access (user_id, fund_id) VALUES (?1, ?2)",
+            params![uid, fid],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO fund_cash_accounts (uuid, fund_id, code, name, account_type, balance_satang, created_at, updated_at)
+             VALUES (?1, ?2, 'CASH1', 'เงินสด', 'cash', 50000, ?3, ?3)",
+            params![Uuid::now_v7().to_string(), fid, now],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO fund_members (uuid, fund_id, resident_id, member_no, joined_date, created_at, updated_at)
+             VALUES (?1, ?2, ?3, 'FM001', '2026-01-01', ?4, ?4)",
+            params![Uuid::now_v7().to_string(), fid, rid, now],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO fund_journal_entries (uuid, fund_id, entry_no, entry_date, ref_type, ref_id, description, total_satang, idempotency_key, created_by, created_at, updated_at)
+             VALUES (?1, ?2, 'JE-001', '2026-01-01', 'capital', '1', 'ทุนเริ่มต้น', 50000, 'IDEMP-1', 'admin', ?3, ?3)",
+            params![Uuid::now_v7().to_string(), fid, now],
+        )
+        .unwrap();
+        let je1 = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO fund_journal_entries (uuid, fund_id, entry_no, entry_date, ref_type, ref_id, description, total_satang, reversed_entry_id, idempotency_key, created_by, created_at, updated_at)
+             VALUES (?1, ?2, 'JE-002', '2026-01-02', 'reversal', '1', 'กลับรายการ', 50000, ?3, 'IDEMP-2', 'admin', ?4, ?4)",
+            params![Uuid::now_v7().to_string(), fid, je1, now],
+        )
+        .unwrap();
+
+        // 1. Tier 1 (operational): clears members/transactions/residents, keeps funds/products/users, zeroes balances/stock
+        {
+            let tx = conn.transaction().unwrap();
+            reset_local_tables_in_tx(&tx, "operational", "admin").unwrap();
+            tx.commit().unwrap();
+        }
+        let fund_member_cnt: i64 = conn.query_row("SELECT COUNT(*) FROM fund_members", [], |r| r.get(0)).unwrap();
+        let shop_member_cnt: i64 = conn.query_row("SELECT COUNT(*) FROM shop_members", [], |r| r.get(0)).unwrap();
+        let fund_cnt: i64 = conn.query_row("SELECT COUNT(*) FROM fund_entities", [], |r| r.get(0)).unwrap();
+        let cash_bal: i64 = conn.query_row("SELECT balance_satang FROM fund_cash_accounts LIMIT 1", [], |r| r.get(0)).unwrap();
+        let prod_stock: f64 = conn.query_row("SELECT stock_qty FROM shop_products LIMIT 1", [], |r| r.get(0)).unwrap();
+        let user_cnt: i64 = conn.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0)).unwrap();
+        assert_eq!(fund_member_cnt, 0);
+        assert_eq!(shop_member_cnt, 0);
+        assert_eq!(fund_cnt, 1);
+        assert_eq!(cash_bal, 0);
+        assert_eq!(prod_stock, 0.0);
+        assert_eq!(user_cnt, 1);
+
+        // 2. Tier 2 (factory): clears everything including funds, user_fund_access, shop_products, users, and re-runs migrations cleanly
+        {
+            let tx = conn.transaction().unwrap();
+            reset_local_tables_in_tx(&tx, "factory", "admin").unwrap();
+            tx.commit().unwrap();
+        }
+        run_migrations(&conn).unwrap();
+        let fund_cnt_after: i64 = conn.query_row("SELECT COUNT(*) FROM fund_entities", [], |r| r.get(0)).unwrap();
+        let ufa_cnt_after: i64 = conn.query_row("SELECT COUNT(*) FROM user_fund_access", [], |r| r.get(0)).unwrap();
+        let shop_settings_cnt: i64 = conn.query_row("SELECT COUNT(*) FROM shop_settings", [], |r| r.get(0)).unwrap();
+        let user_cnt_after: i64 = conn.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0)).unwrap();
+        assert_eq!(fund_cnt_after, 0);
+        assert_eq!(ufa_cnt_after, 0);
+        assert_eq!(shop_settings_cnt, 1);
+        assert_eq!(user_cnt_after, 0);
     }
 }

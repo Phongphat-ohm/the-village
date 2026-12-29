@@ -57,6 +57,7 @@ export function SystemResetPanel({ onResetComplete }: SystemResetPanelProps) {
         "ล้างข้อมูลระบบเรียบร้อยแล้ว",
         "ไฟล์สำรองก่อนล้างระบบถูกเก็บไว้ในโฟลเดอร์ backups"
       );
+      window.dispatchEvent(new CustomEvent("the-village:funds-changed"));
       onResetComplete();
     } catch (err) {
       swal.alertError("ล้างข้อมูลไม่สำเร็จ", extractErrorMessage(err));
@@ -153,13 +154,13 @@ export function SystemResetPanel({ onResetComplete }: SystemResetPanelProps) {
               <div className="flex items-start gap-2 text-red-700">
                 <Trash2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <span>
-                  <strong>ลบ:</strong> ทะเบียนบ้าน ประชากร ประวัติย้าย หนังสือรับรอง มิเตอร์ และบิลค่าน้ำ
+                  <strong>ลบ:</strong> ทะเบียนบ้าน ประชากร ประวัติย้าย หนังสือรับรอง มิเตอร์-บิลค่าน้ำ สมาชิก-ยอดขายร้านค้า และสมาชิก-บัญชีเงินฝาก-สินเชื่อ-สมุดรายวันกองทุน
                 </span>
               </div>
               <div className="flex items-start gap-2 text-emerald-700">
                 <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <span>
-                  <strong>เก็บไว้:</strong> ข้อมูลคุ้ม/โซน อัตราค่าน้ำ บัญชีผู้ใช้ สิทธิ์ และการตั้งค่าหมู่บ้าน
+                  <strong>เก็บไว้:</strong> ข้อมูลคุ้ม/โซน อัตราค่าน้ำ โครงสร้างกองทุนและผลิตภัณฑ์ สินค้าร้านค้า (รีเซ็ตสต็อกเป็น 0) บัญชีผู้ใช้ สิทธิ์ และการตั้งค่าหมู่บ้าน
                 </span>
               </div>
             </div>
