@@ -14,7 +14,7 @@ use crate::error::{AppError, AppResult};
 use crate::security::rbac::require_permission;
 use crate::state::AppState;
 
-use super::ledger_repo::{ensure_open_accounting_period, post_journal_entry};
+use super::ledger_repo::{ensure_open_accounting_period, post_journal_entry, require_fund_access};
 
 #[derive(Debug, Deserialize)]
 pub struct InterestRunRequestInput {
@@ -212,7 +212,8 @@ pub fn preview_fund_deposit_interest(
         .conn
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
-    let _ = require_permission(&state, &conn, "fund.deposits.interest.run")?;
+    let user = require_permission(&state, &conn, "fund.deposits.interest.run")?;
+    require_fund_access(&conn, &user, input.fund_id)?;
     compute_product_interest_preview(
         &conn,
         input.fund_id,
@@ -231,7 +232,8 @@ pub fn list_fund_deposit_interest_runs(
         .conn
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
-    let _ = require_permission(&state, &conn, "fund.deposits.view")?;
+    let user = require_permission(&state, &conn, "fund.deposits.view")?;
+    require_fund_access(&conn, &user, fund_id)?;
     let mut stmt = conn.prepare(
         "SELECT r.id, r.fund_id, r.product_id, p.code, p.name, r.period_start, r.period_end,
                 r.total_gross_satang, r.total_wht_satang, r.total_net_satang,
@@ -379,6 +381,7 @@ pub fn request_fund_deposit_interest_run(
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.deposits.interest.run")?;
+    require_fund_access(&conn, &user, input.fund_id)?;
 
     with_transaction(
         &mut conn,

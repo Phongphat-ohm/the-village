@@ -300,6 +300,8 @@ export interface UserRecordDto {
   is_active: boolean;
   must_change_password: boolean;
   overrides: UserOverrideDto[];
+  fund_access_mode: "all" | "selected";
+  allowed_fund_ids: number[];
   created_at: string;
 }
 
@@ -316,6 +318,8 @@ export interface CreateUserInput {
   role_id: number;
   temp_password: string;
   overrides?: UserOverrideDto[];
+  fund_access_mode?: "all" | "selected";
+  allowed_fund_ids?: number[];
 }
 
 export interface UpdateUserInput {
@@ -323,6 +327,8 @@ export interface UpdateUserInput {
   role_id: number;
   is_active: boolean;
   overrides: UserOverrideDto[];
+  fund_access_mode?: "all" | "selected";
+  allowed_fund_ids?: number[];
 }
 
 export interface AuditLogDto {

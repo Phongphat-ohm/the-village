@@ -1,6 +1,7 @@
 use chrono::Utc;
-use rusqlite::{params, Transaction};
+use rusqlite::{params, Connection, Transaction};
 use uuid::Uuid;
+use village_core::auth::SessionUser;
 use village_core::fund::{
     check_liquidity_reserve, validate_journal_entry, JournalEntrySpec, LiquidityReserveResult,
     ReservePolicyType,
@@ -8,6 +9,56 @@ use village_core::fund::{
 
 use crate::db::next_running_code;
 use crate::error::{AppError, AppResult};
+
+/// Returns `Ok(None)` when the user can access ALL funds (`super_admin` or `fund_access_mode = 'all'`).
+/// Returns `Ok(Some(fund_ids))` when restricted to specific assigned funds.
+pub fn accessible_fund_ids(conn: &Connection, user: &SessionUser) -> AppResult<Option<Vec<i64>>> {
+    if user.is_super_admin {
+        return Ok(None);
+    }
+    let mode: String = conn
+        .query_row(
+            "SELECT fund_access_mode FROM users WHERE id = ?1",
+            params![user.id],
+            |r| r.get(0),
+        )
+        .unwrap_or_else(|_| "selected".to_string());
+    if mode == "all" {
+        return Ok(None);
+    }
+    let mut stmt = conn.prepare("SELECT fund_id FROM user_fund_access WHERE user_id = ?1")?;
+    let ids = stmt
+        .query_map(params![user.id], |r| r.get::<_, i64>(0))?
+        .filter_map(Result::ok)
+        .collect();
+    Ok(Some(ids))
+}
+
+/// Strictly enforce Per-Fund RBAC boundary in Rust before any fund read/write command.
+pub fn require_fund_access(conn: &Connection, user: &SessionUser, fund_id: i64) -> AppResult<()> {
+    if let Some(allowed) = accessible_fund_ids(conn, user)? {
+        if !allowed.contains(&fund_id) {
+            return Err(AppError::Forbidden(
+                "คุณไม่มีสิทธิ์เข้าถึงหรือจัดการกองทุนนี้".into(),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Helper to look up `fund_id` from a child table by primary key and verify access.
+pub fn require_fund_access_by_query(
+    conn: &Connection,
+    user: &SessionUser,
+    sql: &str,
+    id: i64,
+) -> AppResult<i64> {
+    let fund_id: i64 = conn
+        .query_row(sql, params![id], |r| r.get(0))
+        .map_err(|_| AppError::NotFound("ไม่พบข้อมูลรายการที่ระบุ".into()))?;
+    require_fund_access(conn, user, fund_id)?;
+    Ok(fund_id)
+}
 
 /// Verify that `entry_date` falls within an `open` accounting period for `fund_id` (if periods are configured).
 /// When a matching period exists and is `closed`, the operation is strictly rejected.

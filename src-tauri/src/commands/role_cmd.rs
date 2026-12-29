@@ -43,6 +43,8 @@ pub struct UserRecordDto {
     pub is_active: bool,
     pub must_change_password: bool,
     pub overrides: Vec<UserOverrideDto>,
+    pub fund_access_mode: String,
+    pub allowed_fund_ids: Vec<i64>,
     pub created_at: String,
 }
 
@@ -61,6 +63,8 @@ pub struct CreateUserInput {
     pub role_id: i64,
     pub temp_password: String,
     pub overrides: Option<Vec<UserOverrideDto>>,
+    pub fund_access_mode: Option<String>,
+    pub allowed_fund_ids: Option<Vec<i64>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -69,6 +73,8 @@ pub struct UpdateUserInput {
     pub role_id: i64,
     pub is_active: bool,
     pub overrides: Vec<UserOverrideDto>,
+    pub fund_access_mode: Option<String>,
+    pub allowed_fund_ids: Option<Vec<i64>>,
 }
 
 #[tauri::command]
@@ -305,12 +311,13 @@ pub fn list_users(state: State<'_, AppState>) -> AppResult<Vec<UserRecordDto>> {
 
     let mut stmt = conn.prepare(
         "SELECT u.id, u.username, u.full_name, u.role_id, r.code, r.name,
-                r.is_super_admin, u.is_active, u.must_change_password, u.created_at
+                r.is_super_admin, u.is_active, u.must_change_password, u.created_at,
+                COALESCE(u.fund_access_mode, 'selected')
          FROM users u
          JOIN roles r ON r.id = u.role_id
          ORDER BY u.is_active DESC, r.is_super_admin DESC, u.username ASC",
     )?;
-    let raw_users: Vec<(i64, String, String, i64, String, String, bool, bool, bool, String)> = stmt
+    let raw_users: Vec<(i64, String, String, i64, String, String, bool, bool, bool, String, String)> = stmt
         .query_map([], |r| {
             Ok((
                 r.get(0)?,
@@ -323,6 +330,7 @@ pub fn list_users(state: State<'_, AppState>) -> AppResult<Vec<UserRecordDto>> {
                 r.get::<_, i64>(7)? != 0,
                 r.get::<_, i64>(8)? != 0,
                 r.get(9)?,
+                r.get(10)?,
             ))
         })?
         .collect::<Result<_, _>>()?;
@@ -341,6 +349,13 @@ pub fn list_users(state: State<'_, AppState>) -> AppResult<Vec<UserRecordDto>> {
             })?
             .collect::<Result<_, _>>()?;
 
+        let mut fa_stmt = conn.prepare(
+            "SELECT fund_id FROM user_fund_access WHERE user_id = ?1 ORDER BY fund_id",
+        )?;
+        let allowed_fund_ids: Vec<i64> = fa_stmt
+            .query_map(params![u.0], |r| r.get::<_, i64>(0))?
+            .collect::<Result<_, _>>()?;
+
         users.push(UserRecordDto {
             id: u.0,
             username: u.1,
@@ -352,6 +367,8 @@ pub fn list_users(state: State<'_, AppState>) -> AppResult<Vec<UserRecordDto>> {
             is_active: u.7,
             must_change_password: u.8,
             overrides,
+            fund_access_mode: u.10,
+            allowed_fund_ids,
             created_at: u.9,
         });
     }
@@ -400,15 +417,23 @@ pub fn create_user(state: State<'_, AppState>, input: CreateUserInput) -> AppRes
                 ));
             }
 
+            let fund_mode = input
+                .fund_access_mode
+                .as_deref()
+                .filter(|m| *m == "all" || *m == "selected")
+                .unwrap_or("selected");
+            let allowed_funds = input.allowed_fund_ids.clone().unwrap_or_default();
+
             tx.execute(
-                "INSERT INTO users (uuid, username, password_hash, full_name, role_id, is_active, must_change_password, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, 1, 1, ?6, ?6)",
+                "INSERT INTO users (uuid, username, password_hash, full_name, role_id, is_active, must_change_password, fund_access_mode, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 1, 1, ?6, ?7, ?7)",
                 params![
                     Uuid::now_v7().to_string(),
                     username,
                     password_hash,
                     full_name,
                     input.role_id,
+                    fund_mode,
                     now
                 ],
             )?;
@@ -418,6 +443,14 @@ pub fn create_user(state: State<'_, AppState>, input: CreateUserInput) -> AppRes
                     tx.execute(
                         "INSERT OR REPLACE INTO user_permission_overrides (user_id, permission_key, effect) VALUES (?1, ?2, ?3)",
                         params![uid, ov.permission_key, ov.effect],
+                    )?;
+                }
+            }
+            if fund_mode == "selected" {
+                for fid in allowed_funds {
+                    tx.execute(
+                        "INSERT OR IGNORE INTO user_fund_access (user_id, fund_id) VALUES (?1, ?2)",
+                        params![uid, fid],
                     )?;
                 }
             }
@@ -497,9 +530,15 @@ pub fn update_user(state: State<'_, AppState>, id: i64, input: UpdateUserInput) 
                 }
             }
 
+            let fund_mode = input
+                .fund_access_mode
+                .as_deref()
+                .filter(|m| *m == "all" || *m == "selected")
+                .unwrap_or("selected");
+
             tx.execute(
-                "UPDATE users SET full_name = ?1, role_id = ?2, is_active = ?3, version = version + 1, updated_at = ?4 WHERE id = ?5",
-                params![full_name, input.role_id, if input.is_active { 1 } else { 0 }, now, id],
+                "UPDATE users SET full_name = ?1, role_id = ?2, is_active = ?3, fund_access_mode = ?4, version = version + 1, updated_at = ?5 WHERE id = ?6",
+                params![full_name, input.role_id, if input.is_active { 1 } else { 0 }, fund_mode, now, id],
             )?;
             tx.execute(
                 "DELETE FROM user_permission_overrides WHERE user_id = ?1",
@@ -511,6 +550,17 @@ pub fn update_user(state: State<'_, AppState>, id: i64, input: UpdateUserInput) 
                         "INSERT INTO user_permission_overrides (user_id, permission_key, effect) VALUES (?1, ?2, ?3)",
                         params![id, ov.permission_key, ov.effect],
                     )?;
+                }
+            }
+            if input.allowed_fund_ids.is_some() || input.fund_access_mode.is_some() {
+                tx.execute("DELETE FROM user_fund_access WHERE user_id = ?1", params![id])?;
+                if fund_mode == "selected" {
+                    for fid in input.allowed_fund_ids.clone().unwrap_or_default() {
+                        tx.execute(
+                            "INSERT OR IGNORE INTO user_fund_access (user_id, fund_id) VALUES (?1, ?2)",
+                            params![id, fid],
+                        )?;
+                    }
                 }
             }
             write_audit_log(

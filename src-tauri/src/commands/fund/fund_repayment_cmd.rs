@@ -16,7 +16,10 @@ use crate::error::{AppError, AppResult};
 use crate::security::rbac::require_permission;
 use crate::state::AppState;
 
-use super::ledger_repo::{ensure_open_accounting_period, post_journal_entry};
+use super::ledger_repo::{
+    ensure_open_accounting_period, post_journal_entry, require_fund_access,
+    require_fund_access_by_query,
+};
 
 #[derive(Debug, Deserialize)]
 pub struct LoanRepaymentInput {
@@ -363,6 +366,7 @@ pub fn record_fund_loan_repayment(
 ) -> AppResult<String> {
     let mut conn = state.conn.lock().map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.loans.repay")?;
+    require_fund_access_by_query(&conn, &user, "SELECT fund_id FROM fund_loan_contracts WHERE id = ?1", input.contract_id)?;
     with_transaction(
         &mut conn,
         &state.paths.logs_dir,
@@ -382,7 +386,8 @@ pub fn quote_fund_early_settlement(
     let set_dt = NaiveDate::parse_from_str(&settlement_date, "%Y-%m-%d")
         .map_err(|_| AppError::Validation("วันที่ไม่ถูกต้อง".into()))?;
     let conn = state.conn.lock().map_err(|_| AppError::Database("db lock poisoned".into()))?;
-    let _ = require_permission(&state, &conn, "fund.loans.view")?;
+    let user = require_permission(&state, &conn, "fund.loans.view")?;
+    require_fund_access_by_query(&conn, &user, "SELECT fund_id FROM fund_loan_contracts WHERE id = ?1", contract_id)?;
 
     let (outstanding, adv, disbursed_opt, terms_json): (i64, i64, Option<String>, String) = conn.query_row(
         "SELECT outstanding_principal_satang, advance_credit_satang, disbursed_date, terms_snapshot_json
@@ -424,6 +429,7 @@ pub fn refresh_fund_loan_aging(
         .map_err(|_| AppError::Validation("วันที่ไม่ถูกต้อง".into()))?;
     let mut conn = state.conn.lock().map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.loans.view")?;
+    require_fund_access(&conn, &user, fund_id)?;
 
     with_transaction(
         &mut conn,
@@ -491,7 +497,8 @@ pub fn list_fund_loan_repayments(
     contract_id: i64,
 ) -> AppResult<Vec<LoanRepaymentDto>> {
     let conn = state.conn.lock().map_err(|_| AppError::Database("db lock poisoned".into()))?;
-    let _ = require_permission(&state, &conn, "fund.loans.view")?;
+    let user = require_permission(&state, &conn, "fund.loans.view")?;
+    require_fund_access_by_query(&conn, &user, "SELECT fund_id FROM fund_loan_contracts WHERE id = ?1", contract_id)?;
     let mut stmt = conn.prepare(
         "SELECT r.id, r.contract_id, r.receipt_no, r.payment_date, r.payment_type, r.channel,
                 r.total_paid_satang, r.alloc_penalty_satang, r.alloc_interest_satang,
@@ -601,6 +608,7 @@ pub fn request_fund_loan_repayment_reversal(
 ) -> AppResult<String> {
     let mut conn = state.conn.lock().map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.transactions.reverse")?;
+    require_fund_access_by_query(&conn, &user, "SELECT fund_id FROM fund_loan_repayments WHERE id = ?1", repayment_id)?;
     with_transaction(
         &mut conn,
         &state.paths.logs_dir,

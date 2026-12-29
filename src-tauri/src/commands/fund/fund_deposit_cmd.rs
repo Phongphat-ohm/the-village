@@ -14,7 +14,10 @@ use crate::error::{AppError, AppResult};
 use crate::security::rbac::require_permission;
 use crate::state::AppState;
 
-use super::ledger_repo::{ensure_open_accounting_period, post_journal_entry};
+use super::ledger_repo::{
+    ensure_open_accounting_period, post_journal_entry, require_fund_access,
+    require_fund_access_by_query,
+};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct FundDepositProductDto {
@@ -151,7 +154,8 @@ pub fn list_fund_deposit_products(
         .conn
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
-    let _ = require_permission(&state, &conn, "fund.deposits.view")?;
+    let user = require_permission(&state, &conn, "fund.deposits.view")?;
+    require_fund_access(&conn, &user, fund_id)?;
     let mut stmt = conn.prepare(
         "SELECT p.id, p.uuid, p.fund_id, p.code, p.name, p.archetype,
                 p.min_opening_satang, p.min_balance_satang, p.max_withdrawals_per_month,
@@ -220,6 +224,7 @@ pub fn create_fund_deposit_product(
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.deposits.products.manage")?;
+    require_fund_access(&conn, &user, input.fund_id)?;
 
     with_transaction(
         &mut conn,
@@ -295,6 +300,7 @@ pub fn add_fund_deposit_rate(state: State<'_, AppState>, input: AddDepositRateIn
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.deposits.products.manage")?;
+    require_fund_access_by_query(&conn, &user, "SELECT fund_id FROM fund_deposit_products WHERE id = ?1", input.product_id)?;
 
     with_transaction(
         &mut conn,
@@ -341,7 +347,8 @@ pub fn list_fund_deposit_accounts(
         .conn
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
-    let _ = require_permission(&state, &conn, "fund.deposits.view")?;
+    let user = require_permission(&state, &conn, "fund.deposits.view")?;
+    require_fund_access(&conn, &user, fund_id)?;
     let mut stmt = conn.prepare(
         "SELECT da.id, da.uuid, da.fund_id, da.member_id, fm.member_no,
                 r.title_name || r.first_name || ' ' || r.last_name,
@@ -390,7 +397,8 @@ pub fn list_fund_deposit_transactions(
         .conn
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
-    let _ = require_permission(&state, &conn, "fund.deposits.view")?;
+    let user = require_permission(&state, &conn, "fund.deposits.view")?;
+    require_fund_access(&conn, &user, fund_id)?;
     let sql = if account_id.is_some() {
         "SELECT t.id, t.account_id, da.account_no, r.title_name || r.first_name || ' ' || r.last_name,
                 t.tx_no, t.tx_date, t.tx_type, t.channel, t.amount_satang, t.balance_after_satang,
@@ -707,6 +715,7 @@ pub fn open_fund_deposit_account(
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.deposits.transact")?;
+    require_fund_access(&conn, &user, input.fund_id)?;
 
     with_transaction(
         &mut conn,
@@ -792,6 +801,7 @@ pub fn deposit_to_fund_account(
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.deposits.transact")?;
+    require_fund_access(&conn, &user, input.fund_id)?;
 
     with_transaction(
         &mut conn,
@@ -829,6 +839,7 @@ pub fn withdraw_from_fund_account(
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.deposits.transact")?;
+    require_fund_access(&conn, &user, input.fund_id)?;
 
     with_transaction(
         &mut conn,
@@ -966,6 +977,7 @@ pub fn set_fund_deposit_dormant(
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.deposits.transact")?;
+    require_fund_access_by_query(&conn, &user, "SELECT fund_id FROM fund_deposit_accounts WHERE id = ?1", account_id)?;
 
     with_transaction(
         &mut conn,

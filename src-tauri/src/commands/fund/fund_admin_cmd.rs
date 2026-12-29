@@ -15,7 +15,8 @@ use crate::security::rbac::require_permission;
 use crate::state::AppState;
 
 use super::ledger_repo::{
-    ensure_open_accounting_period, evaluate_fund_liquidity, post_journal_entry,
+    accessible_fund_ids, ensure_open_accounting_period, evaluate_fund_liquidity,
+    post_journal_entry, require_fund_access, require_fund_access_by_query,
 };
 
 #[derive(Debug, Clone, Serialize)]
@@ -177,13 +178,31 @@ pub struct FundJournalEntryDto {
 }
 
 #[tauri::command]
+pub fn list_fund_options_for_rbac(state: State<'_, AppState>) -> AppResult<Vec<FundEntityDto>> {
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|_| AppError::Database("db lock poisoned".into()))?;
+    let _ = crate::security::rbac::require_any_permission(
+        &state,
+        &conn,
+        &["settings.users", "settings.roles", "fund.view"],
+    )?;
+    query_funds(&conn)
+}
+
+#[tauri::command]
 pub fn list_funds(state: State<'_, AppState>) -> AppResult<Vec<FundEntityDto>> {
     let conn = state
         .conn
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
-    let _ = require_permission(&state, &conn, "fund.view")?;
-    query_funds(&conn)
+    let user = require_permission(&state, &conn, "fund.view")?;
+    let all = query_funds(&conn)?;
+    match accessible_fund_ids(&conn, &user)? {
+        None => Ok(all),
+        Some(allowed) => Ok(all.into_iter().filter(|f| allowed.contains(&f.id)).collect()),
+    }
 }
 
 pub fn query_funds(conn: &Connection) -> AppResult<Vec<FundEntityDto>> {
@@ -331,6 +350,7 @@ pub fn update_fund(state: State<'_, AppState>, fund_id: i64, input: FundEntityIn
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.manage")?;
+    require_fund_access(&conn, &user, fund_id)?;
 
     with_transaction(&mut conn, &state.paths.logs_dir, "update_fund", &user.username, |tx| {
         let now = Utc::now().to_rfc3339();
@@ -379,7 +399,8 @@ pub fn list_fund_periods(state: State<'_, AppState>, fund_id: i64) -> AppResult<
         .conn
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
-    let _ = require_permission(&state, &conn, "fund.view")?;
+    let user = require_permission(&state, &conn, "fund.view")?;
+    require_fund_access(&conn, &user, fund_id)?;
     let mut stmt = conn.prepare(
         "SELECT id, uuid, fund_id, period_label, start_date, end_date, status, closed_by, closed_at, created_at
          FROM fund_accounting_periods WHERE fund_id = ?1 ORDER BY start_date DESC",
@@ -418,6 +439,7 @@ pub fn create_fund_period(state: State<'_, AppState>, input: FundPeriodInput) ->
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.manage")?;
+    require_fund_access(&conn, &user, input.fund_id)?;
 
     with_transaction(&mut conn, &state.paths.logs_dir, "create_fund_period", &user.username, |tx| {
         let now = Utc::now().to_rfc3339();
@@ -448,6 +470,12 @@ pub fn close_fund_period(state: State<'_, AppState>, period_id: i64) -> AppResul
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.manage")?;
+    require_fund_access_by_query(
+        &conn,
+        &user,
+        "SELECT fund_id FROM fund_accounting_periods WHERE id = ?1",
+        period_id,
+    )?;
     with_transaction(&mut conn, &state.paths.logs_dir, "close_fund_period", &user.username, |tx| {
         let now = Utc::now().to_rfc3339();
         let affected = tx.execute(
@@ -481,7 +509,8 @@ pub fn list_fund_cash_accounts(
         .conn
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
-    let _ = require_permission(&state, &conn, "fund.view")?;
+    let user = require_permission(&state, &conn, "fund.view")?;
+    require_fund_access(&conn, &user, fund_id)?;
     let mut stmt = conn.prepare(
         "SELECT id, uuid, fund_id, code, name, account_type, bank_name, account_no, balance_satang, is_active, created_at
          FROM fund_cash_accounts WHERE fund_id = ?1 ORDER BY account_type DESC, code ASC",
@@ -526,6 +555,7 @@ pub fn create_fund_cash_account(
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.manage")?;
+    require_fund_access(&conn, &user, input.fund_id)?;
 
     with_transaction(
         &mut conn,
@@ -579,6 +609,7 @@ pub fn record_fund_capital_injection(
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.manage")?;
+    require_fund_access(&conn, &user, input.fund_id)?;
 
     with_transaction(
         &mut conn,
@@ -644,6 +675,7 @@ pub fn transfer_fund_cash(state: State<'_, AppState>, input: CashTransferInput) 
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.manage")?;
+    require_fund_access(&conn, &user, input.fund_id)?;
 
     with_transaction(
         &mut conn,
@@ -721,6 +753,7 @@ pub fn request_fund_capital_withdrawal(
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.manage")?;
+    require_fund_access(&conn, &user, input.fund_id)?;
 
     with_transaction(
         &mut conn,
@@ -784,7 +817,8 @@ pub fn list_fund_approval_requests(
         .conn
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
-    let _ = require_permission(&state, &conn, "fund.view")?;
+    let user = require_permission(&state, &conn, "fund.view")?;
+    require_fund_access(&conn, &user, fund_id)?;
     let mut stmt = conn.prepare(
         "SELECT id, uuid, fund_id, request_no, request_type, entity_type, entity_id,
                 amount_satang, payload_json, reason, status, maker_user_id, maker_username,
@@ -829,7 +863,8 @@ pub fn list_fund_journal_entries(
         .conn
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
-    let _ = require_permission(&state, &conn, "fund.view")?;
+    let user = require_permission(&state, &conn, "fund.view")?;
+    require_fund_access(&conn, &user, fund_id)?;
     let mut stmt = conn.prepare(
         "SELECT id, entry_no, entry_date, ref_type, ref_id, description, total_satang, created_by, created_at
          FROM fund_journal_entries WHERE fund_id = ?1 ORDER BY id DESC LIMIT 200",
@@ -1063,6 +1098,12 @@ pub fn decide_fund_approval_request(
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.approvals.act")?;
+    require_fund_access_by_query(
+        &conn,
+        &user,
+        "SELECT fund_id FROM fund_approval_requests WHERE id = ?1",
+        input.request_id,
+    )?;
 
     with_transaction(
         &mut conn,
@@ -1201,5 +1242,72 @@ mod tests {
             .unwrap();
         assert_eq!(sum_dr, sum_cr);
         assert_eq!(sum_dr, 1_300_000);
+    }
+
+    #[test]
+    fn phase_pf10_per_fund_rbac_scope_enforced() {
+        let (conn, _logs_dir) = setup_db();
+        let now = Utc::now().to_rfc3339();
+        let role_id: i64 = conn
+            .query_row("SELECT id FROM roles WHERE code = 'fund_officer'", [], |r| r.get(0))
+            .unwrap();
+
+        conn.execute(
+            "INSERT INTO fund_entities (uuid, code, name, created_at, updated_at) VALUES ('ff1', 'F01', 'กองทุน 1', ?1, ?1)",
+            params![now],
+        )
+        .unwrap();
+        let f1 = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO fund_entities (uuid, code, name, created_at, updated_at) VALUES ('ff2', 'F02', 'กองทุน 2', ?1, ?1)",
+            params![now],
+        )
+        .unwrap();
+        let f2 = conn.last_insert_rowid();
+
+        conn.execute(
+            "INSERT INTO users (uuid, username, password_hash, full_name, role_id, is_active, fund_access_mode, created_at, updated_at)
+             VALUES ('uu1', 'officer_f1', 'hash', 'Officer F1', ?1, 1, 'selected', ?2, ?2)",
+            params![role_id, now],
+        )
+        .unwrap();
+        let u_sel = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO user_fund_access (user_id, fund_id) VALUES (?1, ?2)",
+            params![u_sel, f1],
+        )
+        .unwrap();
+
+        conn.execute(
+            "INSERT INTO users (uuid, username, password_hash, full_name, role_id, is_active, fund_access_mode, created_at, updated_at)
+             VALUES ('uu2', 'officer_all', 'hash', 'Officer All', ?1, 1, 'all', ?2, ?2)",
+            params![role_id, now],
+        )
+        .unwrap();
+        let u_all = conn.last_insert_rowid();
+
+        let mk_user = |id: i64, is_super: bool| village_core::auth::SessionUser {
+            id,
+            uuid: format!("u-{id}"),
+            username: "t".into(),
+            full_name: "T".into(),
+            role_id,
+            role_code: "fund_officer".into(),
+            role_name: "Officer".into(),
+            is_super_admin: is_super,
+            must_change_password: false,
+            permissions: vec!["fund.view".into()],
+        };
+
+        // Selected user can access F1, MUST be forbidden from F2
+        assert!(require_fund_access(&conn, &mk_user(u_sel, false), f1).is_ok());
+        assert!(require_fund_access(&conn, &mk_user(u_sel, false), f2).is_err());
+
+        // 'all' mode user accesses both F1 & F2
+        assert!(require_fund_access(&conn, &mk_user(u_all, false), f1).is_ok());
+        assert!(require_fund_access(&conn, &mk_user(u_all, false), f2).is_ok());
+
+        // super_admin always accesses all funds
+        assert!(require_fund_access(&conn, &mk_user(u_sel, true), f2).is_ok());
     }
 }

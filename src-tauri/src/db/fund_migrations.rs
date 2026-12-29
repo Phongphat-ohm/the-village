@@ -513,7 +513,36 @@ pub fn run_fund_migrations(conn: &Connection) -> AppResult<()> {
         "#,
     )?;
 
+    ensure_fund_rbac_schema(conn)?;
     ensure_fund_roles(conn)?;
+    Ok(())
+}
+
+/// Phase PF10: Per-fund RBAC scoping (fund_access_mode + user_fund_access junction table).
+fn ensure_fund_rbac_schema(conn: &Connection) -> AppResult<()> {
+    let mut stmt = conn.prepare("PRAGMA table_info(users)")?;
+    let cols: Vec<String> = stmt
+        .query_map([], |r| r.get::<_, String>(1))?
+        .filter_map(Result::ok)
+        .collect();
+
+    if !cols.iter().any(|c| c == "fund_access_mode") {
+        conn.execute(
+            "ALTER TABLE users ADD COLUMN fund_access_mode TEXT NOT NULL DEFAULT 'selected' CHECK (fund_access_mode IN ('all', 'selected'))",
+            [],
+        )?;
+    }
+
+    conn.execute_batch(
+        r#"
+        CREATE TABLE IF NOT EXISTS user_fund_access (
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            fund_id INTEGER NOT NULL REFERENCES fund_entities(id) ON DELETE CASCADE,
+            PRIMARY KEY (user_id, fund_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_user_fund_access_user ON user_fund_access(user_id);
+        "#,
+    )?;
     Ok(())
 }
 

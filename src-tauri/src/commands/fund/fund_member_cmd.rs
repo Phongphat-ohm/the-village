@@ -11,7 +11,7 @@ use crate::error::{AppError, AppResult};
 use crate::security::rbac::require_permission;
 use crate::state::AppState;
 
-use super::ledger_repo::post_journal_entry;
+use super::ledger_repo::{post_journal_entry, require_fund_access, require_fund_access_by_query};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct FundResidentCandidateDto {
@@ -74,7 +74,8 @@ pub fn list_fund_resident_candidates(
         .conn
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
-    let _ = require_permission(&state, &conn, "fund.members.view")?;
+    let user = require_permission(&state, &conn, "fund.members.view")?;
+    require_fund_access(&conn, &user, fund_id)?;
     let mut stmt = conn.prepare(
         "SELECT r.id, r.resident_code,
                 r.title_name || r.first_name || ' ' || r.last_name,
@@ -113,7 +114,8 @@ pub fn list_fund_members(state: State<'_, AppState>, fund_id: i64) -> AppResult<
         .conn
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
-    let _ = require_permission(&state, &conn, "fund.members.view")?;
+    let user = require_permission(&state, &conn, "fund.members.view")?;
+    require_fund_access(&conn, &user, fund_id)?;
     query_fund_members(&conn, fund_id)
 }
 
@@ -297,6 +299,7 @@ pub fn enroll_fund_member(
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.members.manage")?;
+    require_fund_access(&conn, &user, input.fund_id)?;
 
     with_transaction(
         &mut conn,
@@ -322,6 +325,7 @@ pub fn update_fund_member_note(
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.members.manage")?;
+    require_fund_access_by_query(&conn, &user, "SELECT fund_id FROM fund_members WHERE id = ?1", member_id)?;
 
     with_transaction(
         &mut conn,
@@ -453,6 +457,7 @@ pub fn change_fund_member_status(
         .lock()
         .map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.members.manage")?;
+    require_fund_access_by_query(&conn, &user, "SELECT fund_id FROM fund_members WHERE id = ?1", input.member_id)?;
 
     with_transaction(
         &mut conn,

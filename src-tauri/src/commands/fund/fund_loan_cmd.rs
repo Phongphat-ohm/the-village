@@ -16,7 +16,9 @@ use crate::error::{AppError, AppResult};
 use crate::security::rbac::require_permission;
 use crate::state::AppState;
 
-use super::ledger_repo::{evaluate_fund_liquidity, post_journal_entry};
+use super::ledger_repo::{
+    evaluate_fund_liquidity, post_journal_entry, require_fund_access, require_fund_access_by_query,
+};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct FundLoanProductDto {
@@ -186,7 +188,8 @@ pub fn list_fund_loan_products(
     fund_id: i64,
 ) -> AppResult<Vec<FundLoanProductDto>> {
     let conn = state.conn.lock().map_err(|_| AppError::Database("db lock poisoned".into()))?;
-    let _ = require_permission(&state, &conn, "fund.loans.view")?;
+    let user = require_permission(&state, &conn, "fund.loans.view")?;
+    require_fund_access(&conn, &user, fund_id)?;
     let mut stmt = conn.prepare(
         "SELECT id, fund_id, code, name, interest_method, annual_rate_bps, interest_basis,
                 min_amount_satang, max_amount_satang, min_term, max_term, min_membership_days,
@@ -243,6 +246,7 @@ pub fn create_fund_loan_product(
 
     let mut conn = state.conn.lock().map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.loans.products.manage")?;
+    require_fund_access(&conn, &user, input.fund_id)?;
 
     with_transaction(
         &mut conn,
@@ -459,6 +463,7 @@ pub fn submit_fund_loan_application(
 ) -> AppResult<(String, Vec<String>)> {
     let mut conn = state.conn.lock().map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.loans.apply")?;
+    require_fund_access(&conn, &user, input.fund_id)?;
     with_transaction(
         &mut conn,
         &state.paths.logs_dir,
@@ -536,6 +541,7 @@ pub fn decide_fund_loan_application(
 ) -> AppResult<()> {
     let mut conn = state.conn.lock().map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.loans.approve")?;
+    require_fund_access_by_query(&conn, &user, "SELECT fund_id FROM fund_loan_applications WHERE id = ?1", input.application_id)?;
     with_transaction(
         &mut conn,
         &state.paths.logs_dir,
@@ -683,6 +689,7 @@ pub fn create_fund_loan_contract(
 ) -> AppResult<String> {
     let mut conn = state.conn.lock().map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.loans.apply")?;
+    require_fund_access_by_query(&conn, &user, "SELECT fund_id FROM fund_loan_applications WHERE id = ?1", application_id)?;
     with_transaction(
         &mut conn,
         &state.paths.logs_dir,
@@ -704,6 +711,7 @@ pub fn confirm_fund_loan_contract_signed(
     validate_iso_date(&signed_date, "วันที่ลงนามสัญญา")?;
     let mut conn = state.conn.lock().map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.loans.apply")?;
+    require_fund_access_by_query(&conn, &user, "SELECT fund_id FROM fund_loan_contracts WHERE id = ?1", contract_id)?;
     with_transaction(
         &mut conn,
         &state.paths.logs_dir,
@@ -875,6 +883,7 @@ pub fn disburse_fund_loan_contract(
 ) -> AppResult<String> {
     let mut conn = state.conn.lock().map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.loans.disburse")?;
+    require_fund_access_by_query(&conn, &user, "SELECT fund_id FROM fund_loan_contracts WHERE id = ?1", input.contract_id)?;
     with_transaction(
         &mut conn,
         &state.paths.logs_dir,
@@ -890,7 +899,8 @@ pub fn list_fund_loan_applications(
     fund_id: i64,
 ) -> AppResult<Vec<FundLoanApplicationDto>> {
     let conn = state.conn.lock().map_err(|_| AppError::Database("db lock poisoned".into()))?;
-    let _ = require_permission(&state, &conn, "fund.loans.view")?;
+    let user = require_permission(&state, &conn, "fund.loans.view")?;
+    require_fund_access(&conn, &user, fund_id)?;
     let mut stmt = conn.prepare(
         "SELECT a.id, a.fund_id, a.app_no, a.member_id, fm.member_no,
                 r.title_name || r.first_name || ' ' || r.last_name,
@@ -944,7 +954,8 @@ pub fn list_fund_loan_contracts(
     fund_id: i64,
 ) -> AppResult<Vec<FundLoanContractDto>> {
     let conn = state.conn.lock().map_err(|_| AppError::Database("db lock poisoned".into()))?;
-    let _ = require_permission(&state, &conn, "fund.loans.view")?;
+    let user = require_permission(&state, &conn, "fund.loans.view")?;
+    require_fund_access(&conn, &user, fund_id)?;
     let mut stmt = conn.prepare(
         "SELECT c.id, c.fund_id, c.contract_no, c.application_id, c.member_id, fm.member_no,
                 r.title_name || r.first_name || ' ' || r.last_name,
@@ -992,7 +1003,8 @@ pub fn get_fund_loan_schedules(
     contract_id: i64,
 ) -> AppResult<Vec<FundLoanScheduleDto>> {
     let conn = state.conn.lock().map_err(|_| AppError::Database("db lock poisoned".into()))?;
-    let _ = require_permission(&state, &conn, "fund.loans.view")?;
+    let user = require_permission(&state, &conn, "fund.loans.view")?;
+    require_fund_access_by_query(&conn, &user, "SELECT fund_id FROM fund_loan_contracts WHERE id = ?1", contract_id)?;
     query_loan_schedules(&conn, contract_id)
 }
 

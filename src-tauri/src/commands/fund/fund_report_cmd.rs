@@ -14,7 +14,7 @@ use crate::error::{AppError, AppResult};
 use crate::security::rbac::require_permission;
 use crate::state::AppState;
 
-use super::ledger_repo::post_journal_entry;
+use super::ledger_repo::{post_journal_entry, require_fund_access};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct TrialBalanceRowDto {
@@ -210,7 +210,8 @@ pub fn get_fund_financial_summary(
     fund_id: i64,
 ) -> AppResult<FundFinancialSummaryDto> {
     let conn = state.conn.lock().map_err(|_| AppError::Database("db lock poisoned".into()))?;
-    let _ = require_permission(&state, &conn, "fund.reports.view")?;
+    let user = require_permission(&state, &conn, "fund.reports.view")?;
+    require_fund_access(&conn, &user, fund_id)?;
     query_financial_summary(&conn, fund_id)
 }
 
@@ -226,6 +227,7 @@ pub fn record_fund_operating_expense(
 
     let mut conn = state.conn.lock().map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.accounting.reconcile")?;
+    require_fund_access(&conn, &user, input.fund_id)?;
 
     with_transaction(
         &mut conn,
@@ -299,7 +301,8 @@ pub fn list_fund_operating_expenses(
     fund_id: i64,
 ) -> AppResult<Vec<OperatingExpenseDto>> {
     let conn = state.conn.lock().map_err(|_| AppError::Database("db lock poisoned".into()))?;
-    let _ = require_permission(&state, &conn, "fund.reports.view")?;
+    let user = require_permission(&state, &conn, "fund.reports.view")?;
+    require_fund_access(&conn, &user, fund_id)?;
     let mut stmt = conn.prepare(
         "SELECT e.id, e.expense_no, e.expense_date, e.category, e.description, c.name, e.amount_satang, e.created_by
          FROM fund_operating_expenses e
@@ -336,6 +339,7 @@ pub fn record_fund_reconciliation(
 
     let mut conn = state.conn.lock().map_err(|_| AppError::Database("db lock poisoned".into()))?;
     let user = require_permission(&state, &conn, "fund.accounting.reconcile")?;
+    require_fund_access(&conn, &user, input.fund_id)?;
 
     with_transaction(
         &mut conn,
@@ -387,7 +391,8 @@ pub fn list_fund_reconciliations(
     fund_id: i64,
 ) -> AppResult<Vec<ReconciliationDto>> {
     let conn = state.conn.lock().map_err(|_| AppError::Database("db lock poisoned".into()))?;
-    let _ = require_permission(&state, &conn, "fund.reports.view")?;
+    let user = require_permission(&state, &conn, "fund.reports.view")?;
+    require_fund_access(&conn, &user, fund_id)?;
     let mut stmt = conn.prepare(
         "SELECT r.id, c.name, r.reconcile_date, r.ledger_balance_satang, r.counted_balance_satang,
                 r.variance_satang, r.note, r.created_by

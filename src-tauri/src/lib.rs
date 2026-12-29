@@ -164,6 +164,7 @@ pub fn run() {
             commands::shop_dividend_cmd::approve_shop_dividend_period,
             commands::shop_dividend_cmd::pay_shop_dividend_payout,
             commands::shop_report_cmd::get_shop_report_summary,
+            commands::fund::fund_admin_cmd::list_fund_options_for_rbac,
             commands::fund::fund_admin_cmd::list_funds,
             commands::fund::fund_admin_cmd::create_fund,
             commands::fund::fund_admin_cmd::update_fund,

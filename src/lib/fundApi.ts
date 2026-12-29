@@ -58,6 +58,10 @@ export function newIdempotencyKey(prefix = "FUND"): string {
 }
 
 export const fundApi = {
+  async listFundOptionsForRbac(): Promise<FundEntityDto[]> {
+    if (!isTauriRuntime()) return [];
+    return invoke<FundEntityDto[]>("list_fund_options_for_rbac");
+  },
   async listFunds(): Promise<FundEntityDto[]> {
     if (!isTauriRuntime()) return [];
     return invoke<FundEntityDto[]>("list_funds");

@@ -8,7 +8,9 @@ import type {
 } from "../../types/models";
 import { api } from "../../lib/api";
 import { extractErrorMessage } from "../../lib/format";
+import { fundApi } from "../../lib/fundApi";
 import { swal } from "../../lib/swal";
+import type { FundEntityDto } from "../../types/fund";
 import { Autocomplete } from "../Autocomplete";
 import { DataTable, type ColumnDef } from "../DataTable";
 import { Spinner } from "../Loading";
@@ -26,6 +28,7 @@ export function UsersManagementPanel({
   canWrite,
 }: UsersManagementPanelProps) {
   const [users, setUsers] = useState<UserRecordDto[]>([]);
+  const [funds, setFunds] = useState<FundEntityDto[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -35,6 +38,8 @@ export function UsersManagementPanel({
   const [roleId, setRoleId] = useState<number | null>(null);
   const [tempPassword, setTempPassword] = useState("");
   const [isActive, setIsActive] = useState(true);
+  const [fundAccessMode, setFundAccessMode] = useState<"all" | "selected">("selected");
+  const [allowedFundIds, setAllowedFundIds] = useState<number[]>([]);
   const [overrideMap, setOverrideMap] = useState<Record<string, "grant" | "deny">>({});
   const [showOverrides, setShowOverrides] = useState(false);
   const [overrideSearch, setOverrideSearch] = useState("");
@@ -44,7 +49,12 @@ export function UsersManagementPanel({
   const loadUsers = useCallback(async () => {
     setLoading(true);
     try {
-      setUsers(await api.listUsers());
+      const [uList, fList] = await Promise.all([
+        api.listUsers(),
+        fundApi.listFundOptionsForRbac().catch(() => [] as FundEntityDto[]),
+      ]);
+      setUsers(uList);
+      setFunds(fList);
     } catch (err) {
       swal.toastError(extractErrorMessage(err));
     } finally {
@@ -74,6 +84,8 @@ export function UsersManagementPanel({
     setRoleId(roles.find((r) => r.code === "registrar")?.id ?? roles[0]?.id ?? null);
     setTempPassword("");
     setIsActive(true);
+    setFundAccessMode("selected");
+    setAllowedFundIds([]);
     setOverrideMap({});
     setShowOverrides(false);
     setOverrideSearch("");
@@ -88,6 +100,8 @@ export function UsersManagementPanel({
     setRoleId(u.role_id);
     setTempPassword("");
     setIsActive(u.is_active);
+    setFundAccessMode(u.fund_access_mode === "all" ? "all" : "selected");
+    setAllowedFundIds(u.allowed_fund_ids ?? []);
     const map: Record<string, "grant" | "deny"> = {};
     u.overrides.forEach((o) => {
       map[o.permission_key] = o.effect;
@@ -117,6 +131,8 @@ export function UsersManagementPanel({
           role_id: roleId,
           is_active: isActive,
           overrides,
+          fund_access_mode: fundAccessMode,
+          allowed_fund_ids: fundAccessMode === "selected" ? allowedFundIds : [],
         });
         swal.toastSuccess("อัปเดตข้อมูลผู้ใช้เรียบร้อยแล้ว");
       } else {
@@ -131,6 +147,8 @@ export function UsersManagementPanel({
           role_id: roleId,
           temp_password: tempPassword,
           overrides,
+          fund_access_mode: fundAccessMode,
+          allowed_fund_ids: fundAccessMode === "selected" ? allowedFundIds : [],
         });
         swal.toastSuccess("สร้างบัญชีผู้ใช้ใหม่เรียบร้อยแล้ว (บังคับเปลี่ยนรหัสผ่านเมื่อล็อกอิน)");
       }
@@ -219,6 +237,24 @@ export function UsersManagementPanel({
           </span>
         ) : (
           <span className="text-slate-400">ตามบทบาท</span>
+        ),
+    },
+    {
+      key: "fund_scope",
+      header: "สิทธิ์กองทุน",
+      align: "center",
+      className: "font-mono-num text-xs",
+      render: (u) =>
+        u.is_super_admin || u.fund_access_mode === "all" ? (
+          <span className="inline-flex rounded-full bg-blue-100 px-2 py-0.5 font-semibold text-blue-800">
+            ทุกกองทุน
+          </span>
+        ) : (u.allowed_fund_ids?.length ?? 0) > 0 ? (
+          <span className="inline-flex rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800">
+            {u.allowed_fund_ids.length} กองทุน
+          </span>
+        ) : (
+          <span className="text-slate-400">ไม่ระบุ</span>
         ),
     },
     {
@@ -378,6 +414,75 @@ export function UsersManagementPanel({
                   />
                   <span>เปิดใช้งานบัญชีนี้</span>
                 </label>
+              </div>
+            )}
+          </div>
+
+          {/* Per-Fund RBAC Scope */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-800">
+                สิทธิ์เข้าถึงกองทุนชุมชน (Per-Fund Access Scope)
+              </span>
+              {roles.find((r) => r.id === roleId)?.is_super_admin && (
+                <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-semibold text-blue-800">
+                  super_admin เข้าถึงได้ทุกกองทุนเสมอ
+                </span>
+              )}
+            </div>
+            {!roles.find((r) => r.id === roleId)?.is_super_admin && (
+              <div className="space-y-3">
+                <div className="flex flex-wrap gap-4 text-xs font-medium text-slate-700">
+                  <label className="inline-flex cursor-pointer items-center gap-2">
+                    <input
+                      type="radio"
+                      name="fundAccessMode"
+                      checked={fundAccessMode === "selected"}
+                      onChange={() => setFundAccessMode("selected")}
+                    />
+                    <span>เลือกเฉพาะกองทุนที่กำหนด (แนะนำ)</span>
+                  </label>
+                  <label className="inline-flex cursor-pointer items-center gap-2">
+                    <input
+                      type="radio"
+                      name="fundAccessMode"
+                      checked={fundAccessMode === "all"}
+                      onChange={() => setFundAccessMode("all")}
+                    />
+                    <span>เข้าถึงได้ทุกกองทุน</span>
+                  </label>
+                </div>
+
+                {fundAccessMode === "selected" && (
+                  <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-lg border border-slate-200 bg-white p-2.5">
+                    {funds.length === 0 ? (
+                      <div className="text-xs text-slate-400">ยังไม่มีกองทุนชุมชนในระบบ</div>
+                    ) : (
+                      funds.map((f) => {
+                        const checked = allowedFundIds.includes(f.id);
+                        return (
+                          <label
+                            key={f.id}
+                            className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-xs hover:bg-slate-50"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setAllowedFundIds((prev) =>
+                                  checked ? prev.filter((id) => id !== f.id) : [...prev, f.id]
+                                )
+                              }
+                              className="h-4 w-4 rounded border-slate-300 text-blue-700"
+                            />
+                            <span className="font-mono-num font-semibold text-blue-700">{f.code}</span>
+                            <span className="text-slate-800">{f.name}</span>
+                          </label>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>
