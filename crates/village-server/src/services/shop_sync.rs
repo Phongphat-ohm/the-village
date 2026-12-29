@@ -62,9 +62,9 @@ pub async fn apply_shop_event_to_pg(
     match ev.entity_type.as_str() {
         "shop_settings" => {
             let ts = parse_ts(p, "updated_at");
-            // Ensure single settings row per tenant adopts incoming UUID if it already existed
+            // Remove any stale singleton row with a different UUID for this tenant so ON CONFLICT (uuid) never collides
             sqlx::query(
-                "UPDATE shop_settings SET uuid = $1 WHERE tenant_id = $2 AND uuid <> $1",
+                "DELETE FROM shop_settings WHERE tenant_id = $2 AND uuid <> $1",
             )
             .bind(&ev.entity_uuid)
             .bind(&tid)

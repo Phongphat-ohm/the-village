@@ -162,6 +162,16 @@ pub async fn apply_event_to_pg(
         "households" => {
             let uuid = parse_uuid(&ev.entity_uuid)?;
             let zone_uuid = parse_uuid(str_field(p, "zone_uuid"))?;
+            let zone_exists: Option<Uuid> = sqlx::query_scalar(
+                "SELECT uuid FROM zones WHERE uuid = $1 AND tenant_id = $2",
+            )
+            .bind(zone_uuid)
+            .bind(tenant_id)
+            .fetch_optional(&mut **tx)
+            .await?;
+            if zone_exists.is_none() {
+                return Ok(false);
+            }
             let incoming_ts = parse_ts(p, "updated_at");
             if let Some(row) = sqlx::query(
                 "SELECT updated_at, origin_device_id FROM households WHERE uuid = $1 AND tenant_id = $2",
@@ -219,6 +229,16 @@ pub async fn apply_event_to_pg(
         "residents" => {
             let uuid = parse_uuid(&ev.entity_uuid)?;
             let hh_uuid = parse_uuid(str_field(p, "household_uuid"))?;
+            let hh_exists: Option<Uuid> = sqlx::query_scalar(
+                "SELECT uuid FROM households WHERE uuid = $1 AND tenant_id = $2",
+            )
+            .bind(hh_uuid)
+            .bind(tenant_id)
+            .fetch_optional(&mut **tx)
+            .await?;
+            if hh_exists.is_none() {
+                return Ok(false);
+            }
             let incoming_ts = parse_ts(p, "updated_at");
             if let Some(row) = sqlx::query(
                 "SELECT updated_at, origin_device_id FROM residents WHERE uuid = $1 AND tenant_id = $2",
@@ -320,6 +340,16 @@ pub async fn apply_event_to_pg(
             debug_assert_eq!(policy, ConflictPolicy::AppendOnly);
             let uuid = parse_uuid(&ev.entity_uuid)?;
             let res_uuid = parse_uuid(str_field(p, "resident_uuid"))?;
+            let res_exists: Option<Uuid> = sqlx::query_scalar(
+                "SELECT uuid FROM residents WHERE uuid = $1 AND tenant_id = $2",
+            )
+            .bind(res_uuid)
+            .bind(tenant_id)
+            .fetch_optional(&mut **tx)
+            .await?;
+            if res_exists.is_none() {
+                return Ok(false);
+            }
             let from_hh = opt_str_field(p, "from_household_uuid")
                 .and_then(|s| Uuid::parse_str(&s).ok());
             let to_hh = opt_str_field(p, "to_household_uuid")

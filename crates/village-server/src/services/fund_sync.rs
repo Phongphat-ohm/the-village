@@ -176,7 +176,18 @@ pub async fn apply_fund_event_to_pg(
             .bind(&tenant_str)
             .fetch_optional(&mut **tx)
             .await?;
-            let resident_id = Uuid::parse_str(s(p, "resident_uuid")).ok();
+            let resident_id = match Uuid::parse_str(s(p, "resident_uuid")).ok() {
+                Some(ru) => {
+                    sqlx::query_scalar::<_, Uuid>(
+                        "SELECT uuid FROM residents WHERE uuid = $1 AND tenant_id = $2",
+                    )
+                    .bind(ru)
+                    .bind(tenant_id)
+                    .fetch_optional(&mut **tx)
+                    .await?
+                }
+                None => None,
+            };
             let (Some(fund_id), Some(resident_id)) = (fund_id, resident_id) else {
                 return Ok(false);
             };

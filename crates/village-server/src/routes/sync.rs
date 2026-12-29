@@ -6,7 +6,7 @@ use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::Json;
 use futures_core::Stream;
 use serde::{Deserialize, Serialize};
-use sqlx::Row;
+use sqlx::{Acquire, Row};
 use tokio::sync::broadcast::error::RecvError;
 
 use crate::error::ApiResult;
@@ -89,6 +89,7 @@ pub async fn push_batch(
             }
         }
 
+        let mut sp = tx.begin().await?;
         let res = sqlx::query(
             "INSERT INTO sync_events (event_id, tenant_id, origin_device_id, entity_type, entity_uuid, operation, payload_json)
              VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -101,19 +102,35 @@ pub async fn push_batch(
         .bind(&ev.entity_uuid)
         .bind(&ev.operation)
         .bind(&stored_payload)
-        .execute(&mut *tx)
+        .execute(&mut *sp)
         .await?;
 
         if res.rows_affected() > 0 {
-            crate::services::sync_engine::apply_event_to_pg(
-                &mut tx,
+            match crate::services::sync_engine::apply_event_to_pg(
+                &mut sp,
                 ctx.tenant_id,
                 &input.origin_device_id,
                 ev,
                 &state.pii_cipher,
             )
-            .await?;
-            applied_count += 1;
+            .await
+            {
+                Ok(_) => {
+                    sp.commit().await?;
+                    applied_count += 1;
+                }
+                Err(err) => {
+                    tracing::warn!(
+                        entity_type = %ev.entity_type,
+                        entity_uuid = %ev.entity_uuid,
+                        error = ?err,
+                        "Skipping sync event that could not be materialized"
+                    );
+                    let _ = sp.rollback().await;
+                }
+            }
+        } else {
+            sp.commit().await?;
         }
     }
 
