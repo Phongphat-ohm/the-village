@@ -255,7 +255,7 @@ pub async fn list_deposit_accounts(
                 da.opened_date, da.last_activity_date, da.closed_date
          FROM fund_deposit_accounts da
          JOIN fund_members fm ON fm.id = da.member_id
-         JOIN residents r ON r.id = fm.resident_id
+         JOIN residents r ON r.uuid = fm.resident_id
          JOIN fund_deposit_products dp ON dp.id = da.product_id
          WHERE da.fund_id = $1 ORDER BY da.account_no ASC",
     )
@@ -306,7 +306,7 @@ pub async fn list_deposit_transactions(
              FROM fund_deposit_transactions t
              JOIN fund_deposit_accounts da ON da.id = t.account_id
              JOIN fund_members fm ON fm.id = da.member_id
-             JOIN residents r ON r.id = fm.resident_id
+             JOIN residents r ON r.uuid = fm.resident_id
              WHERE t.fund_id = $1 AND t.account_id = $2
              ORDER BY t.id DESC LIMIT 200",
         )
@@ -324,7 +324,7 @@ pub async fn list_deposit_transactions(
              FROM fund_deposit_transactions t
              JOIN fund_deposit_accounts da ON da.id = t.account_id
              JOIN fund_members fm ON fm.id = da.member_id
-             JOIN residents r ON r.id = fm.resident_id
+             JOIN residents r ON r.uuid = fm.resident_id
              WHERE t.fund_id = $1
              ORDER BY t.id DESC LIMIT 200",
         )
@@ -710,7 +710,7 @@ pub async fn withdraw_from_account(
         .bind(&tenant_str)
         .bind(input.fund_id)
         .bind(&req_no)
-        .bind(if input.is_closure { "account_closure" } else { "large_withdrawal" })
+        .bind(if input.is_closure { "deposit_closure" } else { "deposit_withdrawal" })
         .bind(input.account_id.to_string())
         .bind(input.amount_satang)
         .bind(&payload)

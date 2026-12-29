@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS fund_members (
     origin_device_id TEXT NOT NULL DEFAULT 'LOCAL',
     version BIGINT NOT NULL DEFAULT 1,
     fund_id BIGINT NOT NULL REFERENCES fund_entities(id),
-    resident_id UUID NOT NULL REFERENCES residents(id),
+    resident_id UUID NOT NULL REFERENCES residents(uuid),
     member_no TEXT NOT NULL,
     joined_date TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended', 'resigned', 'deceased')),

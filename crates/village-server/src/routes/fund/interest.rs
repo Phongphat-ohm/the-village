@@ -79,7 +79,7 @@ async fn compute_preview(
                 r.title_name || r.first_name || ' ' || r.last_name AS member_name
          FROM fund_deposit_accounts da
          JOIN fund_members fm ON fm.id = da.member_id
-         JOIN residents r ON r.id = fm.resident_id
+         JOIN residents r ON r.uuid = fm.resident_id
          WHERE da.fund_id = $1 AND da.product_id = $2 AND da.status = 'open'
          ORDER BY da.account_no ASC",
     )
@@ -295,7 +295,7 @@ pub async fn request_interest_run(
             uuid, tenant_id, origin_device_id, version, fund_id, request_no, request_type,
             entity_type, entity_id, amount_satang, payload_json, reason, status,
             maker_user_id, maker_username, created_at, updated_at
-         ) VALUES ($1, $2, 'CLOUD', 1, $3, $4, 'deposit_interest_run', 'fund_deposit_interest_runs', $5, $6, $7, $8, 'pending', $9, $10, $11, $11)",
+         ) VALUES ($1, $2, 'CLOUD', 1, $3, $4, 'interest_run', 'fund_deposit_interest_runs', $5, $6, $7, $8, 'pending', $9, $10, $11, $11)",
     )
     .bind(Uuid::now_v7().to_string())
     .bind(&tenant_str)

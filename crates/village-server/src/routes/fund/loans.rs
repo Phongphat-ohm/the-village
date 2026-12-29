@@ -210,7 +210,7 @@ pub async fn list_loan_applications(
                 EXISTS(SELECT 1 FROM fund_loan_contracts lc WHERE lc.application_id = a.id) AS has_contract
          FROM fund_loan_applications a
          JOIN fund_members fm ON fm.id = a.member_id
-         JOIN residents r ON r.id = fm.resident_id
+         JOIN residents r ON r.uuid = fm.resident_id
          JOIN fund_loan_products lp ON lp.id = a.product_id
          WHERE a.fund_id = $1 ORDER BY a.id DESC",
     )
@@ -484,7 +484,7 @@ pub async fn list_loan_contracts(
                 lc.status, lc.signed_date, lc.disbursed_date, lc.maturity_date, lc.closed_date, lc.created_at
          FROM fund_loan_contracts lc
          JOIN fund_members fm ON fm.id = lc.member_id
-         JOIN residents r ON r.id = fm.resident_id
+         JOIN residents r ON r.uuid = fm.resident_id
          JOIN fund_loan_products lp ON lp.id = lc.product_id
          WHERE lc.fund_id = $1 ORDER BY lc.id DESC",
     )
@@ -599,15 +599,22 @@ pub async fn create_loan_contract(
     )
     .await?;
     let now = Utc::now().to_rfc3339();
+    let terms_snap = json!({
+        "interest_method": row.get::<String, _>("interest_method"),
+        "annual_rate_bps": row.get::<i32, _>("annual_rate_bps"),
+        "interest_basis": row.get::<String, _>("interest_basis"),
+        "term": term,
+        "repayment_frequency": row.get::<String, _>("repayment_frequency"),
+    })
+    .to_string();
     let contract_id: i64 = sqlx::query_scalar(
         "INSERT INTO fund_loan_contracts (
             uuid, tenant_id, origin_device_id, version, fund_id, contract_no, application_id,
             member_id, product_id, principal_satang, outstanding_principal_satang,
-            advance_credit_satang, annual_rate_bps, interest_method, interest_basis,
-            term, repayment_frequency, maturity_date, status, created_at, updated_at
+            advance_credit_satang, terms_snapshot_json, maturity_date, status, created_at, updated_at
          ) VALUES (
-            $1, $2, 'CLOUD', 1, $3, $4, $5, $6, $7, $8, $8, 0, $9, $10, $11, $12, $13, $14,
-            'pending_signature', $15, $15
+            $1, $2, 'CLOUD', 1, $3, $4, $5, $6, $7, $8, $8, 0, $9, $10,
+            'pending_signature', $11, $11
          ) RETURNING id",
     )
     .bind(Uuid::now_v7().to_string())
@@ -618,11 +625,7 @@ pub async fn create_loan_contract(
     .bind(row.get::<i64, _>("member_id"))
     .bind(row.get::<i64, _>("product_id"))
     .bind(principal)
-    .bind(row.get::<i32, _>("annual_rate_bps"))
-    .bind(row.get::<String, _>("interest_method"))
-    .bind(row.get::<String, _>("interest_basis"))
-    .bind(term)
-    .bind(row.get::<String, _>("repayment_frequency"))
+    .bind(&terms_snap)
     .bind(maturity.as_deref())
     .bind(&now)
     .fetch_one(&mut *tx)
@@ -767,7 +770,7 @@ pub async fn disburse_loan_contract(
                 uuid, tenant_id, origin_device_id, version, fund_id, account_id, tx_no, tx_date,
                 tx_type, channel, amount_satang, balance_after_satang, reference_note,
                 journal_entry_id, idempotency_key, created_by, created_at, updated_at
-             ) VALUES ($1, $2, 'CLOUD', 1, $3, $4, $5, $6, 'deposit', 'internal', $7, $8, $9, $10, $11, $12, $13, $13)",
+             ) VALUES ($1, $2, 'CLOUD', 1, $3, $4, $5, $6, 'deposit', 'loan_disbursement', $7, $8, $9, $10, $11, $12, $13, $13)",
         )
         .bind(Uuid::now_v7().to_string())
         .bind(ctx.tenant_id.to_string())

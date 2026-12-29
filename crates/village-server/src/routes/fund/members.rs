@@ -47,17 +47,17 @@ pub async fn list_resident_candidates(
     ctx.require_permission("fund.members.view")?;
     require_fund_access(&state.pool, &ctx, fund_id).await?;
     let rows = sqlx::query(
-        "SELECT r.id AS resident_uuid, r.resident_code,
+        "SELECT r.uuid AS resident_uuid, r.resident_code,
                 r.title_name || r.first_name || ' ' || r.last_name AS full_name,
                 COALESCE(h.house_no, '-') AS house_no,
                 COALESCE(r.national_id_masked, '') AS national_id_masked,
                 COALESCE(r.phone, '') AS phone
          FROM residents r
-         LEFT JOIN households h ON h.id = r.household_id
-         WHERE r.tenant_id = $1 AND r.status = 'active' AND r.deleted_at IS NULL
+         LEFT JOIN households h ON h.uuid = r.household_uuid
+         WHERE r.tenant_id = $1 AND r.status = 'active'
            AND NOT EXISTS (
                SELECT 1 FROM fund_members fm
-               WHERE fm.fund_id = $2 AND fm.resident_id = r.id
+               WHERE fm.fund_id = $2 AND fm.resident_id = r.uuid
            )
          ORDER BY r.resident_code ASC",
     )
@@ -106,8 +106,8 @@ pub async fn list_members(
                     WHERE lg.guarantor_member_id = fm.id AND lg.status = 'active' AND lc.status != 'closed') AS guar_cnt,
                 fm.created_at
          FROM fund_members fm
-         JOIN residents r ON r.id = fm.resident_id
-         LEFT JOIN households h ON h.id = r.household_id
+         JOIN residents r ON r.uuid = fm.resident_id
+         LEFT JOIN households h ON h.uuid = r.household_uuid
          WHERE fm.fund_id = $1
          ORDER BY fm.member_no ASC",
     )

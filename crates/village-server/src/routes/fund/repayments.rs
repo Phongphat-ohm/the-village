@@ -284,7 +284,7 @@ pub async fn record_loan_repayment(
                 uuid, tenant_id, origin_device_id, version, fund_id, account_id, tx_no, tx_date,
                 tx_type, channel, amount_satang, balance_after_satang, reference_note,
                 journal_entry_id, idempotency_key, created_by, created_at, updated_at
-             ) VALUES ($1, $2, 'CLOUD', 1, $3, $4, $5, $6, 'withdrawal', 'internal', $7, $8, $9, $10, $11, $12, $13, $13)",
+             ) VALUES ($1, $2, 'CLOUD', 1, $3, $4, $5, $6, 'withdrawal', 'loan_repayment', $7, $8, $9, $10, $11, $12, $13, $13)",
         )
         .bind(Uuid::now_v7().to_string())
         .bind(&tenant_str)
@@ -416,7 +416,7 @@ pub async fn quote_early_settlement(
     validate_iso_date(&q.settlement_date, "วันที่ปิดบัญชี")?;
     let c_row = sqlx::query(
         "SELECT lc.fund_id, lc.outstanding_principal_satang, lc.advance_credit_satang,
-                lc.annual_rate_bps, lc.interest_method, lc.interest_basis, lc.disbursed_date,
+                lp.annual_rate_bps, lp.interest_method, lp.interest_basis, lc.disbursed_date,
                 lp.early_rebate_bps
          FROM fund_loan_contracts lc
          JOIN fund_loan_products lp ON lp.id = lc.product_id
@@ -433,7 +433,7 @@ pub async fn quote_early_settlement(
     let settle_date = NaiveDate::parse_from_str(&q.settlement_date, "%Y-%m-%d")
         .map_err(|_| ApiError::bad_request("วันที่ปิดบัญชีไม่ถูกต้อง"))?;
     let last_date_str: String = sqlx::query_scalar(
-        "SELECT COALESCE(MAX(payment_date), $1) FROM fund_loan_repayments WHERE contract_id = $2 AND is_reversed = FALSE",
+        "SELECT COALESCE(MAX(payment_date), $1) FROM fund_loan_repayments WHERE contract_id = $2 AND reversed_repayment_id IS NULL",
     )
     .bind(c_row.get::<Option<String>, _>("disbursed_date").unwrap_or_else(|| q.settlement_date.clone()))
     .bind(contract_id)
@@ -552,7 +552,8 @@ pub async fn list_loan_repayments(
     let rows = sqlx::query(
         "SELECT id, contract_id, receipt_no, payment_date, payment_type, channel,
                 total_paid_satang, alloc_penalty_satang, alloc_interest_satang,
-                alloc_principal_satang, alloc_advance_satang, is_reversed,
+                alloc_principal_satang, alloc_advance_satang,
+                (reversed_repayment_id IS NOT NULL) AS is_reversed,
                 created_by, approved_by, note, created_at
          FROM fund_loan_repayments WHERE contract_id = $1 ORDER BY id DESC",
     )
@@ -597,7 +598,7 @@ pub async fn request_repayment_reversal(
     let reason = require_trimmed(&input.reason, "เหตุผลในการกลับรายการ")?;
     let mut tx = state.pool.begin().await?;
     let row = sqlx::query(
-        "SELECT fund_id, contract_id, total_paid_satang, is_reversed FROM fund_loan_repayments WHERE id = $1",
+        "SELECT fund_id, contract_id, total_paid_satang, (reversed_repayment_id IS NOT NULL) AS is_reversed FROM fund_loan_repayments WHERE id = $1",
     )
     .bind(repayment_id)
     .fetch_optional(&mut *tx)
@@ -623,7 +624,7 @@ pub async fn request_repayment_reversal(
             uuid, tenant_id, origin_device_id, version, fund_id, request_no, request_type,
             entity_type, entity_id, amount_satang, payload_json, reason, status,
             maker_user_id, maker_username, created_at, updated_at
-         ) VALUES ($1, $2, 'CLOUD', 1, $3, $4, 'repayment_reversal', 'fund_loan_repayments', $5, $6, $7, $8, 'pending', $9, $10, $11, $11)",
+         ) VALUES ($1, $2, 'CLOUD', 1, $3, $4, 'tx_reversal', 'fund_loan_repayments', $5, $6, $7, $8, 'pending', $9, $10, $11, $11)",
     )
     .bind(Uuid::now_v7().to_string())
     .bind(ctx.tenant_id.to_string())
