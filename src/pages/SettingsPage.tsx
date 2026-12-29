@@ -27,6 +27,7 @@ import { swal } from "../lib/swal";
 import { DataTable, type ColumnDef } from "../components/DataTable";
 import { Spinner } from "../components/Loading";
 import { SyncSettingsPanel } from "../components/settings/SyncSettingsPanel";
+import { SystemResetPanel } from "../components/settings/SystemResetPanel";
 import { ShopSettingsPanel } from "../components/shop/ShopSettingsPanel";
 
 type SettingsSection = "general" | "shop" | "password" | "sync" | "audit" | "errors" | "backup" | "reset";
@@ -60,11 +61,6 @@ export function SettingsPage({ user, onSettingsUpdated }: SettingsPageProps) {
   const [errorLogs, setErrorLogs] = useState<ErrorLogDto[]>([]);
   const [backups, setBackups] = useState<BackupFileDto[]>([]);
   const [loadingList, setLoadingList] = useState(false);
-
-  // Reset form
-  const [resetTier, setResetTier] = useState<"operational" | "factory">("operational");
-  const [resetPhrase, setResetPhrase] = useState("");
-  const [resetAdminPw, setResetAdminPw] = useState("");
 
   const loadSectionData = useCallback(async () => {
     setLoadingList(true);
@@ -169,34 +165,6 @@ export function SettingsPage({ user, onSettingsUpdated }: SettingsPageProps) {
       loadSectionData();
     } catch (err) {
       swal.alertError("กู้คืนไม่สำเร็จ", extractErrorMessage(err));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handleReset(e: FormEvent) {
-    e.preventDefault();
-    if (saving) return;
-    const ok = await swal.confirm({
-      title: "ยืนยันการล้างข้อมูลระบบ?",
-      text: "ระบบจะสร้างไฟล์ Safety Snapshot ให้อัตโนมัติก่อนล้างข้อมูล",
-      confirmText: "ยืนยันล้างข้อมูล",
-      danger: true,
-    });
-    if (!ok) return;
-    setSaving(true);
-    try {
-      await api.resetSystem({
-        tier: resetTier,
-        confirmation_phrase: resetPhrase.trim(),
-        admin_password: resetAdminPw,
-      });
-      setResetPhrase("");
-      setResetAdminPw("");
-      swal.alertSuccess("ล้างข้อมูลระบบเรียบร้อยแล้ว", "ไฟล์สำรองก่อนล้างระบบถูกเก็บไว้ในโฟลเดอร์ backups");
-      onSettingsUpdated();
-    } catch (err) {
-      swal.alertError("ล้างข้อมูลไม่สำเร็จ", extractErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -580,62 +548,7 @@ export function SettingsPage({ user, onSettingsUpdated }: SettingsPageProps) {
           {section === "shop" && canShop && <ShopSettingsPanel />}
 
           {section === "reset" && (
-            <form onSubmit={handleReset} className="max-w-lg space-y-4">
-              <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-900">
-                <div className="font-bold">คำเตือน: ล้างข้อมูลบนเครื่องนี้เท่านั้น (Local Force Reset)</div>
-                <p className="mt-1">
-                  ล้างข้อมูลบนเครื่องนี้เท่านั้นและตัดการเชื่อมต่อ Online Sync อัตโนมัติ (ไม่ส่งคำสั่งลบไปยัง Cloud Server) พร้อมสร้างไฟล์ Safety Snapshot ก่อนลบทุกครั้ง
-                </p>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">ระดับการล้างข้อมูล</label>
-                <select
-                  value={resetTier}
-                  onChange={(e) => setResetTier(e.target.value as "operational" | "factory")}
-                  className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm focus:border-red-600 focus:outline-none"
-                >
-                  <option value="operational">
-                    ระดับ 1: ล้างข้อมูลทะเบียนบ้าน ประชากร ประวัติย้าย หนังสือรับรอง มิเตอร์และบิลค่าน้ำ (เก็บคุ้ม อัตราค่าน้ำ และผู้ใช้ไว้)
-                  </option>
-                  <option value="factory">
-                    ระดับ 2: ล้างข้อมูลทั้งหมดกลับเป็นค่าเริ่มต้น (รวมบัญชีผู้ใช้และการตั้งค่าหมู่บ้าน — กลับสู่หน้า Setup Wizard)
-                  </option>
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  พิมพ์คำว่า <span className="font-mono-num font-bold text-red-700">RESET</span> เพื่อยืนยัน
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={resetPhrase}
-                  onChange={(e) => setResetPhrase(e.target.value)}
-                  placeholder="RESET"
-                  className="font-mono-num h-10 w-full rounded-xl border border-slate-300 px-3 text-sm focus:border-red-600 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  ยืนยันรหัสผ่านผู้ดูแลระบบของคุณ
-                </label>
-                <input
-                  type="password"
-                  required
-                  value={resetAdminPw}
-                  onChange={(e) => setResetAdminPw(e.target.value)}
-                  className="h-10 w-full rounded-xl border border-slate-300 px-3 text-sm focus:border-red-600 focus:outline-none"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={saving || resetPhrase.trim() !== "RESET"}
-                className="inline-flex h-10 items-center gap-2 rounded-xl bg-red-600 px-5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
-              >
-                {saving && <Spinner />}
-                <span>ล้างข้อมูลระบบ</span>
-              </button>
-            </form>
+            <SystemResetPanel onResetComplete={onSettingsUpdated} />
           )}
         </section>
       </div>
