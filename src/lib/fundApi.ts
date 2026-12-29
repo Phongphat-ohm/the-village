@@ -31,12 +31,6 @@ import type {
   WithdrawOutcomeDto,
 } from "../types/fund";
 
-function ensureDesktop() {
-  if (!isTauriRuntime()) {
-    throw new Error("โมดูลกองทุนชุมชนบน Web View จะเปิดใช้งานใน Phase F9");
-  }
-}
-
 export function formatSatang(satang: number | null | undefined): string {
   const baht = (satang ?? 0) / 100;
   return new Intl.NumberFormat("th-TH", {
@@ -284,7 +278,9 @@ export const fundApi = {
     return invoke<void>("change_fund_member_status", { input });
   },
   async listDepositProducts(fundId: number): Promise<FundDepositProductDto[]> {
-    if (!isTauriRuntime()) return [];
+    if (!isTauriRuntime()) {
+      return apiFetch<FundDepositProductDto[]>(`/api/v1/fund/funds/${fundId}/deposit-products`);
+    }
     return invoke<FundDepositProductDto[]>("list_fund_deposit_products", { fundId });
   },
   async createDepositProduct(input: {
@@ -303,7 +299,13 @@ export const fundApi = {
     initial_rate_bps: number;
     rate_effective_date: string;
   }): Promise<number> {
-    ensureDesktop();
+    if (!isTauriRuntime()) {
+      const res = await apiFetch<{ id: number }>("/api/v1/fund/deposit-products", {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+      return res.id;
+    }
     return invoke<number>("create_fund_deposit_product", { input });
   },
   async addDepositRate(input: {
@@ -312,18 +314,29 @@ export const fundApi = {
     effective_date: string;
     note?: string;
   }): Promise<void> {
-    ensureDesktop();
+    if (!isTauriRuntime()) {
+      await apiFetch("/api/v1/fund/deposit-products/rates", {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+      return;
+    }
     return invoke<void>("add_fund_deposit_rate", { input });
   },
   async listDepositAccounts(fundId: number): Promise<FundDepositAccountDto[]> {
-    if (!isTauriRuntime()) return [];
+    if (!isTauriRuntime()) {
+      return apiFetch<FundDepositAccountDto[]>(`/api/v1/fund/funds/${fundId}/deposit-accounts`);
+    }
     return invoke<FundDepositAccountDto[]>("list_fund_deposit_accounts", { fundId });
   },
   async listDepositTransactions(
     fundId: number,
     accountId?: number | null
   ): Promise<FundDepositTxDto[]> {
-    if (!isTauriRuntime()) return [];
+    if (!isTauriRuntime()) {
+      const qs = accountId ? `?account_id=${accountId}` : "";
+      return apiFetch<FundDepositTxDto[]>(`/api/v1/fund/funds/${fundId}/deposit-transactions${qs}`);
+    }
     return invoke<FundDepositTxDto[]>("list_fund_deposit_transactions", {
       fundId,
       accountId: accountId ?? null,
@@ -338,7 +351,13 @@ export const fundApi = {
     cash_account_id?: number | null;
     idempotency_key?: string;
   }): Promise<string> {
-    ensureDesktop();
+    if (!isTauriRuntime()) {
+      const res = await apiFetch<{ account_no: string }>("/api/v1/fund/deposit-accounts", {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+      return res.account_no;
+    }
     return invoke<string>("open_fund_deposit_account", { input });
   },
   async depositToAccount(input: {
@@ -350,7 +369,13 @@ export const fundApi = {
     note?: string;
     idempotency_key: string;
   }): Promise<string> {
-    ensureDesktop();
+    if (!isTauriRuntime()) {
+      const res = await apiFetch<{ tx_no: string }>("/api/v1/fund/deposits/deposit", {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+      return res.tx_no;
+    }
     return invoke<string>("deposit_to_fund_account", { input });
   },
   async withdrawFromAccount(input: {
@@ -363,11 +388,22 @@ export const fundApi = {
     note?: string;
     idempotency_key: string;
   }): Promise<WithdrawOutcomeDto> {
-    ensureDesktop();
+    if (!isTauriRuntime()) {
+      return apiFetch<WithdrawOutcomeDto>("/api/v1/fund/deposits/withdraw", {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+    }
     return invoke<WithdrawOutcomeDto>("withdraw_from_fund_account", { input });
   },
   async setDepositDormant(accountId: number, dormant: boolean): Promise<void> {
-    ensureDesktop();
+    if (!isTauriRuntime()) {
+      await apiFetch(`/api/v1/fund/deposit-accounts/${accountId}/dormant`, {
+        method: "PATCH",
+        body: JSON.stringify({ dormant }),
+      });
+      return;
+    }
     return invoke<void>("set_fund_deposit_dormant", { accountId, dormant });
   },
   async previewDepositInterest(input: {
@@ -376,11 +412,18 @@ export const fundApi = {
     period_start: string;
     period_end: string;
   }): Promise<InterestPreviewDto> {
-    ensureDesktop();
+    if (!isTauriRuntime()) {
+      return apiFetch<InterestPreviewDto>("/api/v1/fund/interest/preview", {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+    }
     return invoke<InterestPreviewDto>("preview_fund_deposit_interest", { input });
   },
   async listInterestRuns(fundId: number): Promise<InterestRunDto[]> {
-    if (!isTauriRuntime()) return [];
+    if (!isTauriRuntime()) {
+      return apiFetch<InterestRunDto[]>(`/api/v1/fund/funds/${fundId}/interest-runs`);
+    }
     return invoke<InterestRunDto[]>("list_fund_deposit_interest_runs", { fundId });
   },
   async requestInterestRun(input: {
@@ -390,23 +433,44 @@ export const fundApi = {
     period_end: string;
     note?: string;
   }): Promise<string> {
-    ensureDesktop();
+    if (!isTauriRuntime()) {
+      const res = await apiFetch<{ request_no: string }>("/api/v1/fund/interest/request", {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+      return res.request_no;
+    }
     return invoke<string>("request_fund_deposit_interest_run", { input });
   },
   async listLoanProducts(fundId: number): Promise<FundLoanProductDto[]> {
-    if (!isTauriRuntime()) return [];
+    if (!isTauriRuntime()) {
+      return apiFetch<FundLoanProductDto[]>(`/api/v1/fund/funds/${fundId}/loan-products`);
+    }
     return invoke<FundLoanProductDto[]>("list_fund_loan_products", { fundId });
   },
   async createLoanProduct(input: Record<string, unknown>): Promise<number> {
-    ensureDesktop();
+    if (!isTauriRuntime()) {
+      const res = await apiFetch<{ id: number }>("/api/v1/fund/loan-products", {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+      return res.id;
+    }
     return invoke<number>("create_fund_loan_product", { input });
   },
   async listLoanApplications(fundId: number): Promise<FundLoanApplicationDto[]> {
-    if (!isTauriRuntime()) return [];
+    if (!isTauriRuntime()) {
+      return apiFetch<FundLoanApplicationDto[]>(`/api/v1/fund/funds/${fundId}/loan-applications`);
+    }
     return invoke<FundLoanApplicationDto[]>("list_fund_loan_applications", { fundId });
   },
   async submitLoanApplication(input: Record<string, unknown>): Promise<[string, string[]]> {
-    ensureDesktop();
+    if (!isTauriRuntime()) {
+      return apiFetch<[string, string[]]>("/api/v1/fund/loan-applications", {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+    }
     return invoke<[string, string[]]>("submit_fund_loan_application", { input });
   },
   async decideLoanApplication(input: {
@@ -416,19 +480,39 @@ export const fundApi = {
     approved_term?: number | null;
     reason: string;
   }): Promise<void> {
-    ensureDesktop();
+    if (!isTauriRuntime()) {
+      await apiFetch("/api/v1/fund/loan-applications/decide", {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+      return;
+    }
     return invoke<void>("decide_fund_loan_application", { input });
   },
   async listLoanContracts(fundId: number): Promise<FundLoanContractDto[]> {
-    if (!isTauriRuntime()) return [];
+    if (!isTauriRuntime()) {
+      return apiFetch<FundLoanContractDto[]>(`/api/v1/fund/funds/${fundId}/loan-contracts`);
+    }
     return invoke<FundLoanContractDto[]>("list_fund_loan_contracts", { fundId });
   },
   async createLoanContract(applicationId: number, startDate: string): Promise<string> {
-    ensureDesktop();
+    if (!isTauriRuntime()) {
+      const res = await apiFetch<{ contract_no: string }>("/api/v1/fund/loan-contracts", {
+        method: "POST",
+        body: JSON.stringify({ application_id: applicationId, start_date: startDate }),
+      });
+      return res.contract_no;
+    }
     return invoke<string>("create_fund_loan_contract", { applicationId, startDate });
   },
   async confirmContractSigned(contractId: number, signedDate: string): Promise<void> {
-    ensureDesktop();
+    if (!isTauriRuntime()) {
+      await apiFetch(`/api/v1/fund/loan-contracts/${contractId}/sign`, {
+        method: "POST",
+        body: JSON.stringify({ signed_date: signedDate }),
+      });
+      return;
+    }
     return invoke<void>("confirm_fund_loan_contract_signed", { contractId, signedDate });
   },
   async disburseLoanContract(input: {
@@ -439,11 +523,19 @@ export const fundApi = {
     deposit_account_id?: number | null;
     idempotency_key: string;
   }): Promise<string> {
-    ensureDesktop();
+    if (!isTauriRuntime()) {
+      const res = await apiFetch<{ entry_no: string }>("/api/v1/fund/loan-contracts/disburse", {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+      return res.entry_no;
+    }
     return invoke<string>("disburse_fund_loan_contract", { input });
   },
   async getLoanSchedules(contractId: number): Promise<FundLoanScheduleDto[]> {
-    if (!isTauriRuntime()) return [];
+    if (!isTauriRuntime()) {
+      return apiFetch<FundLoanScheduleDto[]>(`/api/v1/fund/loan-contracts/${contractId}/schedules`);
+    }
     return invoke<FundLoanScheduleDto[]>("get_fund_loan_schedules", { contractId });
   },
   async recordLoanRepayment(input: {
@@ -456,33 +548,61 @@ export const fundApi = {
     note?: string;
     idempotency_key: string;
   }): Promise<string> {
-    ensureDesktop();
+    if (!isTauriRuntime()) {
+      const res = await apiFetch<{ receipt_no: string }>("/api/v1/fund/loan-repayments", {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+      return res.receipt_no;
+    }
     return invoke<string>("record_fund_loan_repayment", { input });
   },
   async quoteEarlySettlement(
     contractId: number,
     settlementDate: string
   ): Promise<EarlySettlementQuote> {
-    ensureDesktop();
+    if (!isTauriRuntime()) {
+      return apiFetch<EarlySettlementQuote>(
+        `/api/v1/fund/loan-contracts/${contractId}/early-settlement?settlement_date=${encodeURIComponent(settlementDate)}`
+      );
+    }
     return invoke<EarlySettlementQuote>("quote_fund_early_settlement", {
       contractId,
       settlementDate,
     });
   },
   async refreshLoanAging(fundId: number, asOfDate: string): Promise<AgingRefreshSummaryDto> {
-    ensureDesktop();
+    if (!isTauriRuntime()) {
+      return apiFetch<AgingRefreshSummaryDto>(`/api/v1/fund/funds/${fundId}/refresh-aging`, {
+        method: "POST",
+        body: JSON.stringify({ as_of_date: asOfDate }),
+      });
+    }
     return invoke<AgingRefreshSummaryDto>("refresh_fund_loan_aging", { fundId, asOfDate });
   },
   async listLoanRepayments(contractId: number): Promise<LoanRepaymentDto[]> {
-    if (!isTauriRuntime()) return [];
+    if (!isTauriRuntime()) {
+      return apiFetch<LoanRepaymentDto[]>(`/api/v1/fund/loan-contracts/${contractId}/repayments`);
+    }
     return invoke<LoanRepaymentDto[]>("list_fund_loan_repayments", { contractId });
   },
   async requestRepaymentReversal(repaymentId: number, reason: string): Promise<string> {
-    ensureDesktop();
+    if (!isTauriRuntime()) {
+      const res = await apiFetch<{ request_no: string }>(
+        `/api/v1/fund/loan-repayments/${repaymentId}/reverse-request`,
+        {
+          method: "POST",
+          body: JSON.stringify({ reason }),
+        }
+      );
+      return res.request_no;
+    }
     return invoke<string>("request_fund_loan_repayment_reversal", { repaymentId, reason });
   },
   async getFinancialSummary(fundId: number): Promise<FundFinancialSummaryDto> {
-    ensureDesktop();
+    if (!isTauriRuntime()) {
+      return apiFetch<FundFinancialSummaryDto>(`/api/v1/fund/funds/${fundId}/financial-summary`);
+    }
     return invoke<FundFinancialSummaryDto>("get_fund_financial_summary", { fundId });
   },
   async recordOperatingExpense(input: {
@@ -494,11 +614,19 @@ export const fundApi = {
     amount_satang: number;
     idempotency_key: string;
   }): Promise<string> {
-    ensureDesktop();
+    if (!isTauriRuntime()) {
+      const res = await apiFetch<{ expense_no: string }>("/api/v1/fund/operating-expenses", {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+      return res.expense_no;
+    }
     return invoke<string>("record_fund_operating_expense", { input });
   },
   async listOperatingExpenses(fundId: number): Promise<OperatingExpenseDto[]> {
-    if (!isTauriRuntime()) return [];
+    if (!isTauriRuntime()) {
+      return apiFetch<OperatingExpenseDto[]>(`/api/v1/fund/funds/${fundId}/operating-expenses`);
+    }
     return invoke<OperatingExpenseDto[]>("list_fund_operating_expenses", { fundId });
   },
   async recordReconciliation(input: {
@@ -508,11 +636,19 @@ export const fundApi = {
     counted_balance_satang: number;
     note?: string;
   }): Promise<number> {
-    ensureDesktop();
+    if (!isTauriRuntime()) {
+      const res = await apiFetch<{ id: number }>("/api/v1/fund/reconciliations", {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+      return res.id;
+    }
     return invoke<number>("record_fund_reconciliation", { input });
   },
   async listReconciliations(fundId: number): Promise<ReconciliationDto[]> {
-    if (!isTauriRuntime()) return [];
+    if (!isTauriRuntime()) {
+      return apiFetch<ReconciliationDto[]>(`/api/v1/fund/funds/${fundId}/reconciliations`);
+    }
     return invoke<ReconciliationDto[]>("list_fund_reconciliations", { fundId });
   },
 };
