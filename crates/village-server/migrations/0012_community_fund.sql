@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS fund_entities (
     tenant_id TEXT NOT NULL DEFAULT 'local',
     origin_device_id TEXT NOT NULL DEFAULT 'LOCAL',
     version BIGINT NOT NULL DEFAULT 1,
-    code TEXT NOT NULL UNIQUE,
+    code TEXT NOT NULL,
     name TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
     fiscal_start_month INTEGER NOT NULL DEFAULT 1 CHECK (fiscal_start_month BETWEEN 1 AND 12),
@@ -19,7 +19,8 @@ CREATE TABLE IF NOT EXISTS fund_entities (
     npl_days_threshold INTEGER NOT NULL DEFAULT 90 CHECK (npl_days_threshold >= 1),
     status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    UNIQUE(tenant_id, code)
 );
 
 CREATE TABLE IF NOT EXISTS fund_accounting_periods (
@@ -66,7 +67,7 @@ CREATE TABLE IF NOT EXISTS fund_members (
     origin_device_id TEXT NOT NULL DEFAULT 'LOCAL',
     version BIGINT NOT NULL DEFAULT 1,
     fund_id BIGINT NOT NULL REFERENCES fund_entities(id),
-    resident_id BIGINT NOT NULL REFERENCES residents(id),
+    resident_id UUID NOT NULL REFERENCES residents(id),
     member_no TEXT NOT NULL,
     joined_date TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended', 'resigned', 'deceased')),
@@ -285,9 +286,9 @@ CREATE TABLE IF NOT EXISTS fund_loan_applications (
     approved_amount_satang BIGINT,
     approved_term INTEGER,
     decision_reason TEXT NOT NULL DEFAULT '',
-    created_by_user_id BIGINT NOT NULL REFERENCES users(id),
+    created_by_user_id UUID NOT NULL REFERENCES users(id),
     created_by TEXT NOT NULL,
-    decided_by_user_id BIGINT REFERENCES users(id),
+    decided_by_user_id UUID REFERENCES users(id),
     decided_by TEXT,
     decided_at TEXT,
     created_at TEXT NOT NULL,
@@ -416,9 +417,9 @@ CREATE TABLE IF NOT EXISTS fund_approval_requests (
     payload_json TEXT NOT NULL DEFAULT '{}',
     reason TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'cancelled')),
-    maker_user_id BIGINT NOT NULL REFERENCES users(id),
+    maker_user_id UUID NOT NULL REFERENCES users(id),
     maker_username TEXT NOT NULL,
-    checker_user_id BIGINT REFERENCES users(id),
+    checker_user_id UUID REFERENCES users(id),
     checker_username TEXT,
     checker_note TEXT NOT NULL DEFAULT '',
     decided_at TEXT,

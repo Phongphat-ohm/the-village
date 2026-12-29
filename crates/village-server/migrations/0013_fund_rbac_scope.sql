@@ -5,7 +5,7 @@ ADD COLUMN IF NOT EXISTS fund_access_mode TEXT NOT NULL DEFAULT 'selected'
 CHECK (fund_access_mode IN ('all', 'selected'));
 
 CREATE TABLE IF NOT EXISTS user_fund_access (
-    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     fund_id BIGINT NOT NULL REFERENCES fund_entities(id) ON DELETE CASCADE,
     PRIMARY KEY (user_id, fund_id)
 );

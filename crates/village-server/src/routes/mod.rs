@@ -1,5 +1,6 @@
 pub mod auth;
 pub mod domain;
+pub mod fund;
 pub mod health;
 pub mod rbac;
 pub mod residents_certs;

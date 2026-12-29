@@ -32,6 +32,19 @@ pub struct UserOverrideInput {
     pub effect: String,
 }
 
+fn default_fund_access_mode() -> String {
+    "selected".to_string()
+}
+
+fn validate_fund_access_mode(mode: &str) -> ApiResult<&str> {
+    match mode {
+        "all" | "selected" => Ok(mode),
+        _ => Err(ApiError::bad_request(
+            "รูปแบบสิทธิ์เข้าถึงกองทุนไม่ถูกต้อง (ต้องเป็น all หรือ selected)",
+        )),
+    }
+}
+
 #[derive(Deserialize)]
 pub struct CreateUserInput {
     pub username: String,
@@ -40,6 +53,10 @@ pub struct CreateUserInput {
     pub temp_password: String,
     #[serde(default)]
     pub overrides: Vec<UserOverrideInput>,
+    #[serde(default = "default_fund_access_mode")]
+    pub fund_access_mode: String,
+    #[serde(default)]
+    pub allowed_fund_ids: Vec<i64>,
 }
 
 #[derive(Deserialize)]
@@ -49,6 +66,10 @@ pub struct UpdateUserInput {
     pub is_active: bool,
     #[serde(default)]
     pub overrides: Vec<UserOverrideInput>,
+    #[serde(default = "default_fund_access_mode")]
+    pub fund_access_mode: String,
+    #[serde(default)]
+    pub allowed_fund_ids: Vec<i64>,
 }
 
 #[derive(Deserialize)]
@@ -307,7 +328,7 @@ pub async fn list_users(
     ctx.require_permission("settings.users")?;
     let rows = sqlx::query(
         "SELECT u.id, u.username, u.full_name, u.role_id, r.code AS role_code, r.name AS role_name,
-                r.is_super_admin, u.is_active, u.must_change_password, u.created_at
+                r.is_super_admin, u.is_active, u.must_change_password, u.fund_access_mode, u.created_at
          FROM users u
          JOIN roles r ON r.id = u.role_id
          WHERE u.tenant_id = $1 AND u.deleted_at IS NULL
@@ -335,6 +356,22 @@ pub async fn list_users(
         }));
     }
 
+    let fund_rows: Vec<(Uuid, i64)> = sqlx::query_as(
+        "SELECT ufa.user_id, ufa.fund_id
+         FROM user_fund_access ufa
+         JOIN users u ON u.id = ufa.user_id
+         WHERE u.tenant_id = $1
+         ORDER BY ufa.fund_id ASC",
+    )
+    .bind(ctx.tenant_id)
+    .fetch_all(&state.pool)
+    .await?;
+
+    let mut fund_map: BTreeMap<Uuid, Vec<i64>> = BTreeMap::new();
+    for (uid, fid) in fund_rows {
+        fund_map.entry(uid).or_default().push(fid);
+    }
+
     let list = rows
         .into_iter()
         .enumerate()
@@ -343,6 +380,7 @@ pub async fn list_users(
             let rid: Uuid = r.get("role_id");
             let created: DateTime<Utc> = r.get("created_at");
             let overrides = ov_map.remove(&uid).unwrap_or_default();
+            let allowed_fund_ids = fund_map.remove(&uid).unwrap_or_default();
             json!({
                 "id": (idx + 1) as i64,
                 "uuid": uid.to_string(),
@@ -355,6 +393,8 @@ pub async fn list_users(
                 "is_super_admin": r.get::<bool, _>("is_super_admin"),
                 "is_active": r.get::<bool, _>("is_active"),
                 "must_change_password": r.get::<bool, _>("must_change_password"),
+                "fund_access_mode": r.get::<String, _>("fund_access_mode"),
+                "allowed_fund_ids": allowed_fund_ids,
                 "overrides": overrides,
                 "created_at": created.to_rfc3339(),
             })
@@ -418,12 +458,13 @@ pub async fn create_user(
             .await?;
     ensure_not_escalating(ctx.is_super_admin, &ctx.permissions, &role_perms)?;
 
+    let fund_mode = validate_fund_access_mode(&input.fund_access_mode)?.to_string();
     let pw_hash = hash_password(&input.temp_password)?;
     let user_id = Uuid::now_v7();
 
     sqlx::query(
-        "INSERT INTO users (id, tenant_id, username, password_hash, full_name, role_id, is_active, must_change_password)
-         VALUES ($1, $2, $3, $4, $5, $6, TRUE, TRUE)",
+        "INSERT INTO users (id, tenant_id, username, password_hash, full_name, role_id, is_active, must_change_password, fund_access_mode)
+         VALUES ($1, $2, $3, $4, $5, $6, TRUE, TRUE, $7)",
     )
     .bind(user_id)
     .bind(ctx.tenant_id)
@@ -431,8 +472,24 @@ pub async fn create_user(
     .bind(&pw_hash)
     .bind(&full_name)
     .bind(input.role_uuid)
+    .bind(&fund_mode)
     .execute(&mut *tx)
     .await?;
+
+    if fund_mode == "selected" {
+        for fid in &input.allowed_fund_ids {
+            sqlx::query(
+                "INSERT INTO user_fund_access (user_id, fund_id)
+                 SELECT $1, id FROM fund_entities WHERE id = $2 AND tenant_id = $3
+                 ON CONFLICT DO NOTHING",
+            )
+            .bind(user_id)
+            .bind(fid)
+            .bind(ctx.tenant_id.to_string())
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
 
     for ov in &input.overrides {
         sqlx::query(
@@ -521,17 +578,39 @@ pub async fn update_user(
         }
     }
 
+    let fund_mode = validate_fund_access_mode(&input.fund_access_mode)?.to_string();
     sqlx::query(
-        "UPDATE users SET full_name = $1, role_id = $2, is_active = $3, version = version + 1, updated_at = NOW()
-         WHERE id = $4 AND tenant_id = $5",
+        "UPDATE users SET full_name = $1, role_id = $2, is_active = $3, fund_access_mode = $4, version = version + 1, updated_at = NOW()
+         WHERE id = $5 AND tenant_id = $6",
     )
     .bind(&full_name)
     .bind(input.role_uuid)
     .bind(input.is_active)
+    .bind(&fund_mode)
     .bind(user_uuid)
     .bind(ctx.tenant_id)
     .execute(&mut *tx)
     .await?;
+
+    sqlx::query("DELETE FROM user_fund_access WHERE user_id = $1")
+        .bind(user_uuid)
+        .execute(&mut *tx)
+        .await?;
+
+    if fund_mode == "selected" {
+        for fid in &input.allowed_fund_ids {
+            sqlx::query(
+                "INSERT INTO user_fund_access (user_id, fund_id)
+                 SELECT $1, id FROM fund_entities WHERE id = $2 AND tenant_id = $3
+                 ON CONFLICT DO NOTHING",
+            )
+            .bind(user_uuid)
+            .bind(fid)
+            .bind(ctx.tenant_id.to_string())
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
 
     sqlx::query("DELETE FROM user_permission_overrides WHERE user_id = $1")
         .bind(user_uuid)

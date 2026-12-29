@@ -356,6 +356,83 @@ pub fn build_router(state: ServerState) -> Router {
             "/api/v1/shop/reports/summary",
             get(routes::shop::reports::get_report_summary),
         )
+        // Community Fund REST API (PF14: Admin, Per-Fund RBAC & Members)
+        .route(
+            "/api/v1/fund/rbac-options",
+            get(routes::fund::admin::list_fund_options_for_rbac),
+        )
+        .route(
+            "/api/v1/fund/funds",
+            get(routes::fund::admin::list_funds).post(routes::fund::admin::create_fund),
+        )
+        .route(
+            "/api/v1/fund/funds/{fund_id}",
+            put(routes::fund::admin::update_fund),
+        )
+        .route(
+            "/api/v1/fund/funds/{fund_id}/periods",
+            get(routes::fund::admin::list_periods),
+        )
+        .route(
+            "/api/v1/fund/periods",
+            post(routes::fund::admin::create_period),
+        )
+        .route(
+            "/api/v1/fund/periods/{period_id}/close",
+            post(routes::fund::admin::close_period),
+        )
+        .route(
+            "/api/v1/fund/funds/{fund_id}/cash-accounts",
+            get(routes::fund::admin::list_cash_accounts),
+        )
+        .route(
+            "/api/v1/fund/cash-accounts",
+            post(routes::fund::admin::create_cash_account),
+        )
+        .route(
+            "/api/v1/fund/capital/inject",
+            post(routes::fund::admin::record_capital_injection),
+        )
+        .route(
+            "/api/v1/fund/capital/transfer",
+            post(routes::fund::admin::transfer_cash),
+        )
+        .route(
+            "/api/v1/fund/capital/withdraw-request",
+            post(routes::fund::admin::request_capital_withdrawal),
+        )
+        .route(
+            "/api/v1/fund/funds/{fund_id}/approvals",
+            get(routes::fund::admin::list_approval_requests),
+        )
+        .route(
+            "/api/v1/fund/approvals/decide",
+            post(routes::fund::admin::decide_approval_request),
+        )
+        .route(
+            "/api/v1/fund/funds/{fund_id}/journals",
+            get(routes::fund::admin::list_journal_entries),
+        )
+        .route(
+            "/api/v1/fund/funds/{fund_id}/resident-candidates",
+            get(routes::fund::members::list_resident_candidates),
+        )
+        .route(
+            "/api/v1/fund/funds/{fund_id}/members",
+            get(routes::fund::members::list_members),
+        )
+        .route(
+            "/api/v1/fund/members/enroll",
+            post(routes::fund::members::enroll_member),
+        )
+        .route(
+            "/api/v1/fund/members/{member_id}/note",
+            put(routes::fund::members::update_member_note),
+        )
+        .route(
+            "/api/v1/fund/members/status",
+            post(routes::fund::members::change_member_status),
+        )
         .layer(TraceLayer::new_for_http())
         .layer(cors)
         .layer(CompressionLayer::new())

@@ -544,6 +544,8 @@ export function createHttpTransport(fallback: ApiTransport): ApiTransport {
           role_uuid: requireUuid(input.role_id, "บทบาท"),
           temp_password: input.temp_password,
           overrides: input.overrides ?? [],
+          fund_access_mode: input.fund_access_mode ?? "selected",
+          allowed_fund_ids: input.allowed_fund_ids ?? [],
         }),
       });
       return registerUuid(res.uuid);
@@ -557,6 +559,8 @@ export function createHttpTransport(fallback: ApiTransport): ApiTransport {
           role_uuid: requireUuid(input.role_id, "บทบาท"),
           is_active: input.is_active,
           overrides: input.overrides ?? [],
+          fund_access_mode: input.fund_access_mode ?? "selected",
+          allowed_fund_ids: input.allowed_fund_ids ?? [],
         }),
       });
     },
