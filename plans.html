@@ -432,6 +432,42 @@
           { id: "PF12-01", title: "Reusable Comma-Formatted <CurrencyInput> Across All 11 Fund Screens/Modals", layer: "UI/UX", desc: "สร้าง CurrencyInput (type='text' inputMode='decimal') ใส่จุลภาคคั่นหลักพันอัตโนมัติพร้อมรักษาตำแหน่ง cursor และนำไปใช้ครบทุกช่องกรอกจำนวนเงินในระบบกองทุน", files: ["src/components/CurrencyInput.tsx", "src/components/fund/CapitalTxModal.tsx", "src/components/fund/DepositProductModal.tsx", "src/components/fund/DepositTxModal.tsx", "src/components/fund/FundFormModal.tsx", "src/components/fund/LoanApplicationModal.tsx", "src/components/fund/LoanApprovalModal.tsx", "src/components/fund/LoanProductModal.tsx", "src/components/fund/LoanRepaymentModal.tsx", "src/pages/fund/FundReportsPage.tsx"], status: "done" },
           { id: "PF12-02", title: "Quick Deposit/Withdrawal & Quick Loan Repayment Counter Pages (First 2 Workspace Cards)", layer: "UI/UX", desc: "เพิ่ม 2 การ์ดแรกใน FundWorkspacePage (หลังเลือกกองทุน) รองรับค้นหาสมาชิก ปุ่มจำนวนเงินด่วน Preview ยอดคงเหลือ ตารางงวดถัดไป กรอกเต็มงวด คำนวณปิดยอดก่อนกำหนด swal.confirm และ Recent History", files: ["src/pages/fund/FundQuickDepositPage.tsx", "src/pages/fund/FundQuickRepaymentPage.tsx", "src/pages/fund/FundWorkspacePage.tsx"], status: "done" }
         ]
+      },
+      {
+        id: "PF13",
+        name: "Phase F13: Single-Page Community Fund User Guide",
+        tasks: [
+          { id: "PF13-01", title: "10-Step Single-Page Guide with Quick Jump & Maker-Checker Matrix", layer: "UI/UX", desc: "สร้างคู่มือการใช้งานระบบกองทุน 10 ขั้นตอนในหน้าเดียว พร้อมปุ่มลัดข้ามขั้นตอน ลิงก์กระโดดไปทำงานจริงในกองทุน และตาราง Maker-Checker", files: ["src/pages/fund/FundUserGuidePage.tsx", "src/pages/fund/FundWorkspacePage.tsx", "src/pages/fund/FundHubPage.tsx"], status: "done" }
+        ]
+      },
+      {
+        id: "PF14",
+        name: "Phase F14: Server Per-Fund RBAC & Fund Admin/Members REST API",
+        tasks: [
+          { id: "PF14-01", title: "Fix PG 0012/0013 UUID FKs & Server Per-Fund RBAC", layer: "Server/PG", desc: "แก้ FK resident_id/user_id จาก BIGINT เป็น UUID, UNIQUE(tenant_id, code) และเพิ่ม fund_access_mode/allowed_fund_ids ใน routes/rbac.rs + httpTransport.ts", files: ["crates/village-server/migrations/0012_community_fund.sql", "crates/village-server/migrations/0013_fund_rbac_scope.sql", "crates/village-server/src/routes/rbac.rs", "src/lib/transport/httpTransport.ts"], status: "done" },
+          { id: "PF14-02", title: "Fund Admin & Members REST API (19 Routes)", layer: "Server/API", desc: "สร้าง routes/fund/{mod,helper,admin,members}.rs และเชื่อม fundApi.ts ฝั่ง Web View", files: ["crates/village-server/src/routes/fund/admin.rs", "crates/village-server/src/routes/fund/helper.rs", "crates/village-server/src/routes/fund/members.rs", "src/lib/fundApi.ts"], status: "done" }
+        ]
+      },
+      {
+        id: "PF15",
+        name: "Phase F15: Server Deposits, Interest, Loans, Repayments & Reports REST API",
+        tasks: [
+          { id: "PF15-01", title: "Deposits, Interest, Loans, Repayments & Reports API (32 Routes)", layer: "Server/API", desc: "สร้าง REST API ธุรกรรมการเงินครบทุกโมดูล ใช้สูตร village_core::fund::* เดียวกับ Desktop และเชื่อม HTTP transport เต็มรูปแบบบน Web View", files: ["crates/village-server/src/routes/fund/deposits.rs", "crates/village-server/src/routes/fund/interest.rs", "crates/village-server/src/routes/fund/loans.rs", "crates/village-server/src/routes/fund/repayments.rs", "crates/village-server/src/routes/fund/reports.rs", "src/lib/fundApi.ts"], status: "done" }
+        ]
+      },
+      {
+        id: "PF16",
+        name: "Phase F16: Desktop Outbox & Bidirectional Cloud Sync",
+        tasks: [
+          { id: "PF16-01", title: "fund_outbox, fund_sync & fund_apply with Idempotency & Per-Fund RBAC", layer: "Sync/Core", desc: "สร้างระบบซิงก์ UUID-resolved แบบ LWW (Master) + Append-Only Idempotency (Journal) และซิงก์ user_fund_access ระหว่าง Desktop และ Cloud Server", files: ["src-tauri/src/db/fund_outbox.rs", "crates/village-server/src/services/fund_sync.rs", "src-tauri/src/sync/fund_apply.rs"], status: "done" }
+        ]
+      },
+      {
+        id: "PF17",
+        name: "Phase F17: Verification Gate & Roadmap Sync",
+        tasks: [
+          { id: "PF17-01", title: "Full Workspace Tests, Desktop/Web Builds & plans.html Sync", layer: "QA/Docs", desc: "ผ่าน cargo test --workspace (75+ tests, 0 failed), pnpm build, pnpm build:web และอัปเดต plans.html ตรงกับโค้ดจริง", files: ["plans.html"], status: "done" }
+        ]
       }
     ];
 
