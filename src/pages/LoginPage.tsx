@@ -1,5 +1,15 @@
 import { useState, type FormEvent } from "react";
-import { Building2, Eye, EyeOff, FileCheck2, Lock, ShieldCheck, User, Users } from "lucide-react";
+import {
+  Building2,
+  Droplets,
+  Eye,
+  EyeOff,
+  Landmark,
+  Lock,
+  ShieldCheck,
+  Store,
+  User,
+} from "lucide-react";
 import type { PublicBranding, PublicSyncStatus, SessionUser } from "../types/models";
 import { api } from "../lib/api";
 import { useCapabilities } from "../lib/transport/runtime";
@@ -85,9 +95,9 @@ export function LoginPage({ branding, syncStatus, appVersion, onLogin }: LoginPa
 
           <div className="my-auto py-6">
             <h1 className="max-w-xl text-3xl font-bold leading-snug tracking-tight text-white">
-              ระบบบริหารจัดการข้อมูลหมู่บ้าน
+              ระบบบริหารจัดการหมู่บ้านครบวงจร
               <br />
-              <span className="text-blue-200">แม่นยำ ปลอดภัย ใช้งานได้แม้ออฟไลน์</span>
+              <span className="text-blue-200">ทะเบียน • ประปา • ร้านค้า • กองทุนชุมชน</span>
             </h1>
             {locationLine && (
               <p className="mt-2.5 text-sm text-blue-100/80">{locationLine}</p>
@@ -103,37 +113,38 @@ export function LoginPage({ branding, syncStatus, appVersion, onLogin }: LoginPa
                     <span className="h-2.5 w-2.5 rounded-full bg-[#28c840]" />
                   </div>
                   <span className="text-[11px] font-semibold text-slate-500">
-                    ทะเบียนบ้านเลขที่และประชากรครัวเรือน
+                    The Village • Hybrid Desktop &amp; Cloud Sync
                   </span>
                   <span className="w-8" />
                 </div>
                 <div className="grid grid-cols-12 gap-3 p-4">
-                  <div className="col-span-4 space-y-2 rounded-xl bg-slate-100/80 p-2.5 text-[11px] font-semibold text-slate-600">
+                  <div className="col-span-4 space-y-1.5 rounded-xl bg-slate-100/80 p-2.5 text-[11px] font-semibold text-slate-600">
                     <div className="rounded-lg bg-blue-700 px-2 py-1.5 text-white">ภาพรวมหมู่บ้าน</div>
-                    <div className="px-2 py-1">ทะเบียนบ้านเลขที่</div>
-                    <div className="px-2 py-1">ทะเบียนประชากร</div>
-                    <div className="px-2 py-1">หนังสือรับรอง PDF</div>
+                    <div className="px-2 py-1">ทะเบียนบ้าน &amp; ประชากร</div>
+                    <div className="px-2 py-1">ประปาหมู่บ้าน</div>
+                    <div className="px-2 py-1">ร้านค้าชุมชน (POS)</div>
+                    <div className="px-2 py-1 text-blue-800">กองทุนชุมชน</div>
                   </div>
                   <div className="col-span-8 space-y-2.5">
                     <div className="grid grid-cols-2 gap-2">
                       <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
-                        <div className="text-[10px] text-slate-500">ครัวเรือนทั้งหมด</div>
-                        <div className="font-mono-num text-lg font-bold text-slate-900">184</div>
+                        <div className="text-[10px] text-slate-500">ประชากร / ครัวเรือน</div>
+                        <div className="font-mono-num text-lg font-bold text-slate-900">612 / 184</div>
                       </div>
                       <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
-                        <div className="text-[10px] text-slate-500">ประชากรอาศัยจริง</div>
-                        <div className="font-mono-num text-lg font-bold text-blue-700">612</div>
+                        <div className="text-[10px] text-slate-500">กองทุนชุมชน</div>
+                        <div className="font-mono-num text-lg font-bold text-emerald-700">Double-Entry</div>
                       </div>
                     </div>
                     <div className="rounded-xl border border-slate-200 p-2.5 text-[11px]">
                       <div className="flex items-center justify-between font-semibold text-slate-800">
-                        <span>บ้านเลขที่ 45/2 • คุ้มที่ 1</span>
+                        <span>Maker-Checker &amp; Per-Fund RBAC</span>
                         <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] text-emerald-800">
-                          ปกติ
+                          พร้อมใช้งาน
                         </span>
                       </div>
                       <div className="font-mono-num mt-1 text-slate-500">
-                        รหัส HH-0045 • สมาชิก 4 คน • PDPA Protected
+                        Offline-First SQLite WAL • Cloud Sync PostgreSQL
                       </div>
                     </div>
                   </div>
@@ -143,32 +154,39 @@ export function LoginPage({ branding, syncStatus, appVersion, onLogin }: LoginPa
               {/* Floating Badge */}
               <div className="absolute -bottom-4 -right-3 flex items-center gap-2 rounded-xl border border-blue-200/80 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 shadow-lg">
                 <ShieldCheck className="h-4 w-4 text-blue-700" />
-                <span>PDPA Masking &amp; RBAC ครบวงจร</span>
+                <span>PDPA Encryption &amp; Per-Fund RBAC</span>
               </div>
             </div>
           </div>
 
-          {/* Bottom 3-Column Capability Strip */}
-          <div className="grid grid-cols-3 gap-4 border-t border-white/15 pt-5 text-xs">
+          {/* Bottom 4-Column Capability Strip */}
+          <div className="grid grid-cols-2 gap-4 border-t border-white/15 pt-5 text-xs xl:grid-cols-4">
             <div className="flex items-start gap-2">
               <Building2 className="mt-0.5 h-4 w-4 shrink-0 text-blue-300" />
               <div>
-                <div className="font-semibold">ทะเบียนบ้าน &amp; คุ้ม</div>
-                <div className="text-blue-200/80">รหัสอัตโนมัติพร้อมขยายสู่กองทุน/ประปา</div>
+                <div className="font-semibold">ทะเบียน &amp; PDF</div>
+                <div className="text-blue-200/80">คุ้ม บ้าน ประชากร PDPA และหนังสือรับรอง</div>
               </div>
             </div>
             <div className="flex items-start gap-2">
-              <Users className="mt-0.5 h-4 w-4 shrink-0 text-blue-300" />
+              <Droplets className="mt-0.5 h-4 w-4 shrink-0 text-blue-300" />
               <div>
-                <div className="font-semibold">ประชากร &amp; ย้ายเข้า-ออก</div>
-                <div className="text-blue-200/80">ตรวจเลขบัตร 13 หลัก + ประวัติไม่สูญหาย</div>
+                <div className="font-semibold">ประปาหมู่บ้าน</div>
+                <div className="text-blue-200/80">มิเตอร์ จดหน่วย สแกน QR และ PromptPay</div>
               </div>
             </div>
             <div className="flex items-start gap-2">
-              <FileCheck2 className="mt-0.5 h-4 w-4 shrink-0 text-blue-300" />
+              <Store className="mt-0.5 h-4 w-4 shrink-0 text-blue-300" />
               <div>
-                <div className="font-semibold">PDF &amp; รายงานสถิติ</div>
-                <div className="text-blue-200/80">หนังสือรับรองภาษาไทย + Excel/CSV</div>
+                <div className="font-semibold">ร้านค้าชุมชน</div>
+                <div className="text-blue-200/80">POS คลังสินค้า คูปอง หุ้นและปันผล</div>
+              </div>
+            </div>
+            <div className="flex items-start gap-2">
+              <Landmark className="mt-0.5 h-4 w-4 shrink-0 text-blue-300" />
+              <div>
+                <div className="font-semibold">กองทุนชุมชน</div>
+                <div className="text-blue-200/80">ออมทรัพย์ สินเชื่อ บัญชีคู่ และเคาน์เตอร์ด่วน</div>
               </div>
             </div>
           </div>
@@ -188,7 +206,7 @@ export function LoginPage({ branding, syncStatus, appVersion, onLogin }: LoginPa
             <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs sm:p-7">
               <h2 className="text-xl font-bold text-slate-900">เข้าสู่ระบบ</h2>
               <p className="mt-1 text-xs text-slate-600">
-                กรุณากรอกบัญชีเจ้าหน้าที่เพื่อเข้าใช้งานระบบทะเบียนหมู่บ้าน
+                กรุณากรอกบัญชีเจ้าหน้าที่เพื่อเข้าใช้งานระบบบริหารจัดการหมู่บ้าน
               </p>
 
               <form onSubmit={handleSubmit} className="mt-6 space-y-4">
