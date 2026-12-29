@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Banknote,
   BarChart3,
+  BookOpen,
   ClipboardList,
   Landmark,
   Settings2,
@@ -26,6 +27,7 @@ import { FundMembersPage } from "./FundMembersPage";
 import { FundQuickDepositPage } from "./FundQuickDepositPage";
 import { FundQuickRepaymentPage } from "./FundQuickRepaymentPage";
 import { FundReportsPage } from "./FundReportsPage";
+import { FundUserGuidePage } from "./FundUserGuidePage";
 
 export type FundWorkspaceSection =
   | "home"
@@ -36,7 +38,8 @@ export type FundWorkspaceSection =
   | "loans"
   | "approvals"
   | "capital"
-  | "reports";
+  | "reports"
+  | "guide";
 
 interface FundWorkspacePageProps {
   user: SessionUser;
@@ -55,6 +58,7 @@ const SECTION_LABELS: Record<Exclude<FundWorkspaceSection, "home">, string> = {
   approvals: "คิวอนุมัติ Maker-Checker",
   capital: "ทุนกองทุน เงินสด/ธนาคาร และรอบบัญชี",
   reports: "รายงาน งบทดลอง และกระทบยอด",
+  guide: "คู่มือการใช้งานระบบกองทุน",
 };
 
 interface MetroTile {
@@ -261,6 +265,17 @@ export function FundWorkspacePage({
       iconBgClass: "bg-blue-50 text-blue-800",
       visible: hasPermission(user, "fund.manage"),
     },
+    {
+      key: "guide",
+      title: "คู่มือการใช้งาน",
+      subtitle: "ขั้นตอนตั้งค่าและใช้งานระบบกองทุนตั้งแต่เริ่มต้นแบบ Step-by-Step",
+      metric: "10 ขั้นตอน",
+      metricLabel: "รวมในหน้าเดียว",
+      Icon: BookOpen,
+      accentClass: "border-t-4 border-t-sky-600 hover:border-sky-300",
+      iconBgClass: "bg-sky-50 text-sky-700",
+      visible: hasPermission(user, "fund.view"),
+    },
   ];
 
   return (
@@ -376,6 +391,8 @@ export function FundWorkspacePage({
         <FundManagementPage user={user} lockedFundId={fund.id} initialSubTab="approvals" />
       ) : activeSection === "capital" ? (
         <FundManagementPage user={user} lockedFundId={fund.id} initialSubTab="cash" />
+      ) : activeSection === "guide" ? (
+        <FundUserGuidePage embedded onNavigateSection={onSectionChange} />
       ) : (
         <FundReportsPage user={user} lockedFundId={fund.id} />
       )}

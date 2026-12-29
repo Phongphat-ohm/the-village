@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, Building2, Landmark, Plus, ShieldAlert, Users, Wallet } from "lucide-react";
+import { ArrowRight, BookOpen, Building2, Landmark, Plus, ShieldAlert, Users, Wallet } from "lucide-react";
 import { TableSkeleton } from "../../components/Loading";
 import { FundFormModal } from "../../components/fund/FundFormModal";
 import { formatSatang, fundApi } from "../../lib/fundApi";
@@ -7,6 +7,7 @@ import { hasPermission } from "../../lib/permissions";
 import { swal } from "../../lib/swal";
 import type { FundEntityDto } from "../../types/fund";
 import type { SessionUser } from "../../types/models";
+import { FundUserGuidePage } from "./FundUserGuidePage";
 
 interface FundHubPageProps {
   user: SessionUser;
@@ -18,6 +19,7 @@ export function FundHubPage({ user, onSelectFund }: FundHubPageProps) {
   const [loading, setLoading] = useState(true);
   const [funds, setFunds] = useState<FundEntityDto[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
 
   const loadFunds = useCallback(async () => {
     setLoading(true);
@@ -40,6 +42,10 @@ export function FundHubPage({ user, onSelectFund }: FundHubPageProps) {
     loadFunds();
   }
 
+  if (showGuide) {
+    return <FundUserGuidePage onBack={() => setShowGuide(false)} />;
+  }
+
   return (
     <div className="mx-auto max-w-7xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -49,16 +55,26 @@ export function FundHubPage({ user, onSelectFund }: FundHubPageProps) {
             เลือกกองทุนที่ต้องการเข้าทำงาน (แสดงเฉพาะกองทุนที่คุณมีสิทธิ์เข้าถึงตาม RBAC)
           </p>
         </div>
-        {canManage && (
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setCreateOpen(true)}
-            className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-800"
+            onClick={() => setShowGuide(true)}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-xs transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-800"
           >
-            <Plus className="h-4 w-4" />
-            <span>สร้างกองทุนใหม่</span>
+            <BookOpen className="h-4 w-4 text-blue-700" />
+            <span>คู่มือการใช้งาน</span>
           </button>
-        )}
+          {canManage && (
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-800"
+            >
+              <Plus className="h-4 w-4" />
+              <span>สร้างกองทุนใหม่</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {loading ? (
