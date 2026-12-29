@@ -22,18 +22,23 @@ import type { SessionUser } from "../../types/models";
 
 interface FundDepositsPageProps {
   user: SessionUser;
+  lockedFundId?: number;
 }
 
 type SubTab = "accounts" | "products" | "history" | "interest";
 
-export function FundDepositsPage({ user }: FundDepositsPageProps) {
+export function FundDepositsPage({ user, lockedFundId }: FundDepositsPageProps) {
   const canTransact = hasPermission(user, "fund.deposits.transact");
   const canManageProducts = hasPermission(user, "fund.deposits.products.manage");
   const canRunInterest = hasPermission(user, "fund.deposits.interest.run");
 
   const [loading, setLoading] = useState(true);
   const [funds, setFunds] = useState<FundEntityDto[]>([]);
-  const [selectedFundId, setSelectedFundId] = useState<number | null>(null);
+  const [selectedFundId, setSelectedFundId] = useState<number | null>(lockedFundId ?? null);
+
+  useEffect(() => {
+    if (lockedFundId !== undefined) setSelectedFundId(lockedFundId);
+  }, [lockedFundId]);
   const [subTab, setSubTab] = useState<SubTab>("accounts");
 
   const [products, setProducts] = useState<FundDepositProductDto[]>([]);
@@ -419,24 +424,26 @@ export function FundDepositsPage({ user }: FundDepositsPageProps) {
         </div>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200/90 bg-white p-3 shadow-xs">
-            <span className="px-2 text-xs font-semibold text-slate-500">เลือกกองทุน:</span>
-            {funds.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setSelectedFundId(f.id)}
-                className={`rounded-xl px-3 py-1.5 text-sm font-semibold transition ${
-                  selectedFund?.id === f.id
-                    ? "bg-blue-700 text-white"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                }`}
-              >
-                <span className="font-mono-num mr-1.5">{f.code}</span>
-                {f.name}
-              </button>
-            ))}
-          </div>
+          {!lockedFundId && (
+            <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200/90 bg-white p-3 shadow-xs">
+              <span className="px-2 text-xs font-semibold text-slate-500">เลือกกองทุน:</span>
+              {funds.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setSelectedFundId(f.id)}
+                  className={`rounded-xl px-3 py-1.5 text-sm font-semibold transition ${
+                    selectedFund?.id === f.id
+                      ? "bg-blue-700 text-white"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  }`}
+                >
+                  <span className="font-mono-num mr-1.5">{f.code}</span>
+                  {f.name}
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">

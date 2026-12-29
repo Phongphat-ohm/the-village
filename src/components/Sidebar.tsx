@@ -8,6 +8,7 @@ import {
   ClipboardList,
   Droplets,
   FileBadge,
+  Landmark,
   LayoutDashboard,
   LogOut,
   MapPin,
@@ -26,8 +27,10 @@ import {
   WalletCards,
   X,
 } from "lucide-react";
+import type { FundEntityDto } from "../types/fund";
 import type { AppTab, SessionUser } from "../types/models";
-import { canAccessTab } from "../lib/permissions";
+import { fundApi } from "../lib/fundApi";
+import { canAccessTab, hasPermission } from "../lib/permissions";
 import { formatThaiDate, todayIsoDate } from "../lib/format";
 import { useCapabilities } from "../lib/transport/runtime";
 import { resolveVersionInfo } from "../lib/version";
@@ -82,13 +85,9 @@ const NAV_GROUPS: NavGroup[] = [
   },
   {
     id: "fund",
-    label: "กองทุนชุมชน (ออมทรัพย์/กู้)",
+    label: "กองทุนชุมชน",
     items: [
-      { tab: "fund_manage", label: "บริหารกองทุนและทุน", shortcut: "FND", Icon: WalletCards },
-      { tab: "fund_members", label: "สมาชิกกองทุน", shortcut: "FMB", Icon: Users },
-      { tab: "fund_deposits", label: "เงินฝากสมาชิก", shortcut: "DEP", Icon: ReceiptText },
-      { tab: "fund_loans", label: "สินเชื่อและสัญญากู้", shortcut: "LON", Icon: ClipboardList },
-      { tab: "fund_reports", label: "รายงานและกระทบยอด", shortcut: "FRP", Icon: PieChart },
+      { tab: "fund_manage", label: "บริหารกองทุน", shortcut: "FND", Icon: WalletCards },
     ],
   },
   {
@@ -113,6 +112,8 @@ const NAV_GROUPS: NavGroup[] = [
 interface SidebarProps {
   activeTab: AppTab;
   onSelectTab: (tab: AppTab) => void;
+  activeFundId?: number | null;
+  onSelectFund?: (fundId: number) => void;
   user: SessionUser;
   orgName: string;
   appVersion?: string;
@@ -121,9 +122,13 @@ interface SidebarProps {
   onCloseMobile: () => void;
 }
 
+const MAX_SIDEBAR_FUNDS = 6;
+
 export function Sidebar({
   activeTab,
   onSelectTab,
+  activeFundId = null,
+  onSelectFund,
   user,
   orgName,
   appVersion,
@@ -133,13 +138,42 @@ export function Sidebar({
 }: SidebarProps) {
   const caps = useCapabilities();
   const versionInfo = resolveVersionInfo(appVersion, caps.isDesktop);
+  const canViewFunds = hasPermission(user, "fund.view");
+  const [sidebarFunds, setSidebarFunds] = useState<FundEntityDto[]>([]);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     registry: true,
     water: true,
     shop: true,
+    fund: true,
     documents: true,
     system: true,
   });
+
+  useEffect(() => {
+    if (!canViewFunds) {
+      setSidebarFunds([]);
+      return;
+    }
+    let cancelled = false;
+    const loadFunds = () => {
+      fundApi
+        .listFunds()
+        .then((list) => {
+          if (!cancelled) {
+            setSidebarFunds(list.filter((f) => f.status === "active"));
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setSidebarFunds([]);
+        });
+    };
+    loadFunds();
+    window.addEventListener("the-village:funds-changed", loadFunds);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("the-village:funds-changed", loadFunds);
+    };
+  }, [canViewFunds, user.id]);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -158,6 +192,18 @@ export function Sidebar({
     onSelectTab(tab);
     onCloseMobile();
   }
+
+  function handleSelectFund(fundId: number) {
+    if (onSelectFund) {
+      onSelectFund(fundId);
+    } else {
+      onSelectTab("fund_manage");
+    }
+    onCloseMobile();
+  }
+
+  const visibleSidebarFunds = sidebarFunds.slice(0, MAX_SIDEBAR_FUNDS);
+  const hiddenFundsCount = Math.max(0, sidebarFunds.length - MAX_SIDEBAR_FUNDS);
 
   const sidebarContent = (
     <div className="flex h-full flex-col">
@@ -241,22 +287,65 @@ export function Sidebar({
                 <div className="overflow-hidden">
                   <div className="ml-3 space-y-0.5 border-l-2 border-slate-300/70 pl-2.5">
                     {visibleItems.map((item) => {
-                      const active = activeTab === item.tab;
+                      const isFundMain = item.tab === "fund_manage";
+                      const active = isFundMain
+                        ? activeTab === "fund_manage" && activeFundId === null
+                        : activeTab === item.tab;
                       const Icon = item.Icon;
                       return (
-                        <button
-                          key={item.tab}
-                          type="button"
-                          onClick={() => handleNav(item.tab)}
-                          className={`flex min-h-[38px] w-full items-center gap-2.5 rounded-xl px-2.5 text-sm font-medium transition-colors ${
-                            active
-                              ? "bg-blue-700 font-semibold text-white shadow-xs"
-                              : "text-slate-700 hover:bg-white/85 hover:text-slate-900"
-                          }`}
-                        >
-                          <Icon className="h-4 w-4 shrink-0" />
-                          <span className="flex-1 truncate text-left">{item.label}</span>
-                        </button>
+                        <div key={item.tab} className="space-y-0.5">
+                          <button
+                            type="button"
+                            onClick={() => handleNav(item.tab)}
+                            className={`flex min-h-[38px] w-full items-center gap-2.5 rounded-xl px-2.5 text-sm font-medium transition-colors ${
+                              active
+                                ? "bg-blue-700 font-semibold text-white shadow-xs"
+                                : "text-slate-700 hover:bg-white/85 hover:text-slate-900"
+                            }`}
+                          >
+                            <Icon className="h-4 w-4 shrink-0" />
+                            <span className="flex-1 truncate text-left">{item.label}</span>
+                          </button>
+
+                          {isFundMain && visibleSidebarFunds.length > 0 && (
+                            <div className="ml-3 space-y-0.5 border-l border-slate-300/80 pl-2 pt-0.5">
+                              {visibleSidebarFunds.map((f) => {
+                                const fundActive =
+                                  activeTab === "fund_manage" && activeFundId === f.id;
+                                return (
+                                  <button
+                                    key={f.id}
+                                    type="button"
+                                    onClick={() => handleSelectFund(f.id)}
+                                    title={`${f.code} - ${f.name}`}
+                                    className={`flex min-h-[32px] w-full items-center gap-2 rounded-lg px-2 text-xs font-medium transition-colors ${
+                                      fundActive
+                                        ? "bg-blue-100 font-semibold text-blue-800"
+                                        : "text-slate-600 hover:bg-white/85 hover:text-slate-900"
+                                    }`}
+                                  >
+                                    <Landmark className="h-3.5 w-3.5 shrink-0 opacity-75" />
+                                    <span className="font-mono-num shrink-0 text-[11px] font-semibold">
+                                      {f.code}
+                                    </span>
+                                    <span className="min-w-0 flex-1 truncate text-left">
+                                      {f.name}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                              {hiddenFundsCount > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleNav("fund_manage")}
+                                  className="flex min-h-[30px] w-full items-center rounded-lg px-2 text-[11px] font-semibold text-blue-700 transition-colors hover:bg-blue-50"
+                                >
+                                  ดูทั้งหมด (+{hiddenFundsCount} กองทุน)...
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       );
                     })}
                   </div>

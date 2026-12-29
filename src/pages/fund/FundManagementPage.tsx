@@ -32,18 +32,32 @@ import type { SessionUser } from "../../types/models";
 
 interface FundManagementPageProps {
   user: SessionUser;
+  lockedFundId?: number;
+  initialSubTab?: SubTab;
 }
 
 type SubTab = "cash" | "periods" | "approvals" | "ledger";
 
-export function FundManagementPage({ user }: FundManagementPageProps) {
+export function FundManagementPage({
+  user,
+  lockedFundId,
+  initialSubTab = "cash",
+}: FundManagementPageProps) {
   const canManage = hasPermission(user, "fund.manage");
   const canApprove = hasPermission(user, "fund.approvals.act");
 
   const [loading, setLoading] = useState(true);
   const [funds, setFunds] = useState<FundEntityDto[]>([]);
-  const [selectedFundId, setSelectedFundId] = useState<number | null>(null);
-  const [subTab, setSubTab] = useState<SubTab>("cash");
+  const [selectedFundId, setSelectedFundId] = useState<number | null>(lockedFundId ?? null);
+  const [subTab, setSubTab] = useState<SubTab>(initialSubTab);
+
+  useEffect(() => {
+    if (lockedFundId !== undefined) setSelectedFundId(lockedFundId);
+  }, [lockedFundId]);
+
+  useEffect(() => {
+    setSubTab(initialSubTab);
+  }, [initialSubTab]);
 
   const [accounts, setAccounts] = useState<FundCashAccountDto[]>([]);
   const [periods, setPeriods] = useState<FundPeriodDto[]>([]);
@@ -412,26 +426,28 @@ export function FundManagementPage({ user }: FundManagementPageProps) {
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">บริหารกองทุนชุมชนและทุนกองทุน</h1>
-          <p className="text-sm text-slate-600">
-            จัดการหลายกองทุน รอบปีบัญชี บัญชีเงินสด/ธนาคาร เงินสำรองสภาพคล่อง และคำขอ Maker-Checker
-          </p>
+      {!lockedFundId && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-bold text-slate-900">บริหารกองทุนชุมชนและทุนกองทุน</h1>
+            <p className="text-sm text-slate-600">
+              จัดการหลายกองทุน รอบปีบัญชี บัญชีเงินสด/ธนาคาร เงินสำรองสภาพคล่อง และคำขอ Maker-Checker
+            </p>
+          </div>
+          {canManage && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingFund(null);
+                setFundModalOpen(true);
+              }}
+              className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800"
+            >
+              <Plus className="h-4 w-4" /> สร้างกองทุนใหม่
+            </button>
+          )}
         </div>
-        {canManage && (
-          <button
-            type="button"
-            onClick={() => {
-              setEditingFund(null);
-              setFundModalOpen(true);
-            }}
-            className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800"
-          >
-            <Plus className="h-4 w-4" /> สร้างกองทุนใหม่
-          </button>
-        )}
-      </div>
+      )}
 
       {loading ? (
         <TableSkeleton rows={4} />
@@ -446,36 +462,38 @@ export function FundManagementPage({ user }: FundManagementPageProps) {
       ) : (
         <>
           {/* Fund Selector Bar */}
-          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200/90 bg-white p-3 shadow-xs">
-            <span className="px-2 text-xs font-semibold text-slate-500">เลือกกองทุน:</span>
-            {funds.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setSelectedFundId(f.id)}
-                className={`rounded-xl px-3 py-1.5 text-sm font-semibold transition ${
-                  selectedFund?.id === f.id
-                    ? "bg-blue-700 text-white"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                }`}
-              >
-                <span className="font-mono-num mr-1.5">{f.code}</span>
-                {f.name}
-              </button>
-            ))}
-            {canManage && selectedFund && (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingFund(selectedFund);
-                  setFundModalOpen(true);
-                }}
-                className="ml-auto rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                ตั้งค่ากองทุน
-              </button>
-            )}
-          </div>
+          {!lockedFundId && (
+            <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200/90 bg-white p-3 shadow-xs">
+              <span className="px-2 text-xs font-semibold text-slate-500">เลือกกองทุน:</span>
+              {funds.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setSelectedFundId(f.id)}
+                  className={`rounded-xl px-3 py-1.5 text-sm font-semibold transition ${
+                    selectedFund?.id === f.id
+                      ? "bg-blue-700 text-white"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  }`}
+                >
+                  <span className="font-mono-num mr-1.5">{f.code}</span>
+                  {f.name}
+                </button>
+              ))}
+              {canManage && selectedFund && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingFund(selectedFund);
+                    setFundModalOpen(true);
+                  }}
+                  className="ml-auto rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  ตั้งค่ากองทุน
+                </button>
+              )}
+            </div>
+          )}
 
           {selectedFund && (
             <>

@@ -408,6 +408,22 @@
           { id: "PF9-01", title: "PostgreSQL 0012_community_fund.sql Migration (20 Tables)", layer: "Server/PG", desc: "Migration PostgreSQL ครบ 20 ตาราง fund_* ตรงกับ SQLite WAL พร้อม BIGINT satang, CHECK constraints และ indexes", files: ["crates/village-server/migrations/0012_community_fund.sql"], status: "done" },
           { id: "PF9-02", title: "Docs Sync & Final Verification Gate (cargo test + build + build:web)", layer: "QA/Release", desc: "ซิงก์ docs/database-schema.md, docs/architecture-and-api.md และผ่านชุดทดสอบและ build ครบทุกเป้าหมาย", files: ["docs/database-schema.md", "docs/architecture-and-api.md", "plans.html"], status: "done" }
         ]
+      },
+      {
+        id: "PF10",
+        name: "Phase F10: Per-Fund RBAC Access Control Scoping",
+        tasks: [
+          { id: "PF10-01", title: "SQLite & PostgreSQL Per-Fund RBAC Schema (fund_access_mode + user_fund_access)", layer: "DB/Security", desc: "เพิ่ม fund_access_mode ('all'|'selected', default 'selected') และตาราง user_fund_access พร้อม migration 0013_fund_rbac_scope.sql", files: ["src-tauri/src/db/fund_migrations.rs", "crates/village-server/migrations/0013_fund_rbac_scope.sql"], status: "done" },
+          { id: "PF10-02", title: "Backend Enforcement Across All 7 Fund Command Modules & RBAC UI", layer: "Backend/UI", desc: "บังคับ require_fund_access / accessible_fund_ids ทุกคำสั่งกองทุน และเพิ่มส่วนกำหนดสิทธิ์รายกองทุนใน UsersManagementPanel", files: ["src-tauri/src/commands/fund/ledger_repo.rs", "src-tauri/src/commands/role_cmd.rs", "src/components/settings/UsersManagementPanel.tsx"], status: "done" }
+        ]
+      },
+      {
+        id: "PF11",
+        name: "Phase F11: Dynamic Fund Sidebar, Fund Hub & Metro Tile Workspace Redesign",
+        tasks: [
+          { id: "PF11-01", title: "Dynamic Sidebar Shortcut (1 Main Button + Up to 6 Accessible Funds)", layer: "UI/UX", desc: "ยุบหมวดกองทุนชุมชนเหลือปุ่มเดียว 'บริหารกองทุน' พร้อมรายการทางลัดกองทุนที่เข้าถึงได้สูงสุด 6 กองทุนและอัปเดตผ่าน event the-village:funds-changed", files: ["src/components/Sidebar.tsx", "src/App.tsx"], status: "done" },
+          { id: "PF11-02", title: "FundHubPage, FundWorkspacePage (7 Metro Tiles), Back Button & Breadcrumbs", layer: "UI/UX", desc: "สร้างหน้าเลือกกองทุน, หน้าพื้นที่ทำงานพร้อมสรุปยอดและ 7 Modern Refined Metro Tiles, แถบ ← ย้อนกลับ + Breadcrumbs และซ่อน fund selector ซ้ำซ้อนใน 5 หน้าย่อย", files: ["src/components/fund/FundBreadcrumbBar.tsx", "src/pages/fund/FundHubPage.tsx", "src/pages/fund/FundWorkspacePage.tsx", "src/pages/fund/FundManagementPage.tsx", "src/pages/fund/FundMembersPage.tsx", "src/pages/fund/FundDepositsPage.tsx", "src/pages/fund/FundLoansPage.tsx", "src/pages/fund/FundReportsPage.tsx"], status: "done" }
+        ]
       }
     ];
 

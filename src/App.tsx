@@ -43,7 +43,14 @@ const ShopStudioPage = lazy(() => import("./pages/ShopStudioPage"));
 const ShopSalesPage = lazy(() => import("./pages/ShopSalesPage"));
 const ShopDividendsPage = lazy(() => import("./pages/ShopDividendsPage"));
 const ShopReportsPage = lazy(() => import("./pages/ShopReportsPage"));
-const FundManagementPage = lazy(() => import("./pages/fund/FundManagementPage"));
+import type { FundWorkspaceSection } from "./pages/fund/FundWorkspacePage";
+
+const FundHubPage = lazy(() =>
+  import("./pages/fund/FundHubPage").then((m) => ({ default: m.FundHubPage })),
+);
+const FundWorkspacePage = lazy(() =>
+  import("./pages/fund/FundWorkspacePage").then((m) => ({ default: m.FundWorkspacePage })),
+);
 const FundMembersPage = lazy(() => import("./pages/fund/FundMembersPage"));
 const FundDepositsPage = lazy(() => import("./pages/fund/FundDepositsPage"));
 const FundLoansPage = lazy(() => import("./pages/fund/FundLoansPage"));
@@ -98,7 +105,23 @@ export default function App() {
   const [syncStatus, setSyncStatus] = useState<PublicSyncStatus | null>(null);
   const [user, setUser] = useState<SessionUser | null>(null);
   const [activeTab, setActiveTab] = useState<AppTab>("dashboard");
+  const [selectedFundId, setSelectedFundId] = useState<number | null>(null);
+  const [fundSection, setFundSection] = useState<FundWorkspaceSection>("home");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const handleSelectTab = useCallback((tab: AppTab) => {
+    if (tab === "fund_manage") {
+      setSelectedFundId(null);
+      setFundSection("home");
+    }
+    setActiveTab(tab);
+  }, []);
+
+  const handleSelectFund = useCallback((fundId: number) => {
+    setSelectedFundId(fundId);
+    setFundSection("home");
+    setActiveTab("fund_manage");
+  }, []);
 
   const loadBootData = useCallback(async () => {
     try {
@@ -176,6 +199,8 @@ export default function App() {
     await api.logout();
     setUser(null);
     setActiveTab("dashboard");
+    setSelectedFundId(null);
+    setFundSection("home");
   }
 
   const orgName = branding?.village_name || setupStatus?.village_name || "The Village";
@@ -264,7 +289,9 @@ export default function App() {
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <Sidebar
           activeTab={activeTab}
-          onSelectTab={setActiveTab}
+          onSelectTab={handleSelectTab}
+          activeFundId={selectedFundId}
+          onSelectFund={handleSelectFund}
           user={user}
           orgName={orgName}
           appVersion={setupStatus?.app_version}
@@ -329,9 +356,24 @@ export default function App() {
               <ShopReportsPage />
             </Suspense>
           ) : activeTab === "fund_manage" ? (
-            <Suspense fallback={<PageLoader label="กำลังโหลดระบบบริหารกองทุนชุมชน..." />}>
-              <FundManagementPage user={user} />
-            </Suspense>
+            selectedFundId === null ? (
+              <Suspense fallback={<PageLoader label="กำลังโหลดหน้าบริหารกองทุนชุมชน..." />}>
+                <FundHubPage user={user} onSelectFund={handleSelectFund} />
+              </Suspense>
+            ) : (
+              <Suspense fallback={<PageLoader label="กำลังโหลดพื้นที่ทำงานกองทุน..." />}>
+                <FundWorkspacePage
+                  user={user}
+                  fundId={selectedFundId}
+                  activeSection={fundSection}
+                  onSectionChange={setFundSection}
+                  onBackToHub={() => {
+                    setSelectedFundId(null);
+                    setFundSection("home");
+                  }}
+                />
+              </Suspense>
+            )
           ) : activeTab === "fund_members" ? (
             <Suspense fallback={<PageLoader label="กำลังโหลดทะเบียนสมาชิกกองทุน..." />}>
               <FundMembersPage user={user} />
