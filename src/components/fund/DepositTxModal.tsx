@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Autocomplete } from "../Autocomplete";
+import { CurrencyInput, satangToBahtInput } from "../CurrencyInput";
 import { Modal } from "../Modal";
 import { ThaiDateInput } from "../ThaiDateInput";
 import { todayIsoDate } from "../../lib/format";
@@ -58,7 +59,7 @@ export function DepositTxModal({
     setProductId(products[0] ? String(products[0].id) : "");
     setCashAccountId(cashAccounts[0] ? String(cashAccounts[0].id) : "");
     setAmountBaht(
-      mode === "close" && targetAccount ? String(targetAccount.balance_satang / 100) : ""
+      mode === "close" && targetAccount ? satangToBahtInput(targetAccount.balance_satang) : ""
     );
     setTxDate(todayIsoDate());
     setNote("");
@@ -206,13 +207,13 @@ export function DepositTxModal({
             <label className="mb-1 block text-xs font-semibold text-slate-700">
               {mode === "open" ? "ยอดฝากเปิดบัญชี (บาท)" : "จำนวนเงิน (บาท) *"}
             </label>
-            <input
+            <CurrencyInput
               required={mode !== "open"}
               disabled={mode === "close"}
               value={amountBaht}
-              onChange={(e) => setAmountBaht(e.target.value)}
+              onValueChange={setAmountBaht}
               placeholder="0.00"
-              className="font-mono-num w-full rounded-xl border border-slate-300 px-3 py-2 text-right text-sm disabled:bg-slate-100"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100"
             />
           </div>
           <div>

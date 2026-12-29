@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { AlertTriangle } from "lucide-react";
+import { CurrencyInput } from "../CurrencyInput";
 import { Modal } from "../Modal";
 import { fundApi, parseBahtToSatang } from "../../lib/fundApi";
 import { swal } from "../../lib/swal";
@@ -154,11 +155,11 @@ export function LoanProductModal({ open, fundId, onClose, onSaved }: LoanProduct
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-slate-700">วงเงินขั้นต่ำ (บาท)</label>
-              <input value={minAmt} onChange={(e) => setMinAmt(e.target.value)} className="font-mono-num w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-right text-sm" />
+              <CurrencyInput value={minAmt} onValueChange={setMinAmt} className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-slate-700">วงเงินสูงสุด (บาท)</label>
-              <input value={maxAmt} onChange={(e) => setMaxAmt(e.target.value)} className="font-mono-num w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-right text-sm" />
+              <CurrencyInput value={maxAmt} onValueChange={setMaxAmt} className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-slate-700">จำนวนงวด (ต่ำสุด / สูงสุด)</label>
@@ -210,7 +211,11 @@ export function LoanProductModal({ open, fundId, onClose, onSaved }: LoanProduct
                 <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                   {penType === "percent_per_annum" ? "อัตราค่าปรับ (%/ปี)" : "ค่าปรับคงที่ (บาท/งวด)"}
                 </label>
-                <input value={penVal} onChange={(e) => setPenVal(e.target.value)} className="font-mono-num w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-right text-sm" />
+                {penType === "fixed_per_installment" ? (
+                  <CurrencyInput value={penVal} onValueChange={setPenVal} className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
+                ) : (
+                  <input value={penVal} onChange={(e) => setPenVal(e.target.value)} className="font-mono-num w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-right text-sm" />
+                )}
               </div>
             )}
           </div>

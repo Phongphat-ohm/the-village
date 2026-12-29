@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { CurrencyInput, satangToBahtInput } from "../CurrencyInput";
 import { Modal } from "../Modal";
 import { formatSatang, fundApi, parseBahtToSatang } from "../../lib/fundApi";
 import { swal } from "../../lib/swal";
@@ -21,7 +22,7 @@ export function LoanApprovalModal({ open, app, onClose, onSaved }: LoanApprovalM
   useEffect(() => {
     if (!open || !app) return;
     setDecision("approved");
-    setApprovedBaht(String(app.requested_amount_satang / 100));
+    setApprovedBaht(satangToBahtInput(app.requested_amount_satang));
     setApprovedTerm(String(app.requested_term));
     setReason("");
   }, [open, app]);
@@ -65,7 +66,7 @@ export function LoanApprovalModal({ open, app, onClose, onSaved }: LoanApprovalM
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-slate-700">วงเงินที่อนุมัติ (บาท)</label>
-              <input value={approvedBaht} onChange={(e) => setApprovedBaht(e.target.value)} className="font-mono-num w-full rounded-xl border border-slate-300 px-3 py-2 text-right text-sm" />
+              <CurrencyInput value={approvedBaht} onValueChange={setApprovedBaht} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-slate-700">จำนวนงวดที่อนุมัติ</label>

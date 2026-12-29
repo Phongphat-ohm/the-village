@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Autocomplete } from "../Autocomplete";
+import { CurrencyInput } from "../CurrencyInput";
 import { Modal } from "../Modal";
 import { ThaiDateInput } from "../ThaiDateInput";
 import { todayIsoDate } from "../../lib/format";
@@ -104,7 +105,7 @@ export function LoanApplicationModal({ open, fundId, members, products, onClose,
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-slate-700">วงเงินที่ขอกู้ (บาท) *</label>
-              <input required value={amountBaht} onChange={(e) => setAmountBaht(e.target.value)} placeholder="0.00" className="font-mono-num w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-right text-sm" />
+              <CurrencyInput required value={amountBaht} onValueChange={setAmountBaht} placeholder="0.00" className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-slate-700">จำนวนงวด *</label>

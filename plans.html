@@ -424,6 +424,14 @@
           { id: "PF11-01", title: "Dynamic Sidebar Shortcut (1 Main Button + Up to 6 Accessible Funds)", layer: "UI/UX", desc: "ยุบหมวดกองทุนชุมชนเหลือปุ่มเดียว 'บริหารกองทุน' พร้อมรายการทางลัดกองทุนที่เข้าถึงได้สูงสุด 6 กองทุนและอัปเดตผ่าน event the-village:funds-changed", files: ["src/components/Sidebar.tsx", "src/App.tsx"], status: "done" },
           { id: "PF11-02", title: "FundHubPage, FundWorkspacePage (7 Metro Tiles), Back Button & Breadcrumbs", layer: "UI/UX", desc: "สร้างหน้าเลือกกองทุน, หน้าพื้นที่ทำงานพร้อมสรุปยอดและ 7 Modern Refined Metro Tiles, แถบ ← ย้อนกลับ + Breadcrumbs และซ่อน fund selector ซ้ำซ้อนใน 5 หน้าย่อย", files: ["src/components/fund/FundBreadcrumbBar.tsx", "src/pages/fund/FundHubPage.tsx", "src/pages/fund/FundWorkspacePage.tsx", "src/pages/fund/FundManagementPage.tsx", "src/pages/fund/FundMembersPage.tsx", "src/pages/fund/FundDepositsPage.tsx", "src/pages/fund/FundLoansPage.tsx", "src/pages/fund/FundReportsPage.tsx"], status: "done" }
         ]
+      },
+      {
+        id: "PF12",
+        name: "Phase F12: Quick Fund Counter Pages & Comma-Formatted Currency Inputs",
+        tasks: [
+          { id: "PF12-01", title: "Reusable Comma-Formatted <CurrencyInput> Across All 11 Fund Screens/Modals", layer: "UI/UX", desc: "สร้าง CurrencyInput (type='text' inputMode='decimal') ใส่จุลภาคคั่นหลักพันอัตโนมัติพร้อมรักษาตำแหน่ง cursor และนำไปใช้ครบทุกช่องกรอกจำนวนเงินในระบบกองทุน", files: ["src/components/CurrencyInput.tsx", "src/components/fund/CapitalTxModal.tsx", "src/components/fund/DepositProductModal.tsx", "src/components/fund/DepositTxModal.tsx", "src/components/fund/FundFormModal.tsx", "src/components/fund/LoanApplicationModal.tsx", "src/components/fund/LoanApprovalModal.tsx", "src/components/fund/LoanProductModal.tsx", "src/components/fund/LoanRepaymentModal.tsx", "src/pages/fund/FundReportsPage.tsx"], status: "done" },
+          { id: "PF12-02", title: "Quick Deposit/Withdrawal & Quick Loan Repayment Counter Pages (First 2 Workspace Cards)", layer: "UI/UX", desc: "เพิ่ม 2 การ์ดแรกใน FundWorkspacePage (หลังเลือกกองทุน) รองรับค้นหาสมาชิก ปุ่มจำนวนเงินด่วน Preview ยอดคงเหลือ ตารางงวดถัดไป กรอกเต็มงวด คำนวณปิดยอดก่อนกำหนด swal.confirm และ Recent History", files: ["src/pages/fund/FundQuickDepositPage.tsx", "src/pages/fund/FundQuickRepaymentPage.tsx", "src/pages/fund/FundWorkspacePage.tsx"], status: "done" }
+        ]
       }
     ];
 

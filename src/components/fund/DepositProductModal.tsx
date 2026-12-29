@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { CurrencyInput } from "../CurrencyInput";
 import { Modal } from "../Modal";
 import { ThaiDateInput } from "../ThaiDateInput";
 import { todayIsoDate } from "../../lib/format";
@@ -141,22 +142,22 @@ export function DepositProductModal({ open, fundId, onClose, onSaved }: DepositP
               <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                 ยอดฝากเปิดบัญชีขั้นต่ำ (บาท)
               </label>
-              <input
+              <CurrencyInput
                 value={minOpening}
-                onChange={(e) => setMinOpening(e.target.value)}
+                onValueChange={setMinOpening}
                 placeholder="0.00"
-                className="font-mono-num w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-right text-sm focus:border-blue-600 focus:outline-none"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
               />
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                 ยอดคงเหลือขั้นต่ำในบัญชี (บาท)
               </label>
-              <input
+              <CurrencyInput
                 value={minBalance}
-                onChange={(e) => setMinBalance(e.target.value)}
+                onValueChange={setMinBalance}
                 placeholder="0.00"
-                className="font-mono-num w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-right text-sm focus:border-blue-600 focus:outline-none"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
               />
             </div>
             <div>

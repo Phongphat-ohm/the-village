@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { CurrencyInput } from "../CurrencyInput";
 import { Modal } from "../Modal";
 import { ThaiDateInput } from "../ThaiDateInput";
 import { todayIsoDate } from "../../lib/format";
@@ -142,12 +143,12 @@ export function CapitalTxModal({
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">จำนวนเงิน (บาท) *</label>
-            <input
+            <CurrencyInput
               required
               value={amountBaht}
-              onChange={(e) => setAmountBaht(e.target.value)}
+              onValueChange={setAmountBaht}
               placeholder="0.00"
-              className="font-mono-num w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-right focus:border-blue-600 focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
             />
           </div>
           <div>

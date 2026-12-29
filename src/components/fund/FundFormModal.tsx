@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { CurrencyInput, satangToBahtInput } from "../CurrencyInput";
 import { Modal } from "../Modal";
 import { fundApi, parseBahtToSatang } from "../../lib/fundApi";
 import { swal } from "../../lib/swal";
@@ -34,14 +35,14 @@ export function FundFormModal({ open, editing, onClose, onSaved }: FundFormModal
       setDescription(editing.description);
       setFiscalMonth(String(editing.fiscal_start_month));
       setFiscalDay(String(editing.fiscal_start_day));
-      setEntryFeeBaht(String(editing.entry_fee_satang / 100));
+      setEntryFeeBaht(satangToBahtInput(editing.entry_fee_satang));
       setReserveType(editing.reserve_policy_type);
       setReserveValue(
         editing.reserve_policy_type === "percent_of_deposits"
           ? String(editing.reserve_policy_value / 100)
-          : String(editing.reserve_policy_value / 100)
+          : satangToBahtInput(editing.reserve_policy_value)
       );
-      setThresholdBaht(String(editing.withdrawal_approval_threshold_satang / 100));
+      setThresholdBaht(satangToBahtInput(editing.withdrawal_approval_threshold_satang));
       setNplDays(String(editing.npl_days_threshold));
     } else {
       setCode("");
@@ -173,10 +174,10 @@ export function FundFormModal({ open, editing, onClose, onSaved }: FundFormModal
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">ค่าธรรมเนียมแรกเข้า (บาท)</label>
-            <input
+            <CurrencyInput
               value={entryFeeBaht}
-              onChange={(e) => setEntryFeeBaht(e.target.value)}
-              className="font-mono-num w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-right focus:border-blue-600 focus:outline-none"
+              onValueChange={setEntryFeeBaht}
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
             />
           </div>
         </div>
@@ -200,12 +201,20 @@ export function FundFormModal({ open, editing, onClose, onSaved }: FundFormModal
             <label className="mb-1 block text-xs font-semibold text-slate-700">
               {reserveType === "percent_of_deposits" ? "สัดส่วนเงินสำรอง (%)" : "จำนวนเงินสำรอง (บาท)"}
             </label>
-            <input
-              disabled={reserveType === "none"}
-              value={reserveValue}
-              onChange={(e) => setReserveValue(e.target.value)}
-              className="font-mono-num w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-right disabled:bg-slate-100 focus:border-blue-600 focus:outline-none"
-            />
+            {reserveType === "fixed_amount" ? (
+              <CurrencyInput
+                value={reserveValue}
+                onValueChange={setReserveValue}
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+              />
+            ) : (
+              <input
+                disabled={reserveType === "none"}
+                value={reserveValue}
+                onChange={(e) => setReserveValue(e.target.value)}
+                className="font-mono-num w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-right disabled:bg-slate-100 focus:border-blue-600 focus:outline-none"
+              />
+            )}
           </div>
         </div>
 
@@ -214,10 +223,10 @@ export function FundFormModal({ open, editing, onClose, onSaved }: FundFormModal
             <label className="mb-1 block text-xs font-semibold text-slate-700">
               เพดานถอนเงินที่ต้องอนุมัติ Maker-Checker (บาท)
             </label>
-            <input
+            <CurrencyInput
               value={thresholdBaht}
-              onChange={(e) => setThresholdBaht(e.target.value)}
-              className="font-mono-num w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-right focus:border-blue-600 focus:outline-none"
+              onValueChange={setThresholdBaht}
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
             />
           </div>
           <div>

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState, type ComponentType } from "react";
 import {
+  ArrowDownUp,
   ArrowRight,
+  Banknote,
   BarChart3,
   ClipboardList,
   Landmark,
@@ -21,10 +23,14 @@ import { FundDepositsPage } from "./FundDepositsPage";
 import { FundLoansPage } from "./FundLoansPage";
 import { FundManagementPage } from "./FundManagementPage";
 import { FundMembersPage } from "./FundMembersPage";
+import { FundQuickDepositPage } from "./FundQuickDepositPage";
+import { FundQuickRepaymentPage } from "./FundQuickRepaymentPage";
 import { FundReportsPage } from "./FundReportsPage";
 
 export type FundWorkspaceSection =
   | "home"
+  | "quick_deposit"
+  | "quick_repay"
   | "members"
   | "deposits"
   | "loans"
@@ -41,6 +47,8 @@ interface FundWorkspacePageProps {
 }
 
 const SECTION_LABELS: Record<Exclude<FundWorkspaceSection, "home">, string> = {
+  quick_deposit: "ฝาก / ถอนเงินด่วน",
+  quick_repay: "รับชำระเงินกู้ด่วน",
   members: "สมาชิกกองทุน",
   deposits: "เงินฝากและดอกเบี้ย",
   loans: "สินเชื่อและรับชำระ",
@@ -138,6 +146,28 @@ export function FundWorkspacePage({
   }
 
   const tiles: MetroTile[] = [
+    {
+      key: "quick_deposit",
+      title: "ฝาก / ถอนเงินด่วน",
+      subtitle: "เคาน์เตอร์ฝาก-ถอน ค้นหาสมาชิก กรอกยอดไว พร้อมปุ่มลัดและตรวจยอดเรียลไทม์",
+      metric: "เคาน์เตอร์",
+      metricLabel: "ทำรายการทันที",
+      Icon: ArrowDownUp,
+      accentClass: "border-t-4 border-t-emerald-500 hover:border-emerald-300",
+      iconBgClass: "bg-emerald-50 text-emerald-700",
+      visible: hasPermission(user, "fund.deposits.transact"),
+    },
+    {
+      key: "quick_repay",
+      title: "รับชำระเงินกู้ด่วน",
+      subtitle: "ค้นหาสมาชิกหรือเลขสัญญา ดูงวดถัดไป กรอกเต็มงวด หรือปิดยอดก่อนกำหนด",
+      metric: "เคาน์เตอร์",
+      metricLabel: "รับชำระทันที",
+      Icon: Banknote,
+      accentClass: "border-t-4 border-t-blue-500 hover:border-blue-300",
+      iconBgClass: "bg-blue-50 text-blue-700",
+      visible: hasPermission(user, "fund.loans.repay"),
+    },
     {
       key: "members",
       title: "สมาชิกกองทุน",
@@ -332,6 +362,10 @@ export function FundWorkspacePage({
               })}
           </div>
         </>
+      ) : activeSection === "quick_deposit" ? (
+        <FundQuickDepositPage user={user} lockedFundId={fund.id} />
+      ) : activeSection === "quick_repay" ? (
+        <FundQuickRepaymentPage user={user} lockedFundId={fund.id} />
       ) : activeSection === "members" ? (
         <FundMembersPage user={user} lockedFundId={fund.id} />
       ) : activeSection === "deposits" ? (

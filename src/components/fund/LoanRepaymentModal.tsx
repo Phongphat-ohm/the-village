@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { CurrencyInput, satangToBahtInput } from "../CurrencyInput";
 import { Modal } from "../Modal";
 import { ThaiDateInput } from "../ThaiDateInput";
 import { todayIsoDate } from "../../lib/format";
@@ -58,7 +59,7 @@ export function LoanRepaymentModal({
     try {
       const q = await fundApi.quoteEarlySettlement(contract.id, paymentDate);
       setQuote(q);
-      setAmountBaht(String(q.net_payoff_satang / 100));
+      setAmountBaht(satangToBahtInput(q.net_payoff_satang, true));
     } catch (err) {
       swal.toastError(err instanceof Error ? err.message : String(err));
     }
@@ -168,12 +169,12 @@ export function LoanRepaymentModal({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-slate-700">จำนวนเงินที่รับชำระ (บาท) *</label>
-              <input
+              <CurrencyInput
                 required
                 value={amountBaht}
-                onChange={(e) => setAmountBaht(e.target.value)}
+                onValueChange={setAmountBaht}
                 placeholder="0.00"
-                className="font-mono-num w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-right text-sm font-semibold"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
               />
             </div>
             <div className="flex items-end">

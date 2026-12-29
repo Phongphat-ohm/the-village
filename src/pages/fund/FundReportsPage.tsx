@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Download, Plus, Scale } from "lucide-react";
+import { CurrencyInput } from "../../components/CurrencyInput";
 import { DataTable, type ColumnDef } from "../../components/DataTable";
 import { TableSkeleton } from "../../components/Loading";
 import { Modal } from "../../components/Modal";
@@ -276,7 +277,7 @@ export function FundReportsPage({ user, lockedFundId }: FundReportsPageProps) {
             <div><label className="mb-1.5 block text-xs font-semibold text-slate-700">บัญชีที่จ่ายเงิน</label><select value={cashId} onChange={(e) => setCashId(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm">{cashAccounts.map((a) => <option key={a.id} value={a.id}>{a.code} — {a.name}</option>)}</select></div>
             <div><label className="mb-1.5 block text-xs font-semibold text-slate-700">วันที่จ่าย *</label><ThaiDateInput value={txDate} onChange={setTxDate} /></div>
             <div><label className="mb-1.5 block text-xs font-semibold text-slate-700">หมวดหมู่ *</label><input required value={category} onChange={(e) => setCategory(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
-            <div><label className="mb-1.5 block text-xs font-semibold text-slate-700">จำนวนเงิน (บาท) *</label><input required value={amountBaht} onChange={(e) => setAmountBaht(e.target.value)} placeholder="0.00" className="font-mono-num w-full rounded-xl border border-slate-300 px-3 py-2 text-right text-sm" /></div>
+            <div><label className="mb-1.5 block text-xs font-semibold text-slate-700">จำนวนเงิน (บาท) *</label><CurrencyInput required value={amountBaht} onValueChange={setAmountBaht} placeholder="0.00" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
           </div>
           <div><label className="mb-1.5 block text-xs font-semibold text-slate-700">รายละเอียด *</label><textarea required rows={2} value={desc} onChange={(e) => setDesc(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
           <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
@@ -292,7 +293,7 @@ export function FundReportsPage({ user, lockedFundId }: FundReportsPageProps) {
             <div><label className="mb-1.5 block text-xs font-semibold text-slate-700">บัญชีที่ตรวจนับ</label><select value={cashId} onChange={(e) => setCashId(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm">{cashAccounts.map((a) => <option key={a.id} value={a.id}>{a.code} — {a.name} ({formatSatang(a.balance_satang)})</option>)}</select></div>
             <div><label className="mb-1.5 block text-xs font-semibold text-slate-700">วันที่ตรวจนับ *</label><ThaiDateInput value={txDate} onChange={setTxDate} /></div>
           </div>
-          <div><label className="mb-1.5 block text-xs font-semibold text-slate-700">ยอดเงินที่ตรวจนับได้จริง (บาท) *</label><input required value={amountBaht} onChange={(e) => setAmountBaht(e.target.value)} placeholder="0.00" className="font-mono-num w-full rounded-xl border border-slate-300 px-3 py-2 text-right text-sm" /></div>
+          <div><label className="mb-1.5 block text-xs font-semibold text-slate-700">ยอดเงินที่ตรวจนับได้จริง (บาท) *</label><CurrencyInput required value={amountBaht} onValueChange={setAmountBaht} placeholder="0.00" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
           <div><label className="mb-1.5 block text-xs font-semibold text-slate-700">หมายเหตุ (บังคับเมื่อมีผลต่าง)</label><textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
           <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
             <button type="button" disabled={saving} onClick={() => setRecOpen(false)} className="rounded-xl border border-slate-300 px-4 py-2 text-sm">ยกเลิก</button>
